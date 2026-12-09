@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   Building2,
   Coffee,
+  DoorOpen,
   LayoutGrid,
   LogOut,
   MessageSquare,
@@ -28,20 +29,29 @@ import type {
 import { hasAnyAdminPermission } from '@vo/rbac';
 import { VirtualOfficeAudioEngine, type AudioDeviceOption } from '@/lib/audioEngine';
 import { cn } from '@/lib/cn';
-import { playDoorKnockSound, playRoomChime } from '@/lib/soundEffects';
+import {
+  playDoorKnockSound,
+  playDoorStepSound,
+  playRoomChime,
+  playSeatChangeSound,
+  RoomAmbienceEngine,
+} from '@/lib/soundEffects';
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
 import { AudioPresenceDock } from './AudioPresenceDock';
 import { EmployeeDirectoryDrawer } from './EmployeeDirectoryDrawer';
 import { KnockNotificationStack } from './KnockNotificationStack';
+import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
 import { ProfileModal } from './ProfileModal';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
-import { RoomTile } from './RoomTile';
+import { RoomInteriorView } from './RoomInteriorView';
+import { getRoomTheme } from './roomGeometry';
 
 export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string }) {
   const router = useRouter();
   const store = useOfficeStore();
   const audioRef = useRef<VirtualOfficeAudioEngine | null>(null);
+  const ambienceRef = useRef<RoomAmbienceEngine | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
   const lastSpeakingEmitRef = useRef<boolean>(false);
 
@@ -51,7 +61,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
-  const [zoneFilter, setZoneFilter] = useState<'ALL' | 'EXECUTIVE' | 'WORKSPACE' | 'SOCIAL'>('ALL');
+  const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
+  const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
+  const [ambienceEnabled, setAmbienceEnabled] = useState(false);
+  const [seatOverridesByRoom, setSeatOverridesByRoom] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [recentActivity, setRecentActivity] = useState<string | null>(null);
 
   const [inputDevices, setInputDevices] = useState<AudioDeviceOption[]>([]);
   const [outputDevices, setOutputDevices] = useState<AudioDeviceOption[]>([]);
@@ -113,7 +129,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         return;
       }
 
-      playRoomChime('enter');
+      playDoorStepSound(res.room.type);
       s.setActiveRoomSession({
         roomId: res.room.id,
         entryMode: res.entryMode ?? 'DIRECT',
@@ -151,6 +167,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     } catch {
       // ignore
     }
+    ambienceRef.current?.stop();
+    setViewMode('floor');
     useOfficeStore.getState().setActiveRoomSession({
       roomId: null,
       entryMode: null,
@@ -260,7 +278,26 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             const { member } = JSON.parse((ev as MessageEvent).data) as {
               member: PresenceStateDTO;
             };
-            useOfficeStore.getState().upsertPresence(member);
+            const s = useOfficeStore.getState();
+            const prevMember = s.presenceByMemberId[member.membershipId];
+            s.upsertPresence(member);
+
+            // Subtle corridor movement caption when someone enters a room
+            if (
+              member.online &&
+              member.roomId &&
+              prevMember?.roomId !== member.roomId
+            ) {
+              const targetRoom = s.rooms.find((r) => r.id === member.roomId);
+              if (targetRoom) {
+                const firstName = member.fullName.split(' ')[0] ?? member.fullName;
+                const verb =
+                  targetRoom.type === 'VERANDA' || targetRoom.type === 'CANTEEN'
+                    ? 'stepped out to'
+                    : 'walked into';
+                setRecentActivity(`${firstName} ${verb} ${targetRoom.name}`);
+              }
+            }
           } catch {
             // ignore
           }
@@ -397,6 +434,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       active = false;
       window.removeEventListener('pagehide', handlePageHide);
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      ambienceRef.current?.stop();
       void audioRef.current?.disconnectRoom();
       eventSourceRef.current?.close();
       eventSourceRef.current = null;
@@ -585,9 +623,51 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     [store.presenceByMemberId],
   );
 
+  const corridorMembers = useMemo(
+    () =>
+      Object.values(store.presenceByMemberId).filter((p) => p.online && !p.roomId),
+    [store.presenceByMemberId],
+  );
+
   const currentRoom = useMemo(
     () => store.rooms.find((r) => r.id === store.activeRoomId) ?? null,
     [store.rooms, store.activeRoomId],
+  );
+
+  // Sync optional procedural room ambience with current room and deafen state
+  useEffect(() => {
+    if (!ambienceRef.current) {
+      ambienceRef.current = new RoomAmbienceEngine();
+    }
+    if (ambienceEnabled && currentRoom && !store.isDeafened) {
+      const theme = getRoomTheme(currentRoom);
+      ambienceRef.current.start(theme.ambiencePreset);
+    } else {
+      ambienceRef.current.stop();
+    }
+  }, [ambienceEnabled, currentRoom, store.isDeafened]);
+
+  // If active room disappears (e.g. force-exit), cleanly return to floor plan
+  useEffect(() => {
+    if (!currentRoom && viewMode === 'room') {
+      setViewMode('floor');
+    }
+  }, [currentRoom, viewMode]);
+
+  const handleSelectSeat = useCallback(
+    (roomId: string, seatId: string) => {
+      const memberId = useOfficeStore.getState().membership?.id;
+      if (!memberId) return;
+      playSeatChangeSound();
+      setSeatOverridesByRoom((prev) => ({
+        ...prev,
+        [roomId]: {
+          ...(prev[roomId] ?? {}),
+          [memberId]: seatId,
+        },
+      }));
+    },
+    [],
   );
 
   const lastWorkRoom = useMemo(
@@ -607,22 +687,6 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       workspacePermissions: store.membership.role.workspacePermissions,
     });
   }, [store.membership]);
-
-  const wings = useMemo(() => {
-    const executive = store.rooms.filter(
-      (r) =>
-        r.zone === 'EXECUTIVE' ||
-        r.type === 'CABIN' ||
-        r.type === 'MEETING' ||
-        r.type === 'CONFERENCE',
-    );
-    const social = store.rooms.filter(
-      (r) => r.zone === 'SOCIAL' || r.type === 'VERANDA' || r.type === 'CANTEEN',
-    );
-    const assignedIds = new Set([...executive.map((r) => r.id), ...social.map((r) => r.id)]);
-    const workspace = store.rooms.filter((r) => !assignedIds.has(r.id));
-    return { executive, workspace, social };
-  }, [store.rooms]);
 
   const verandaRoom = useMemo(
     () => store.rooms.find((r) => r.type === 'VERANDA') ?? null,
@@ -685,30 +749,65 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           </span>
         </div>
 
-        {/* Center Quick Wing Filter */}
-        <div className="hidden xl:flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
-          {(
-            [
-              { key: 'ALL', label: 'Full Floor' },
-              { key: 'EXECUTIVE', label: 'Cabins & Meetings' },
-              { key: 'WORKSPACE', label: 'Work Bays' },
-              { key: 'SOCIAL', label: 'Veranda & Canteen' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setZoneFilter(tab.key)}
-              className={cn(
-                'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
-                zoneFilter === tab.key
-                  ? 'bg-white text-ink-900 shadow-sm'
-                  : 'text-ink-500 hover:text-ink-900',
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* Center View Mode Switcher & Quick Wing Filter */}
+        <div className="flex items-center gap-2">
+          {currentRoom && (
+            <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('floor')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  viewMode === 'floor'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <LayoutGrid className="h-3 w-3" />
+                <span>Floor Plan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('room')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  viewMode === 'room'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <DoorOpen className="h-3 w-3" />
+                <span>Inside Room</span>
+              </button>
+            </div>
+          )}
+
+          {viewMode === 'floor' && (
+            <div className="hidden xl:flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
+              {(
+                [
+                  { key: 'ALL', label: 'Full Floor' },
+                  { key: 'EXECUTIVE', label: 'Cabins & Meetings' },
+                  { key: 'WORKSPACE', label: 'Work Bays' },
+                  { key: 'SOCIAL', label: 'Veranda & Canteen' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setZoneFilter(tab.key)}
+                  className={cn(
+                    'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    zoneFilter === tab.key
+                      ? 'bg-white text-ink-900 shadow-sm'
+                      : 'text-ink-500 hover:text-ink-900',
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right Controls */}
@@ -811,135 +910,61 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       </header>
 
-      {/* Main Split Body: Architectural Floor Plan + Collapsible Room Inspector */}
+      {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        <main className="flex-1 drafting-floor overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto max-w-6xl space-y-6 pb-8">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-500">
-              <div className="flex items-center gap-2">
-                <LayoutGrid className="h-3.5 w-3.5 text-ink-400" />
-                <span>
-                  Click any open room to join live audio &amp; chat. Private cabins require knocking.
-                </span>
-              </div>
-              <div className="flex items-center gap-4 font-mono text-[10px]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-studio-emerald" /> Speaking / Online
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-studio-amber" /> Knock / Break
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-studio-brick" /> Restricted / Busy
-                </span>
-              </div>
-            </div>
-
-            {(zoneFilter === 'ALL' || zoneFilter === 'EXECUTIVE') && wings.executive.length > 0 && (
-              <section>
-                <div className="mb-2.5 flex items-center justify-between">
-                  <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ink-500">
-                    Executive Cabins &amp; Meeting Suite
-                  </h2>
-                  <span className="font-mono text-[10px] text-ink-400">
-                    {wings.executive.length} ROOMS
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                  {wings.executive.map((room: RoomDTO) => (
-                    <RoomTile
-                      key={room.id}
-                      room={room}
-                      occupants={occupantsByRoom.get(room.id) ?? []}
-                      isCurrentRoom={store.activeRoomId === room.id}
-                      isKnockingThisRoom={store.outgoingKnock?.roomId === room.id}
-                      isHighlighted={highlightedRoomId === room.id}
-                      onEnter={(id) => void enterRoom(id)}
-                      onKnock={(id, note) => void sendKnock(id, note)}
-                      onCancelKnock={() => {
-                        if (store.outgoingKnock) {
-                          void handleCancelKnock(
-                            store.outgoingKnock.knockId,
-                            store.outgoingKnock.roomId,
-                          );
-                        }
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {(zoneFilter === 'ALL' || zoneFilter === 'WORKSPACE') && wings.workspace.length > 0 && (
-              <section>
-                <div className="mb-2.5 flex items-center justify-between">
-                  <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ink-500">
-                    Department Work Bays &amp; Common Floor
-                  </h2>
-                  <span className="font-mono text-[10px] text-ink-400">
-                    {wings.workspace.length} ROOMS
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {wings.workspace.map((room: RoomDTO) => (
-                    <RoomTile
-                      key={room.id}
-                      room={room}
-                      occupants={occupantsByRoom.get(room.id) ?? []}
-                      isCurrentRoom={store.activeRoomId === room.id}
-                      isKnockingThisRoom={store.outgoingKnock?.roomId === room.id}
-                      isHighlighted={highlightedRoomId === room.id}
-                      onEnter={(id) => void enterRoom(id)}
-                      onKnock={(id, note) => void sendKnock(id, note)}
-                      onCancelKnock={() => {
-                        if (store.outgoingKnock) {
-                          void handleCancelKnock(
-                            store.outgoingKnock.knockId,
-                            store.outgoingKnock.roomId,
-                          );
-                        }
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {(zoneFilter === 'ALL' || zoneFilter === 'SOCIAL') && wings.social.length > 0 && (
-              <section>
-                <div className="mb-2.5 flex items-center justify-between">
-                  <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ink-500">
-                    Social Wing — Veranda &amp; Canteen
-                  </h2>
-                  <span className="font-mono text-[10px] text-ink-400">
-                    BREAK &amp; CASUAL CONVERSATION
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {wings.social.map((room: RoomDTO) => (
-                    <RoomTile
-                      key={room.id}
-                      room={room}
-                      occupants={occupantsByRoom.get(room.id) ?? []}
-                      isCurrentRoom={store.activeRoomId === room.id}
-                      isKnockingThisRoom={store.outgoingKnock?.roomId === room.id}
-                      isHighlighted={highlightedRoomId === room.id}
-                      onEnter={(id) => void enterRoom(id)}
-                      onKnock={(id, note) => void sendKnock(id, note)}
-                      onCancelKnock={() => {
-                        if (store.outgoingKnock) {
-                          void handleCancelKnock(
-                            store.outgoingKnock.knockId,
-                            store.outgoingKnock.roomId,
-                          );
-                        }
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
+        <main className="flex-1 drafting-floor overflow-y-auto p-3.5 sm:p-5">
+          {viewMode === 'room' && currentRoom ? (
+            <RoomInteriorView
+              room={currentRoom}
+              allRooms={store.rooms}
+              occupantsByRoom={occupantsByRoom}
+              occupants={occupantsByRoom.get(currentRoom.id) ?? []}
+              selfMembershipId={store.membership.id}
+              incomingKnocks={store.incomingKnocks}
+              seatOverrides={seatOverridesByRoom[currentRoom.id] ?? {}}
+              participantVolumes={store.participantVolumes}
+              ambienceEnabled={ambienceEnabled}
+              onToggleAmbience={() => setAmbienceEnabled((v) => !v)}
+              onSelectSeat={(seatId) => handleSelectSeat(currentRoom.id, seatId)}
+              onVolumeChange={(mid, vol) => {
+                store.setParticipantVolume(mid, vol);
+                audioRef.current?.setParticipantVolume(mid, vol);
+              }}
+              onRespondKnock={(id, rid, dec) => void handleRespondKnock(id, rid, dec)}
+              onBackToFloor={() => setViewMode('floor')}
+              onSwitchRoom={(id) => void enterRoom(id)}
+            />
+          ) : (
+            <OfficeFloorPlan
+              companyName={store.company.name}
+              rooms={store.rooms}
+              occupantsByRoom={occupantsByRoom}
+              corridorMembers={corridorMembers}
+              selfMembershipId={store.membership.id}
+              activeRoomId={store.activeRoomId}
+              outgoingKnock={store.outgoingKnock}
+              incomingKnocks={store.incomingKnocks}
+              highlightedRoomId={highlightedRoomId}
+              zoneFilter={zoneFilter}
+              seatOverridesByRoom={seatOverridesByRoom}
+              recentActivity={recentActivity}
+              onEnterRoom={(id) => void enterRoom(id)}
+              onZoomIntoRoom={(id) => {
+                if (store.activeRoomId === id) {
+                  setViewMode('room');
+                }
+              }}
+              onKnockRoom={(id, note) => void sendKnock(id, note)}
+              onCancelKnock={() => {
+                if (store.outgoingKnock) {
+                  void handleCancelKnock(
+                    store.outgoingKnock.knockId,
+                    store.outgoingKnock.roomId,
+                  );
+                }
+              }}
+            />
+          )}
         </main>
 
         {/* Desktop Right Room Inspector */}
@@ -1036,6 +1061,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         rooms={store.rooms}
         onClose={() => setDirectoryOpen(false)}
         onLocateRoom={(roomId) => {
+          setViewMode('floor');
           setZoneFilter('ALL');
           setHighlightedRoomId(roomId);
           setTimeout(() => setHighlightedRoomId(null), 2600);

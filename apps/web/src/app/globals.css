@@ -12,35 +12,113 @@
   }
 }
 
-/* Subtle architectural drafting-paper floor plan grid */
+/* Subtle architectural drafting-paper background outside the building shell */
 .drafting-floor {
-  background-color: #f4f2ec;
+  background-color: #efece4;
   background-image:
-    radial-gradient(rgba(26, 25, 23, 0.085) 1px, transparent 1px),
+    radial-gradient(rgba(26, 25, 23, 0.08) 1px, transparent 1px),
     linear-gradient(to right, rgba(26, 25, 23, 0.025) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(26, 25, 23, 0.025) 1px, transparent 1px);
   background-size: 24px 24px, 96px 96px, 96px 96px;
 }
 
-/* Subtle veranda terrace decking pattern */
-.veranda-surface {
-  background-color: #f2f5f0;
+/* Architectural flooring materials — muted, tactile, zero gloss */
+
+/* Warm brushed oak planks for executive & private cabins */
+.floor-oak {
+  background-color: #f2eadf;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 35px,
+      rgba(122, 92, 62, 0.075) 35px,
+      rgba(122, 92, 62, 0.075) 36px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 108px,
+      rgba(122, 92, 62, 0.035) 108px,
+      rgba(122, 92, 62, 0.035) 109px
+    );
+}
+
+/* Matte architectural studio floor for work bays */
+.floor-studio {
+  background-color: #f8f6f1;
+  background-image:
+    linear-gradient(to right, rgba(26, 25, 23, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 25, 23, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Pale architectural ash-stone for meeting & conference suites */
+.floor-stone {
+  background-color: #f4f3ef;
+  background-image:
+    linear-gradient(to right, rgba(43, 91, 132, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(43, 91, 132, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Pale birch plank flooring for common lounge */
+.floor-lounge {
+  background-color: #f6f2ea;
   background-image: repeating-linear-gradient(
-    90deg,
+    0deg,
     transparent,
-    transparent 23px,
-    rgba(31, 122, 76, 0.05) 23px,
-    rgba(31, 122, 76, 0.05) 24px
+    transparent 27px,
+    rgba(118, 99, 76, 0.055) 27px,
+    rgba(118, 99, 76, 0.055) 28px
   );
 }
 
-/* Subtle canteen limestone tile surface */
+/* Outdoor cedar timber decking for veranda / balcony */
+.floor-terrace {
+  background-color: #ece9de;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 19px,
+      rgba(74, 102, 74, 0.085) 19px,
+      rgba(74, 102, 74, 0.085) 20px
+    ),
+    linear-gradient(
+      145deg,
+      rgba(255, 250, 235, 0.45) 0%,
+      rgba(232, 240, 228, 0.25) 55%,
+      rgba(216, 230, 214, 0.35) 100%
+    );
+}
+
+/* Limestone / warm terrazzo tiles for canteen */
+.floor-canteen {
+  background-color: #f9f3ea;
+  background-image:
+    linear-gradient(to right, rgba(140, 98, 57, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(140, 98, 57, 0.065) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Architectural terrazzo hallway corridor */
+.floor-corridor {
+  background-color: #e9e5dc;
+  background-image:
+    radial-gradient(rgba(26, 25, 23, 0.055) 1px, transparent 1px),
+    radial-gradient(rgba(140, 98, 57, 0.045) 1px, transparent 1px);
+  background-size: 20px 20px, 31px 31px;
+  background-position: 0 0, 9px 11px;
+}
+
+/* Backwards-compatible legacy aliases */
+.veranda-surface {
+  background-color: #eef2ea;
+}
+
 .canteen-surface {
   background-color: #faf5ee;
-  background-image:
-    linear-gradient(to right, rgba(140, 98, 57, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(140, 98, 57, 0.045) 1px, transparent 1px);
-  background-size: 28px 28px;
 }
 
 /* Active speaker breathing halo (muted forest green, never neon) */
@@ -56,6 +134,42 @@
 
 .speaking-ring {
   animation: speakerPulse 1.4s ease-in-out infinite;
+}
+
+/* Organic expanding voice wave from a seated user on the floor */
+@keyframes voiceWave {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.52;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.voice-wave-1 {
+  animation: voiceWave 1.9s cubic-bezier(0.2, 0.65, 0.3, 1) infinite;
+}
+
+.voice-wave-2 {
+  animation: voiceWave 1.9s cubic-bezier(0.2, 0.65, 0.3, 1) 0.95s infinite;
+}
+
+/* Subtle tactile door knock ripple */
+@keyframes knockWave {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+}
+
+.knock-ripple {
+  animation: knockWave 1.5s ease-out infinite;
 }
 
 /* Minimal hairline scrollbar */
