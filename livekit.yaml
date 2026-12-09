@@ -1,0 +1,27 @@
+# LiveKit Server Configuration — Audio-Only Virtual Office Mode
+# Zero recording/egress enabled. All voice streams are strictly ephemeral in memory.
+
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+
+redis:
+  address: redis:6379
+
+keys:
+  devkey: secret_dev_livekit_key_change_in_prod_32chars
+
+room:
+  # Automatically clean up empty audio channels after 60s
+  empty_timeout: 60
+  # Enforce audio-only rooms at server level (no video/screen tracks)
+  enabled_codecs:
+    - mime: audio/opus
+    - mime: audio/red
+
+logging:
+  level: info
+  json: false

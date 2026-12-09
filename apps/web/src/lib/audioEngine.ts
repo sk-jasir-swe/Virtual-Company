@@ -1,0 +1,245 @@
+import {
+  AudioPresets,
+  ConnectionState,
+  Room,
+  RoomEvent,
+  Track,
+  type RemoteParticipant,
+  type RemoteTrack,
+} from 'livekit-client';
+import type { AudioConnectionPayload } from '@vo/shared';
+
+export type AudioConnectionStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'permission-denied'
+  | 'error';
+
+export interface AudioDeviceOption {
+  deviceId: string;
+  label: string;
+}
+
+export interface AudioEngineCallbacks {
+  onStatusChange: (status: AudioConnectionStatus, detail?: string) => void;
+  onLocalSpeakingChange: (isSpeaking: boolean) => void;
+  onRemoteSpeakersChange: (speakerMembershipIds: string[]) => void;
+  onMicPermissionChange: (granted: boolean) => void;
+}
+
+/**
+ * Ephemeral, Audio-Only LiveKit WebRTC Engine (Zero Recording, Zero Video).
+ * Connects directly from the employee browser to LiveKit SFU with Opus speech preset,
+ * DTX silence suppression, RED packet-loss recovery, and strict microphone-only JWTs.
+ */
+export class VirtualOfficeAudioEngine {
+  private callbacks: AudioEngineCallbacks;
+  private selfMembershipId: string | null = null;
+  private lkRoom: Room | null = null;
+  private remoteAudioEls = new Map<string, HTMLAudioElement>();
+
+  private muted = false;
+  private deafened = false;
+  private inputDeviceId: string | null = null;
+  private outputDeviceId: string | null = null;
+  private participantVolumes = new Map<string, number>();
+
+  constructor(callbacks: AudioEngineCallbacks) {
+    this.callbacks = callbacks;
+  }
+
+  setSelfIdentity(membershipId: string): void {
+    this.selfMembershipId = membershipId;
+  }
+
+  async listDevices(): Promise<{ inputs: AudioDeviceOption[]; outputs: AudioDeviceOption[] }> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      return { inputs: [], outputs: [] };
+    }
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices
+      .filter((d) => d.kind === 'audioinput')
+      .map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Microphone ${idx + 1}`,
+      }));
+    const outputs = devices
+      .filter((d) => d.kind === 'audiooutput')
+      .map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Speaker ${idx + 1}`,
+      }));
+    return { inputs, outputs };
+  }
+
+  async connectToRoom(_roomId: string, payload: AudioConnectionPayload): Promise<void> {
+    // Always cleanly disconnect previous audio room first (strict room isolation)
+    await this.disconnectRoom();
+
+    if (payload.autoMutedOnJoin) {
+      this.muted = true;
+    }
+
+    if (!payload.livekitUrl || !payload.livekitToken) {
+      this.callbacks.onStatusChange(
+        'error',
+        'LiveKit credentials not configured. Add LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET.',
+      );
+      return;
+    }
+
+    this.callbacks.onStatusChange('connecting');
+
+    try {
+      const room = new Room({
+        adaptiveStream: false,
+        dynacast: false,
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          deviceId: this.inputDeviceId ?? undefined,
+        },
+        publishDefaults: {
+          audioPreset: AudioPresets.speech,
+          dtx: true,
+          red: true,
+        },
+      });
+
+      this.lkRoom = room;
+
+      room.on(RoomEvent.ConnectionStateChanged, (state: ConnectionState) => {
+        if (state === ConnectionState.Connected) {
+          this.callbacks.onStatusChange('connected');
+        } else if (state === ConnectionState.Reconnecting) {
+          this.callbacks.onStatusChange('reconnecting', 'Reconnecting room audio...');
+        } else if (state === ConnectionState.Disconnected) {
+          this.callbacks.onStatusChange('disconnected');
+        }
+      });
+
+      room.on(
+        RoomEvent.TrackSubscribed,
+        (track: RemoteTrack, _pub, participant: RemoteParticipant) => {
+          if (track.kind !== Track.Kind.Audio) return;
+          const el = track.attach() as HTMLAudioElement;
+          el.autoplay = true;
+          el.muted = this.deafened;
+          el.volume = this.participantVolumes.get(participant.identity) ?? 1;
+          this.applyOutputSink(el);
+          this.remoteAudioEls.set(participant.identity, el);
+        },
+      );
+
+      room.on(
+        RoomEvent.TrackUnsubscribed,
+        (track: RemoteTrack, _pub, participant: RemoteParticipant) => {
+          track.detach().forEach((el) => el.remove());
+          this.remoteAudioEls.delete(participant.identity);
+        },
+      );
+
+      room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        const ids = speakers.map((s) => s.identity);
+        const selfSpeaking = this.selfMembershipId ? ids.includes(this.selfMembershipId) : false;
+        this.callbacks.onLocalSpeakingChange(!this.muted && selfSpeaking);
+        this.callbacks.onRemoteSpeakersChange(ids);
+      });
+
+      await room.connect(payload.livekitUrl, payload.livekitToken);
+
+      try {
+        await room.localParticipant.setMicrophoneEnabled(!this.muted);
+        this.callbacks.onMicPermissionChange(true);
+      } catch {
+        this.callbacks.onMicPermissionChange(false);
+        this.callbacks.onStatusChange(
+          'permission-denied',
+          'Listening only — allow microphone permission in browser settings to speak.',
+        );
+        return;
+      }
+
+      this.callbacks.onStatusChange('connected');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to connect to audio server';
+      this.callbacks.onStatusChange('error', message);
+    }
+  }
+
+  async setMuted(muted: boolean): Promise<void> {
+    this.muted = muted;
+    if (this.lkRoom) {
+      await this.lkRoom.localParticipant.setMicrophoneEnabled(!muted);
+    }
+    if (muted) {
+      this.callbacks.onLocalSpeakingChange(false);
+    }
+  }
+
+  setDeafened(deafened: boolean): void {
+    this.deafened = deafened;
+    for (const el of this.remoteAudioEls.values()) {
+      el.muted = deafened;
+    }
+  }
+
+  setParticipantVolume(membershipId: string, volume: number): void {
+    const clamped = Math.max(0, Math.min(1, volume));
+    this.participantVolumes.set(membershipId, clamped);
+    const el = this.remoteAudioEls.get(membershipId);
+    if (el) {
+      el.volume = clamped;
+    }
+  }
+
+  async setInputDevice(deviceId: string): Promise<void> {
+    this.inputDeviceId = deviceId;
+    if (this.lkRoom) {
+      await this.lkRoom.switchActiveDevice('audioinput', deviceId);
+    }
+  }
+
+  async setOutputDevice(deviceId: string): Promise<void> {
+    this.outputDeviceId = deviceId;
+    if (this.lkRoom) {
+      await this.lkRoom.switchActiveDevice('audiooutput', deviceId);
+    }
+    for (const el of this.remoteAudioEls.values()) {
+      this.applyOutputSink(el);
+    }
+  }
+
+  private applyOutputSink(el: HTMLAudioElement): void {
+    if (!this.outputDeviceId) return;
+    const sinkable = el as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof sinkable.setSinkId === 'function') {
+      void sinkable.setSinkId(this.outputDeviceId).catch(() => {});
+    }
+  }
+
+  async disconnectRoom(): Promise<void> {
+    if (this.lkRoom) {
+      try {
+        await this.lkRoom.disconnect(true);
+      } catch {
+        // ignore
+      }
+      this.lkRoom = null;
+    }
+
+    for (const el of this.remoteAudioEls.values()) {
+      el.pause();
+      el.srcObject = null;
+      el.remove();
+    }
+    this.remoteAudioEls.clear();
+
+    this.callbacks.onRemoteSpeakersChange([]);
+    this.callbacks.onLocalSpeakingChange(false);
+    this.callbacks.onStatusChange('disconnected');
+  }
+}

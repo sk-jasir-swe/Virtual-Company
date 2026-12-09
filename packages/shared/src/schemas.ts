@@ -1,0 +1,181 @@
+import { z } from 'zod';
+
+export const roomTypeSchema = z.enum([
+  'WORK',
+  'CABIN',
+  'MEETING',
+  'CONFERENCE',
+  'COMMON',
+  'VERANDA',
+  'CANTEEN',
+]);
+
+export const roomZoneSchema = z.enum([
+  'EXECUTIVE',
+  'WORKSPACE',
+  'COLLABORATION',
+  'SOCIAL',
+]);
+
+export const roomAccessTypeSchema = z.enum([
+  'DIRECT_ENTRY',
+  'KNOCK_REQUIRED',
+  'RESTRICTED',
+]);
+
+export const employeeStatusSchema = z.enum([
+  'WORKING',
+  'ON_BREAK',
+  'IN_MEETING',
+  'BUSY',
+  'AVAILABLE',
+  'OFFLINE',
+]);
+
+export const registerWorkspaceSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().toLowerCase(),
+  password: z.string().min(8).max(128),
+  companyName: z.string().trim().min(2).max(80),
+  companySlug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(48)
+    .regex(/^[a-z0-9-]+$/, 'Slug may contain only lowercase letters, numbers, and hyphens')
+    .optional(),
+  jobTitle: z.string().trim().min(2).max(80).default('Founder & CEO'),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email().toLowerCase(),
+  password: z.string().min(1).max(128),
+  companySlug: z.string().trim().optional(),
+});
+
+export const acceptInviteSchema = z.object({
+  token: z.string().min(16),
+  fullName: z.string().trim().min(2).max(80),
+  password: z.string().min(8).max(128),
+  jobTitle: z.string().trim().min(2).max(80).optional(),
+});
+
+export const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(2).max(80).optional(),
+  avatarUrl: z.string().trim().url().max(512).nullable().optional(),
+  timezone: z.string().trim().min(2).max(64).optional(),
+  jobTitle: z.string().trim().min(2).max(80).optional(),
+  bio: z.string().trim().max(240).optional(),
+  defaultRoomId: z.string().nullable().optional(),
+});
+
+export const createDepartmentSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default('#475569'),
+  defaultRoomId: z.string().nullable().optional(),
+});
+
+export const workspacePermissionsSchema = z.object({
+  manageCompany: z.boolean().default(false),
+  manageEmployees: z.boolean().default(false),
+  manageRoles: z.boolean().default(false),
+  manageRooms: z.boolean().default(false),
+  managePermissions: z.boolean().default(false),
+  viewLiveDashboard: z.boolean().default(false),
+});
+
+export const createRoleSchema = z.object({
+  name: z.string().trim().min(2).max(50),
+  hierarchyLevel: z.number().int().min(1).max(100).default(20),
+  isDefault: z.boolean().default(false),
+  workspacePermissions: workspacePermissionsSchema.optional(),
+});
+
+export const roomChatConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  retentionDays: z.number().int().min(1).max(365).nullable().default(30),
+  hideHistoryForKnockGuests: z.boolean().default(true),
+});
+
+export const roomLayoutSchema = z.object({
+  gridX: z.number().int().min(0).max(11).default(0),
+  gridY: z.number().int().min(0).max(20).default(0),
+  colSpan: z.number().int().min(2).max(12).default(4),
+  rowSpan: z.number().int().min(1).max(4).default(2),
+  roomCode: z.string().trim().min(2).max(10).default('RM-01'),
+});
+
+export const createRoomSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  type: roomTypeSchema,
+  zone: roomZoneSchema.default('WORKSPACE'),
+  departmentId: z.string().nullable().optional(),
+  description: z.string().trim().max(200).default(''),
+  capacity: z.number().int().min(1).max(200).default(16),
+  defaultAccess: roomAccessTypeSchema.default('DIRECT_ENTRY'),
+  autoStatusOnEnter: employeeStatusSchema.nullable().default('WORKING'),
+  chatConfig: roomChatConfigSchema.optional(),
+  layout: roomLayoutSchema.optional(),
+});
+
+export const updateRoomSchema = createRoomSchema.partial();
+
+export const upsertRoomPermissionSchema = z.object({
+  roomId: z.string().min(1),
+  targetType: z.enum(['ROLE', 'MEMBERSHIP']),
+  targetId: z.string().min(1),
+  accessType: roomAccessTypeSchema,
+  canApproveKnocks: z.boolean().default(false),
+});
+
+export const inviteEmployeeSchema = z.object({
+  email: z.string().trim().email().toLowerCase(),
+  roleId: z.string().min(1),
+  departmentId: z.string().nullable().optional(),
+  jobTitle: z.string().trim().min(2).max(80).default('Team Member'),
+});
+
+export const updateMemberSchema = z.object({
+  roleId: z.string().min(1).optional(),
+  departmentId: z.string().nullable().optional(),
+  jobTitle: z.string().trim().min(2).max(80).optional(),
+  statusState: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+});
+
+export const updateCompanySettingsSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  logoUrl: z.string().trim().url().max(512).nullable().optional(),
+  settings: z
+    .object({
+      knockTimeoutSeconds: z.number().int().min(10).max(180).optional(),
+      knockRejectCooldownSeconds: z.number().int().min(5).max(300).optional(),
+      defaultJoinMutedInLargeRooms: z.boolean().optional(),
+      largeRoomThreshold: z.number().int().min(2).max(50).optional(),
+      allowAdminBypassRestricted: z.boolean().optional(),
+      defaultChatRetentionDays: z.number().int().min(1).max(365).nullable().optional(),
+    })
+    .optional(),
+});
+
+export const sendChatMessageSchema = z.object({
+  roomId: z.string().min(1),
+  content: z.string().trim().min(1).max(2000),
+  replyToMessageId: z.string().nullable().optional(),
+});
+
+export const knockRequestSchema = z.object({
+  roomId: z.string().min(1),
+  note: z.string().trim().max(140).optional().default(''),
+});
+
+export function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}

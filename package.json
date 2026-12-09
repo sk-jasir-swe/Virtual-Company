@@ -1,0 +1,25 @@
+{
+  "name": "virtual-office-saas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-ready multi-tenant Virtual Office SaaS with continuous live audio, RBAC, real-time knocking, and MongoDB room chat.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @vo/web",
+    "dev:web": "npm run dev -w @vo/web",
+    "build": "npm run build -w @vo/shared && npm run build -w @vo/db && npm run build -w @vo/rbac && npm run build -w @vo/web",
+    "typecheck": "npm run typecheck -w @vo/shared && npm run typecheck -w @vo/db && npm run typecheck -w @vo/rbac && npm run typecheck -w @vo/web",
+    "test": "npm run test -w @vo/db && npm run test -w @vo/rbac && npm run test -w @vo/realtime",
+    "seed": "npm run seed -w @vo/db",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

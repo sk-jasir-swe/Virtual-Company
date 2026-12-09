@@ -1,0 +1,24 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { NextConfig } from 'next';
+
+// Load monorepo root .env so Next.js shares MONGODB_URI, JWT secrets, and URLs with apps/realtime
+const rootEnvPath = resolve(process.cwd(), '../../.env');
+if (existsSync(rootEnvPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(rootEnvPath);
+}
+
+const nextConfig: NextConfig = {
+  transpilePackages: ['@vo/shared', '@vo/db', '@vo/rbac'],
+  serverExternalPackages: ['mongoose', 'ioredis', 'livekit-server-sdk'],
+  env: {
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+    NEXT_PUBLIC_LIVEKIT_URL:
+      process.env.NEXT_PUBLIC_LIVEKIT_URL ?? process.env.LIVEKIT_URL ?? '',
+  },
+  images: {
+    unoptimized: true,
+  },
+};
+
+export default nextConfig;

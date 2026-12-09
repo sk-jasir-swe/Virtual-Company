@@ -1,0 +1,25 @@
+{
+  "name": "@vo/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test src/__tests__/security.test.ts",
+    "seed": "tsx src/seed.ts"
+  },
+  "dependencies": {
+    "@vo/shared": "*",
+    "dotenv": "^16.4.7",
+    "mongoose": "^8.12.1"
+  }
+}
