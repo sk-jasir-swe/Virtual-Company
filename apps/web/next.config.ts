@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@vo/shared', '@vo/db', '@vo/rbac'],
   serverExternalPackages: ['mongoose', 'ioredis', 'livekit-server-sdk'],
   env: {
-    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? '',
     NEXT_PUBLIC_LIVEKIT_URL:
       process.env.NEXT_PUBLIC_LIVEKIT_URL ?? process.env.LIVEKIT_URL ?? '',
   },

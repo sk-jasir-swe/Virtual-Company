@@ -91,7 +91,11 @@ export async function POST(request: NextRequest) {
       expiresAt,
     });
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : request.nextUrl.origin);
     const inviteUrl = `${appUrl}/invite/${rawToken}`;
 
     await sendInvitationEmail({
