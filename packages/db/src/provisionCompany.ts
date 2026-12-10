@@ -108,6 +108,7 @@ export async function provisionCompanyWorkspace(
       departmentId: tpl.departmentName ? (departmentsByName.get(tpl.departmentName) ?? null) : null,
       description: tpl.description,
       capacity: tpl.capacity,
+      seatCount: tpl.seatCount,
       defaultAccess: tpl.defaultAccess,
       autoStatusOnEnter: tpl.autoStatusOnEnter,
       chatConfig: tpl.chatConfig,

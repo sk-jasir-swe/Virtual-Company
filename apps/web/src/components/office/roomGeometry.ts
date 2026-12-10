@@ -1,4 +1,9 @@
-import type { PresenceStateDTO, RoomDTO, RoomType } from '@vo/shared';
+import {
+  getDefaultSeatCountForRoomType,
+  type PresenceStateDTO,
+  type RoomDTO,
+  type RoomType,
+} from '@vo/shared';
 
 export type SeatFacing = 'N' | 'S' | 'E' | 'W';
 
@@ -244,27 +249,96 @@ const CANTEEN_SEATS: SeatAnchor[] = [
   { id: 'cnt-t3-s', label: 'Cafe Table 3 South', x: 78.5, y: 81, facing: 'N', kind: 'cafe' },
 ];
 
-export function getRoomSeats(room: Pick<RoomDTO, 'type' | 'slug' | 'name'>): SeatAnchor[] {
+export function resolveRoomSeatCount(
+  room: Pick<RoomDTO, 'type'> & { seatCount?: number; capacity?: number },
+): number {
+  if (typeof room.seatCount === 'number' && room.seatCount >= 1) {
+    return Math.min(40, Math.max(1, Math.round(room.seatCount)));
+  }
+  const fallback = getDefaultSeatCountForRoomType(room.type);
+  if (typeof room.capacity === 'number' && room.capacity >= 1) {
+    return Math.min(40, Math.max(1, Math.min(room.capacity, fallback)));
+  }
+  return fallback;
+}
+
+function generateDynamicSeats(
+  room: Pick<RoomDTO, 'type' | 'slug' | 'name'> & { seatCount?: number; capacity?: number },
+  targetCount: number,
+  baseSeats: SeatAnchor[],
+): SeatAnchor[] {
+  if (targetCount <= baseSeats.length) {
+    return baseSeats.slice(0, targetCount);
+  }
+
+  // Generate clean grid-based extra seats beyond the curated template so 2D & 3D always match exact seatCount
+  const result: SeatAnchor[] = [...baseSeats];
+  const extraNeeded = targetCount - baseSeats.length;
+  const cols = Math.min(8, Math.max(4, Math.ceil(Math.sqrt(extraNeeded * 2))));
+  const rows = Math.ceil(extraNeeded / cols);
+
+  const kindByType: Record<RoomType, SeatKind> = {
+    CABIN: 'visitor',
+    WORK: 'desk',
+    MEETING: 'conference',
+    CONFERENCE: 'conference',
+    COMMON: 'sofa',
+    VERANDA: 'cafe',
+    CANTEEN: 'cafe',
+  };
+
+  for (let i = 0; i < extraNeeded; i += 1) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = 14 + ((col + 0.5) / cols) * 72;
+    const y = 22 + ((row + 0.5) / Math.max(1, rows)) * 56;
+    const idx = baseSeats.length + i + 1;
+    result.push({
+      id: `${room.type.toLowerCase()}-seat-${idx}`,
+      label: `Seat ${idx}`,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      facing: row % 2 === 0 ? 'S' : 'N',
+      kind: kindByType[room.type],
+    });
+  }
+
+  return result;
+}
+
+export function getRoomSeats(
+  room: Pick<RoomDTO, 'type' | 'slug' | 'name'> & { seatCount?: number; capacity?: number },
+): SeatAnchor[] {
+  const count = resolveRoomSeatCount(room);
+  let base: SeatAnchor[];
   switch (room.type) {
     case 'CABIN':
-      return CABIN_SEATS;
+      base = CABIN_SEATS;
+      break;
     case 'WORK': {
       const variant = resolveWorkVariant(room);
-      if (variant === 'designer') return WORK_DESIGNER_SEATS;
-      if (variant === 'marketing') return WORK_MARKETING_SEATS;
-      return WORK_DEVELOPER_SEATS;
+      if (variant === 'designer') base = WORK_DESIGNER_SEATS;
+      else if (variant === 'marketing') base = WORK_MARKETING_SEATS;
+      else base = WORK_DEVELOPER_SEATS;
+      break;
     }
     case 'MEETING':
-      return MEETING_SEATS;
+      base = MEETING_SEATS;
+      break;
     case 'CONFERENCE':
-      return CONFERENCE_SEATS;
+      base = CONFERENCE_SEATS;
+      break;
     case 'COMMON':
-      return COMMON_SEATS;
+      base = COMMON_SEATS;
+      break;
     case 'VERANDA':
-      return VERANDA_SEATS;
+      base = VERANDA_SEATS;
+      break;
     case 'CANTEEN':
-      return CANTEEN_SEATS;
+      base = CANTEEN_SEATS;
+      break;
   }
+  return generateDynamicSeats(room, count, base);
 }
 
 function stableHash(input: string): number {
@@ -299,7 +373,7 @@ export interface SeatAssignmentResult {
  * and seats cabin hosts behind the executive desk automatically.
  */
 export function assignOccupantsToSeats(
-  room: Pick<RoomDTO, 'id' | 'type' | 'slug' | 'name'>,
+  room: Pick<RoomDTO, 'id' | 'type' | 'slug' | 'name'> & { seatCount?: number; capacity?: number },
   occupants: PresenceStateDTO[],
   preferredSeatByMemberId: Record<string, string> = {},
 ): SeatAssignmentResult {
@@ -316,9 +390,9 @@ export function assignOccupantsToSeats(
   const ordered = [...occupants].sort((a, b) => a.membershipId.localeCompare(b.membershipId));
   const remaining: PresenceStateDTO[] = [];
 
-  // Pass 1: Honor explicit seat preferences (e.g. user clicked a chair inside the room)
+  // Pass 1: Honor explicit seat preferences (local optimistic click OR realtime synced seatId)
   for (const person of ordered) {
-    const wantedSeatId = preferredSeatByMemberId[person.membershipId];
+    const wantedSeatId = preferredSeatByMemberId[person.membershipId] ?? person.seatId ?? undefined;
     if (wantedSeatId) {
       const seat = seats.find((s) => s.id === wantedSeatId);
       if (seat && !occupantBySeatId[seat.id]) {

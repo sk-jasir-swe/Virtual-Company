@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { MembershipModel, RoomModel, UserModel } from '@vo/db';
 import { updateProfileSchema } from '@vo/shared';
 import { getAuthContext } from '@/lib/auth';
+import { getPresence, upsertPresence } from '@/lib/realtimeState';
+import { publishCompanyEvent } from '@/lib/redisClient';
 import { serializeMembership } from '@/lib/serializers';
 
 export async function PATCH(request: NextRequest) {
@@ -24,6 +26,7 @@ export async function PATCH(request: NextRequest) {
     const userUpdates: Record<string, unknown> = {};
     if (data.fullName !== undefined) userUpdates.fullName = data.fullName;
     if (data.avatarUrl !== undefined) userUpdates.avatarUrl = data.avatarUrl;
+    if (data.avatarConfig !== undefined) userUpdates.avatarConfig = data.avatarConfig;
     if (data.timezone !== undefined) userUpdates.timezone = data.timezone;
 
     if (Object.keys(userUpdates).length > 0) {
@@ -63,6 +66,25 @@ export async function PATCH(request: NextRequest) {
 
     if (!updatedUser || !updatedMember) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
+    }
+
+    // Sync updated identity & 3D avatar appearance into live presence immediately
+    const companyId = auth.company._id.toString();
+    const membershipId = auth.membership._id.toString();
+    const livePresence = await getPresence(companyId, membershipId);
+    if (livePresence && livePresence.online) {
+      const nextPresence = {
+        ...livePresence,
+        fullName: updatedUser.fullName,
+        avatarUrl: updatedUser.avatarUrl ?? null,
+        avatarConfig: updatedUser.avatarConfig ?? null,
+        jobTitle: updatedMember.jobTitle,
+      };
+      await upsertPresence(companyId, nextPresence);
+      await publishCompanyEvent(companyId, {
+        type: 'office:presence_delta',
+        payload: { member: nextPresence },
+      });
     }
 
     return NextResponse.json({

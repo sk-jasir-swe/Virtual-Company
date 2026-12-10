@@ -1,0 +1,873 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  Armchair,
+  Compass,
+  DoorClosed,
+  Lock,
+  Maximize2,
+  Moon,
+  RotateCcw,
+  Sun,
+  Users,
+  X,
+} from 'lucide-react';
+import type { KnockRequestDTO, PresenceStateDTO, RoomDTO } from '@vo/shared';
+import type { WingFilter } from '@/components/office/OfficeFloorPlan';
+import { assignOccupantsToSeats } from '@/components/office/roomGeometry';
+import { cn } from '@/lib/cn';
+import { createPottedPlant } from './furnitureBuilder';
+import { animateHumanRig, buildRealisticHuman, type HumanRigHandle } from './humanBuilder';
+import { buildOfficeFloor3DLayout } from './layout3d';
+import { getMaterialBank } from './materials';
+import { buildExteriorCityBackdrop, buildRoom3D, type BuiltRoom3D } from './roomBuilder';
+
+interface OfficeFloor3DProps {
+  companyName: string;
+  rooms: RoomDTO[];
+  occupantsByRoom: Map<string, PresenceStateDTO[]>;
+  corridorMembers: PresenceStateDTO[];
+  selfMembershipId: string;
+  activeRoomId: string | null;
+  outgoingKnock: KnockRequestDTO | null;
+  incomingKnocks: KnockRequestDTO[];
+  highlightedRoomId: string | null;
+  zoneFilter: WingFilter;
+  seatOverridesByRoom: Record<string, Record<string, string>>;
+  recentActivity: string | null;
+  onEnterRoom: (roomId: string) => void;
+  onZoomIntoRoom: (roomId: string) => void;
+  onKnockRoom: (roomId: string, note: string) => void;
+  onCancelKnock: () => void;
+}
+
+export function OfficeFloor3D({
+  companyName,
+  rooms,
+  occupantsByRoom,
+  corridorMembers,
+  selfMembershipId,
+  activeRoomId,
+  outgoingKnock,
+  incomingKnocks,
+  highlightedRoomId,
+  zoneFilter,
+  seatOverridesByRoom,
+  recentActivity,
+  onEnterRoom,
+  onZoomIntoRoom,
+  onKnockRoom,
+  onCancelKnock,
+}: OfficeFloor3DProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const plaqueRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const [lightingMood, setLightingMood] = useState<'daylight' | 'evening'>('daylight');
+  const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
+  const [knockRoomTarget, setKnockRoomTarget] = useState<RoomDTO | null>(null);
+  const [knockNote, setKnockNote] = useState('');
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  const floorLayout = useMemo(() => buildOfficeFloor3DLayout(rooms), [rooms]);
+
+  // Structural fingerprint of all rooms (rebuilds architecture when rooms or their seatCount change)
+  const roomsStructureKey = useMemo(
+    () =>
+      rooms
+        .map(
+          (r) =>
+            `${r.id}:${r.type}:${r.zone}:${r.seatCount}:${r.effectiveAccess ?? r.defaultAccess}:${r.layout.gridX},${r.layout.gridY}`,
+        )
+        .join('|'),
+    [rooms],
+  );
+
+  // Presence fingerprint of seated & corridor humans
+  const presenceKey = useMemo(() => {
+    const tokens: string[] = [];
+    for (const pr of floorLayout.placedRooms) {
+      const occs = occupantsByRoom.get(pr.room.id) ?? [];
+      const overrides = seatOverridesByRoom[pr.room.id] ?? {};
+      const assign = assignOccupantsToSeats(pr.room, occs, overrides);
+      for (const seat of pr.plan.seats) {
+        const p = assign.occupantBySeatId[seat.id];
+        if (p) {
+          tokens.push(
+            `${pr.room.id}:${seat.id}:${p.membershipId}:${JSON.stringify(p.avatarConfig ?? null)}`,
+          );
+        }
+      }
+    }
+    for (const c of corridorMembers) {
+      tokens.push(`corridor:${c.membershipId}:${JSON.stringify(c.avatarConfig ?? null)}`);
+    }
+    return tokens.join('|');
+  }, [floorLayout.placedRooms, occupantsByRoom, corridorMembers, seatOverridesByRoom]);
+
+  const stateRef = useRef({
+    occupantsByRoom,
+    corridorMembers,
+    selfMembershipId,
+    activeRoomId,
+    highlightedRoomId,
+    outgoingKnock,
+    seatOverridesByRoom,
+    lightingMood,
+    onEnterRoom,
+    onZoomIntoRoom,
+  });
+  stateRef.current = {
+    occupantsByRoom,
+    corridorMembers,
+    selfMembershipId,
+    activeRoomId,
+    highlightedRoomId,
+    outgoingKnock,
+    seatOverridesByRoom,
+    lightingMood,
+    onEnterRoom,
+    onZoomIntoRoom,
+  };
+
+  const controllerRef = useRef<{
+    rebuildPeople: () => void;
+    applyLighting: (mood: 'daylight' | 'evening') => void;
+    focusWing: (wing: WingFilter) => void;
+    focusRoom: (roomId: string) => void;
+  } | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglError('WebGL 3D context is unavailable on this browser.');
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth || 960, container.clientHeight || 620);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      (container.clientWidth || 960) / Math.max(1, container.clientHeight || 620),
+      0.2,
+      220,
+    );
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.minPolarAngle = 0.35;
+    controls.minDistance = 9;
+    controls.maxDistance = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 2.1;
+
+    // Exterior city backdrop around our company headquarters
+    const city = buildExteriorCityBackdrop(
+      Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 0.95,
+    );
+    scene.add(city);
+
+    const bank = getMaterialBank();
+
+    // =========================================================================
+    // CONNECTED COMPANY OFFICE BUILDING SLAB, RECEPTION CORRIDOR & GALLERY
+    // =========================================================================
+    const baseSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(floorLayout.buildingWidth, 0.36, floorLayout.buildingDepth),
+      new THREE.MeshStandardMaterial({ color: '#332E29', roughness: 0.72 }),
+    );
+    baseSlab.position.y = -0.29;
+    baseSlab.receiveShadow = true;
+    scene.add(baseSlab);
+
+    // Honed terrazzo floor under the entire corridor & interior walkways
+    const terrazzoMat = bank.terrazzoFloor.clone();
+    if (terrazzoMat.map) {
+      terrazzoMat.map = terrazzoMat.map.clone();
+      terrazzoMat.map.repeat.set(
+        Math.max(2, floorLayout.buildingWidth / 2.6),
+        Math.max(2, floorLayout.buildingDepth / 2.6),
+      );
+      terrazzoMat.map.needsUpdate = true;
+    }
+    const corridorFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(floorLayout.buildingWidth - 0.5, floorLayout.buildingDepth - 0.5),
+      terrazzoMat,
+    );
+    corridorFloor.rotation.x = -Math.PI / 2;
+    corridorFloor.position.y = -0.098;
+    corridorFloor.receiveShadow = true;
+    scene.add(corridorFloor);
+
+    // Reception desk & greenery along the main east-west corridor
+    const receptionDesk = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 1.04, 0.72),
+      bank.walnutWood,
+    );
+    receptionDesk.position.set(-floorLayout.buildingWidth * 0.35, 0.52, floorLayout.corridorZ);
+    receptionDesk.castShadow = true;
+    receptionDesk.receiveShadow = true;
+    scene.add(receptionDesk);
+
+    const receptionTop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.48, 0.05, 0.78),
+      bank.ceramicWhite,
+    );
+    receptionTop.position.set(-floorLayout.buildingWidth * 0.35, 1.06, floorLayout.corridorZ);
+    scene.add(receptionTop);
+
+    // Corridor indoor trees
+    for (const tx of [-floorLayout.buildingWidth * 0.44, floorLayout.buildingWidth * 0.44]) {
+      const tree = createPottedPlant(1.25);
+      tree.position.set(tx, 0, floorLayout.corridorZ);
+      scene.add(tree);
+    }
+
+    // Build every company room in 3D cutaway mode with its real seatCount chairs & desks
+    const builtRooms = new Map<string, BuiltRoom3D>();
+    const hitMeshes: THREE.Object3D[] = [];
+
+    for (const pr of floorLayout.placedRooms) {
+      const built = buildRoom3D(pr.plan, 'floorplan', {
+        isCurrentRoom: pr.room.id === stateRef.current.activeRoomId,
+        isHighlighted: pr.room.id === stateRef.current.highlightedRoomId,
+      });
+      built.group.position.set(pr.worldX, 0, pr.worldZ);
+      scene.add(built.group);
+      builtRooms.set(pr.room.id, built);
+      hitMeshes.push(built.roomHitMesh);
+    }
+
+    // Lighting rig
+    const hemi = new THREE.HemisphereLight('#F9FBFF', '#C4B39D', 0.9);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#FFF5E3', 1.45);
+    sun.position.set(16, 26, -14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const extent = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 0.72;
+    sun.shadow.camera.left = -extent;
+    sun.shadow.camera.right = extent;
+    sun.shadow.camera.top = extent;
+    sun.shadow.camera.bottom = -extent;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 75;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+
+    const fill = new THREE.DirectionalLight('#D6E5F5', 0.38);
+    fill.position.set(-14, 14, 18);
+    scene.add(fill);
+
+    const applyLighting = (mood: 'daylight' | 'evening') => {
+      if (mood === 'evening') {
+        scene.background = new THREE.Color('#19202C');
+        scene.fog = new THREE.Fog('#19202C', 36, 115);
+        hemi.intensity = 0.55;
+        hemi.color.set('#89A4CC');
+        sun.intensity = 0.72;
+        sun.color.set('#FFD8A6');
+        renderer.toneMappingExposure = 1.02;
+      } else {
+        scene.background = new THREE.Color('#E3E6EC');
+        scene.fog = new THREE.Fog('#E3E6EC', 42, 130);
+        hemi.intensity = 0.92;
+        hemi.color.set('#F9FBFF');
+        sun.intensity = 1.45;
+        sun.color.set('#FFF5E3');
+        renderer.toneMappingExposure = 1.08;
+      }
+    };
+    applyLighting(stateRef.current.lightingMood);
+
+    // =========================================================================
+    // ALL LIVE 3D HUMANS (SEATED IN ROOMS + STANDING IN RECEPTION CORRIDOR)
+    // =========================================================================
+    const peopleGroup = new THREE.Group();
+    scene.add(peopleGroup);
+    let humanRigs: Array<{ rig: HumanRigHandle; roomId: string | null }> = [];
+
+    const rebuildPeople = () => {
+      while (peopleGroup.children.length > 0) {
+        peopleGroup.remove(peopleGroup.children[0]!);
+      }
+      humanRigs = [];
+
+      const {
+        occupantsByRoom: byRoom,
+        corridorMembers: hallway,
+        seatOverridesByRoom: overridesMap,
+        selfMembershipId: selfId,
+      } = stateRef.current;
+
+      for (const pr of floorLayout.placedRooms) {
+        const occs = byRoom.get(pr.room.id) ?? [];
+        if (occs.length === 0) continue;
+        const assign = assignOccupantsToSeats(pr.room, occs, overridesMap[pr.room.id] ?? {});
+
+        for (const seat of pr.plan.seats) {
+          const person = assign.occupantBySeatId[seat.id];
+          if (!person) continue;
+          const rig = buildRealisticHuman({
+            person,
+            seatKind: seat.kind,
+            seatHeight: seat.seatHeight,
+            seatId: seat.id,
+            isSelf: person.membershipId === selfId,
+          });
+          rig.root.position.set(pr.worldX + seat.x, 0, pr.worldZ + seat.z);
+          rig.root.rotation.y = seat.rotationY;
+          peopleGroup.add(rig.root);
+          humanRigs.push({ rig, roomId: pr.room.id });
+        }
+      }
+
+      // Corridor walkers (online employees currently in the main reception hallway)
+      hallway.slice(0, 12).forEach((person, idx) => {
+        const rig = buildRealisticHuman({
+          person,
+          seatKind: 'standing',
+          isSelf: person.membershipId === selfId,
+        });
+        const spread = Math.min(floorLayout.buildingWidth * 0.55, hallway.length * 1.15);
+        const hx =
+          hallway.length === 1
+            ? 0
+            : -spread / 2 + (idx / Math.max(1, hallway.length - 1)) * spread;
+        const hz = floorLayout.corridorZ + (idx % 2 === 0 ? -0.45 : 0.45);
+        rig.root.position.set(hx, 0, hz);
+        rig.root.rotation.y = idx % 2 === 0 ? 0.3 : Math.PI - 0.3;
+        peopleGroup.add(rig.root);
+        humanRigs.push({ rig, roomId: null });
+      });
+    };
+    rebuildPeople();
+
+    // Smooth camera focus helper
+    const span = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth);
+    const desiredCam = new THREE.Vector3(0, span * 0.72, span * 0.88);
+    const desiredTarget = new THREE.Vector3(0, 0, 0);
+    let isCameraGliding = false;
+
+    camera.position.copy(desiredCam);
+    controls.target.copy(desiredTarget);
+    controls.update();
+
+    const focusWing = (wing: WingFilter) => {
+      if (wing === 'ALL') {
+        desiredCam.set(0, span * 0.72, span * 0.88);
+        desiredTarget.set(0, 0, 0);
+        isCameraGliding = true;
+        return;
+      }
+      const subset = floorLayout.placedRooms.filter((pr) => pr.wing === wing);
+      if (subset.length === 0) return;
+      const avgX = subset.reduce((s, r) => s + r.worldX, 0) / subset.length;
+      const avgZ = subset.reduce((s, r) => s + r.worldZ, 0) / subset.length;
+      desiredTarget.set(avgX, 0.2, avgZ);
+      desiredCam.set(avgX, span * 0.44, avgZ + span * 0.52);
+      isCameraGliding = true;
+    };
+
+    const focusRoom = (roomId: string) => {
+      const pr = floorLayout.placedRooms.find((r) => r.room.id === roomId);
+      if (!pr) return;
+      desiredTarget.set(pr.worldX, 0.4, pr.worldZ);
+      desiredCam.set(pr.worldX + 2.5, 9.2, pr.worldZ + 9.5);
+      isCameraGliding = true;
+    };
+
+    controllerRef.current = {
+      rebuildPeople,
+      applyLighting,
+      focusWing,
+      focusRoom,
+    };
+
+    // Raycasting for clicking / hovering rooms in the 3D company building
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDown = { x: 0, y: 0 };
+    let localHoveredRoomId: string | null = null;
+
+    const getRoomUnderPointer = (clientX: number, clientY: number): RoomDTO | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(hitMeshes, false);
+      const rid = hits[0]?.object?.userData?.roomId as string | undefined;
+      if (!rid) return null;
+      return floorLayout.placedRooms.find((r) => r.room.id === rid)?.room ?? null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDown = { x: e.clientX, y: e.clientY };
+      isCameraGliding = false;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const room = getRoomUnderPointer(e.clientX, e.clientY);
+      const nextId = room?.id ?? null;
+      if (nextId !== localHoveredRoomId) {
+        localHoveredRoomId = nextId;
+        setHoveredRoomId(nextId);
+        const access = room ? (room.effectiveAccess ?? room.defaultAccess) : null;
+        renderer.domElement.style.cursor = !room
+          ? 'grab'
+          : access === 'RESTRICTED'
+            ? 'not-allowed'
+            : 'pointer';
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 6) return;
+      const room = getRoomUnderPointer(e.clientX, e.clientY);
+      if (!room) return;
+
+      const {
+        activeRoomId: currActive,
+        outgoingKnock: currKnock,
+        onEnterRoom: enterFn,
+        onZoomIntoRoom: zoomFn,
+      } = stateRef.current;
+
+      if (room.id === currActive) {
+        zoomFn(room.id);
+        return;
+      }
+      const access = room.effectiveAccess ?? room.defaultAccess;
+      if (access === 'RESTRICTED') return;
+      if (access === 'KNOCK_REQUIRED') {
+        if (currKnock?.roomId !== room.id) {
+          setKnockNote('');
+          setKnockRoomTarget(room);
+        }
+        return;
+      }
+      enterFn(room.id);
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    const resizeObserver = new ResizeObserver(() => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    resizeObserver.observe(container);
+
+    // 60fps animation & floating room plaque projection
+    const clock = new THREE.Clock();
+    const proj = new THREE.Vector3();
+    let rafId = 0;
+
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+      const {
+        occupantsByRoom: byRoom,
+        activeRoomId: currActive,
+        highlightedRoomId: currHighlight,
+      } = stateRef.current;
+
+      // Update room floor highlight borders (active room = emerald, hovered/located = warm amber/blue)
+      for (const [rid, built] of builtRooms.entries()) {
+        const mat = built.activeBorderMesh.material as THREE.MeshBasicMaterial;
+        if (rid === currActive) {
+          mat.color.set('#2F8F5B');
+          mat.opacity = 0.85;
+        } else if (rid === currHighlight) {
+          mat.color.set('#3B82F6');
+          mat.opacity = 0.72 + Math.sin(elapsed * 5) * 0.2;
+        } else if (rid === localHoveredRoomId) {
+          mat.color.set('#C9822B');
+          mat.opacity = 0.58;
+        } else {
+          mat.opacity = 0;
+        }
+      }
+
+      // Animate all seated & standing humans
+      for (const { rig, roomId } of humanRigs) {
+        const list = roomId ? (byRoom.get(roomId) ?? []) : stateRef.current.corridorMembers;
+        const person = list.find((p) => p.membershipId === rig.membershipId);
+        animateHumanRig(rig, elapsed, {
+          isSpeaking: Boolean(person && person.isSpeaking && !person.isMuted),
+          status: person?.status ?? 'AVAILABLE',
+        });
+      }
+
+      if (isCameraGliding) {
+        camera.position.lerp(desiredCam, 0.075);
+        controls.target.lerp(desiredTarget, 0.075);
+        if (
+          camera.position.distanceTo(desiredCam) < 0.15 &&
+          controls.target.distanceTo(desiredTarget) < 0.15
+        ) {
+          isCameraGliding = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Project crisp HTML room plaques cleanly above each 3D room
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      for (const pr of floorLayout.placedRooms) {
+        const el = plaqueRefs.current.get(pr.room.id);
+        if (!el) continue;
+
+        proj.set(pr.worldX, 1.85, pr.worldZ - pr.plan.depth * 0.34);
+        proj.project(camera);
+
+        if (proj.z > 1 || proj.z < -1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+
+        const sx = (proj.x * 0.5 + 0.5) * w;
+        const sy = (-proj.y * 0.5 + 0.5) * h;
+
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+    };
+
+    animate();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      envTex.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      controllerRef.current = null;
+    };
+  }, [roomsStructureKey, floorLayout]);
+
+  useEffect(() => {
+    controllerRef.current?.rebuildPeople();
+  }, [presenceKey]);
+
+  useEffect(() => {
+    controllerRef.current?.applyLighting(lightingMood);
+  }, [lightingMood]);
+
+  useEffect(() => {
+    controllerRef.current?.focusWing(zoneFilter);
+  }, [zoneFilter]);
+
+  useEffect(() => {
+    if (highlightedRoomId) {
+      controllerRef.current?.focusRoom(highlightedRoomId);
+    }
+  }, [highlightedRoomId]);
+
+  const knocksByRoomId = useMemo(() => {
+    const map = new Map<string, KnockRequestDTO[]>();
+    for (const k of incomingKnocks) {
+      const arr = map.get(k.roomId) ?? [];
+      arr.push(k);
+      map.set(k.roomId, arr);
+    }
+    return map;
+  }, [incomingKnocks]);
+
+  if (webglError) {
+    return (
+      <div className="rounded-lg border border-paper-300 bg-white p-8 text-center text-xs text-ink-600">
+        {webglError}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-[1320px] pb-4 flex flex-col gap-2.5">
+      {/* Subtle 3D Navigation Legend Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-ink-500">
+        <div className="flex items-center gap-2">
+          <Compass className="h-3.5 w-3.5 text-ink-400" />
+          <span>
+            Explore <strong>{companyName}</strong> in 3D · Click any room to walk in &amp; sit at a
+            real seat. Click your active room to step inside.
+          </span>
+        </div>
+        {recentActivity && (
+          <span className="font-mono text-[10px] text-studio-emerald bg-[#ECF6F0] border border-[#C9E5D5] rounded px-2 py-0.5">
+            {recentActivity}
+          </span>
+        )}
+      </div>
+
+      {/* Main Full-Building 3D Cutaway Viewport */}
+      <div className="relative w-full h-[600px] sm:h-[670px] rounded-lg border-2 border-[#38332D] bg-[#24221F] overflow-hidden shadow-[0_18px_48px_rgba(26,25,23,0.16)] select-none">
+        <div ref={containerRef} className="w-full h-full" />
+
+        {/* Projected Floating Architectural Room Plaques */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+          {floorLayout.placedRooms.map((pr) => {
+            const room = pr.room;
+            const occs = occupantsByRoom.get(room.id) ?? [];
+            const isCurrent = activeRoomId === room.id;
+            const isHovered = hoveredRoomId === room.id;
+            const access = room.effectiveAccess ?? room.defaultAccess;
+            const activeSpeakers = occs.filter((o) => o.isSpeaking && !o.isMuted);
+            const isKnockingThis = outgoingKnock?.roomId === room.id;
+            const incomingCount = knocksByRoomId.get(room.id)?.length ?? 0;
+
+            return (
+              <div
+                key={room.id}
+                ref={(el) => {
+                  if (el) plaqueRefs.current.set(room.id, el);
+                  else plaqueRefs.current.delete(room.id);
+                }}
+                style={{ opacity: 0, left: 0, top: 0 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isCurrent) {
+                    onZoomIntoRoom(room.id);
+                  } else if (access === 'RESTRICTED') {
+                    return;
+                  } else if (access === 'KNOCK_REQUIRED') {
+                    if (!isKnockingThis) {
+                      setKnockNote('');
+                      setKnockRoomTarget(room);
+                    }
+                  } else {
+                    onEnterRoom(room.id);
+                  }
+                }}
+                className={cn(
+                  'absolute cursor-pointer rounded-md border px-2 py-1 shadow-room backdrop-blur-md transition-all flex items-center gap-1.5 whitespace-nowrap',
+                  isCurrent
+                    ? 'bg-ink-900/94 border-[#58C48B] text-paper-50 scale-[1.03]'
+                    : isHovered
+                      ? 'bg-white border-ink-900 text-ink-900 scale-[1.03]'
+                      : 'bg-white/90 border-black/15 text-ink-900 hover:bg-white',
+                )}
+              >
+                <span className="font-semibold text-[11px] leading-none">{room.name}</span>
+
+                {activeSpeakers.length > 0 && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-studio-emerald/20 px-1 py-0.5 font-mono text-[8.5px] font-semibold text-studio-emerald">
+                    <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald animate-pulse" />
+                    LIVE
+                  </span>
+                )}
+
+                {access === 'RESTRICTED' && (
+                  <Lock className="h-2.5 w-2.5 text-studio-brick shrink-0" />
+                )}
+                {access === 'KNOCK_REQUIRED' && !isCurrent && (
+                  <DoorClosed className="h-2.5 w-2.5 text-studio-amber shrink-0" />
+                )}
+
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-0.5 font-mono text-[9.5px]',
+                    isCurrent ? 'text-paper-200' : 'text-ink-500',
+                  )}
+                >
+                  <Armchair className="h-2.5 w-2.5 opacity-75" />
+                  {occs.length}/{pr.plan.seatCount}
+                </span>
+
+                {isCurrent && (
+                  <span className="ml-0.5 inline-flex items-center gap-0.5 rounded bg-[#2F8F5B] px-1.5 py-0.5 font-mono text-[8.5px] uppercase text-white">
+                    <Maximize2 className="h-2 w-2" />
+                    Inside
+                  </span>
+                )}
+
+                {incomingCount > 0 && (
+                  <span className="rounded bg-[#D9912E] px-1 py-0.5 font-mono text-[8.5px] text-white animate-pulse">
+                    Knock
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Top-Left Lighting & Reset Camera Controls */}
+        <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setLightingMood((m) => (m === 'daylight' ? 'evening' : 'daylight'))}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900"
+          >
+            {lightingMood === 'daylight' ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#F6C86E]" />
+                <span>Daylight HQ</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#9BC4FF]" />
+                <span>Evening Mode</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => controllerRef.current?.focusWing('ALL')}
+            title="Reset 3D overview"
+            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:text-white"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span className="hidden sm:inline">Reset View</span>
+          </button>
+        </div>
+
+        {/* Top-Right Hallway Status Pill */}
+        <div className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 font-mono text-[10px] text-paper-100 backdrop-blur-md">
+          <Users className="h-3 w-3 text-[#7ED4A3]" />
+          <span>
+            {corridorMembers.length > 0
+              ? `${corridorMembers.length} IN HALLWAY`
+              : `${rooms.length} 3D ROOMS LIVE`}
+          </span>
+        </div>
+
+        {/* Outgoing Knock Active Banner */}
+        {outgoingKnock && (
+          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2.5 rounded-md border border-[#D6A665] bg-[#FDF6E9]/96 px-3.5 py-2 text-xs text-[#8A500B] shadow-dock">
+            <span>Knocking on {outgoingKnock.roomName}...</span>
+            <button
+              type="button"
+              onClick={onCancelKnock}
+              className="rounded bg-[#8A500B] px-2 py-0.5 text-[11px] font-medium text-white hover:bg-[#6E3E07]"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Camera Controls Hint */}
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded-md border border-white/15 bg-ink-900/80 px-2.5 py-1 font-mono text-[9.5px] text-paper-200 backdrop-blur-md">
+            DRAG TO ROTATE · RIGHT-DRAG TO PAN · SCROLL TO ZOOM
+          </span>
+          {activeRoomId && (
+            <button
+              type="button"
+              onClick={() => onZoomIntoRoom(activeRoomId)}
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md bg-[#2F8F5B] hover:bg-[#26784B] px-3 py-1.5 text-[11px] font-semibold text-white shadow-dock transition-colors"
+            >
+              <Maximize2 className="h-3 w-3" />
+              Step Inside Your 3D Room
+            </button>
+          )}
+        </div>
+
+        {/* Floating Door-Knock Modal when clicking a Knock-Required Room in 3D */}
+        {knockRoomTarget && (
+          <div
+            onClick={() => setKnockRoomTarget(null)}
+            className="absolute inset-0 z-40 bg-ink-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-lg border-2 border-ink-900 bg-[#FAF9F5] p-4 shadow-dock space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-studio-amber">
+                    Private Door · {knockRoomTarget.layout.roomCode}
+                  </p>
+                  <p className="text-sm font-semibold text-ink-900">
+                    Knock on {knockRoomTarget.name}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKnockRoomTarget(null)}
+                  className="rounded p-1 text-ink-400 hover:bg-paper-200 hover:text-ink-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                maxLength={120}
+                value={knockNote}
+                onChange={(e) => setKnockNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    onKnockRoom(knockRoomTarget.id, knockNote.trim());
+                    setKnockRoomTarget(null);
+                  }
+                  if (e.key === 'Escape') setKnockRoomTarget(null);
+                }}
+                placeholder="Quick note at the door (optional)"
+                className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 focus:border-ink-900 focus:outline-none"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setKnockRoomTarget(null)}
+                  className="rounded-md px-3 py-1.5 text-xs text-ink-600 hover:bg-paper-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onKnockRoom(knockRoomTarget.id, knockNote.trim());
+                    setKnockRoomTarget(null);
+                  }}
+                  className="rounded-md bg-ink-900 px-3.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                >
+                  Knock on door
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -142,6 +142,7 @@ export interface DefaultRoomTemplate {
   departmentName: string | null;
   description: string;
   capacity: number;
+  seatCount: number;
   defaultAccess: RoomAccessType;
   autoStatusOnEnter: EmployeeStatus | null;
   chatConfig: RoomChatConfig;
@@ -151,6 +152,25 @@ export interface DefaultRoomTemplate {
     accessType: RoomAccessType;
     canApproveKnocks: boolean;
   }>;
+}
+
+export function getDefaultSeatCountForRoomType(type: RoomType): number {
+  switch (type) {
+    case 'CABIN':
+      return 4;
+    case 'WORK':
+      return 10;
+    case 'MEETING':
+      return 8;
+    case 'CONFERENCE':
+      return 16;
+    case 'COMMON':
+      return 10;
+    case 'VERANDA':
+      return 8;
+    case 'CANTEEN':
+      return 12;
+  }
 }
 
 // 12-column architectural floor plan layout with distinct spatial wings:
@@ -166,6 +186,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'Executive',
     description: 'Private executive office for leadership discussions and 1:1s.',
     capacity: 6,
+    seatCount: 4,
     defaultAccess: 'KNOCK_REQUIRED',
     autoStatusOnEnter: 'IN_MEETING',
     chatConfig: { enabled: true, retentionDays: 7, hideHistoryForKnockGuests: true },
@@ -183,6 +204,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'Executive',
     description: 'Architecture reviews, engineering leadership, and private syncs.',
     capacity: 6,
+    seatCount: 4,
     defaultAccess: 'KNOCK_REQUIRED',
     autoStatusOnEnter: 'IN_MEETING',
     chatConfig: { enabled: true, retentionDays: 7, hideHistoryForKnockGuests: true },
@@ -200,6 +222,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: null,
     description: 'Focused space for standups, sprint planning, and client syncs.',
     capacity: 12,
+    seatCount: 8,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'IN_MEETING',
     chatConfig: { enabled: true, retentionDays: 30, hideHistoryForKnockGuests: false },
@@ -214,6 +237,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: null,
     description: 'All-hands room for town halls, demos, and cross-functional sessions.',
     capacity: 40,
+    seatCount: 16,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'IN_MEETING',
     chatConfig: { enabled: true, retentionDays: 30, hideHistoryForKnockGuests: false },
@@ -228,6 +252,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'Engineering',
     description: 'Open engineering bay for pairing, shipping, and ambient teamwork.',
     capacity: 20,
+    seatCount: 12,
     defaultAccess: 'KNOCK_REQUIRED',
     autoStatusOnEnter: 'WORKING',
     chatConfig: { enabled: true, retentionDays: 30, hideHistoryForKnockGuests: false },
@@ -247,6 +272,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'Design',
     description: 'Design studio for critiques, prototyping, and product craft.',
     capacity: 14,
+    seatCount: 8,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'WORKING',
     chatConfig: { enabled: true, retentionDays: 30, hideHistoryForKnockGuests: false },
@@ -263,6 +289,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'People & HR',
     description: 'Confidential space for people operations, interviews, and onboarding.',
     capacity: 8,
+    seatCount: 4,
     defaultAccess: 'KNOCK_REQUIRED',
     autoStatusOnEnter: 'WORKING',
     chatConfig: { enabled: true, retentionDays: 7, hideHistoryForKnockGuests: true },
@@ -280,6 +307,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: 'Marketing',
     description: 'Campaign planning, brand storytelling, and growth desk.',
     capacity: 14,
+    seatCount: 8,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'WORKING',
     chatConfig: { enabled: true, retentionDays: 30, hideHistoryForKnockGuests: false },
@@ -296,6 +324,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: null,
     description: 'Central office hub for cross-team catchups and open collaboration.',
     capacity: 30,
+    seatCount: 10,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'AVAILABLE',
     chatConfig: { enabled: true, retentionDays: 14, hideHistoryForKnockGuests: false },
@@ -310,6 +339,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: null,
     description: 'Fresh-air terrace for short breaks, stretching, and informal chats.',
     capacity: 20,
+    seatCount: 8,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'ON_BREAK',
     chatConfig: { enabled: true, retentionDays: 1, hideHistoryForKnockGuests: false },
@@ -324,6 +354,7 @@ export const DEFAULT_ROOM_TEMPLATES: DefaultRoomTemplate[] = [
     departmentName: null,
     description: 'Office dining area for breakfast, tea breaks, and lunch together.',
     capacity: 30,
+    seatCount: 12,
     defaultAccess: 'DIRECT_ENTRY',
     autoStatusOnEnter: 'ON_BREAK',
     chatConfig: { enabled: true, retentionDays: 1, hideHistoryForKnockGuests: false },

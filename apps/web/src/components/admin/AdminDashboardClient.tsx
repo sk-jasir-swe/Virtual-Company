@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import Link from 'next/link';
 import {
   Activity,
+  Armchair,
   ArrowLeft,
   Building2,
   Check,
@@ -18,21 +19,23 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import type {
-  CompanyDTO,
-  DepartmentDTO,
-  EmployeeStatus,
-  InvitationDTO,
-  MembershipDTO,
-  PresenceStateDTO,
-  RoleDTO,
-  RoomAccessType,
-  RoomDTO,
-  RoomPermissionDTO,
-  RoomType,
-  RoomZone,
+import {
+  getDefaultSeatCountForRoomType,
+  type CompanyDTO,
+  type DepartmentDTO,
+  type EmployeeStatus,
+  type InvitationDTO,
+  type MembershipDTO,
+  type PresenceStateDTO,
+  type RoleDTO,
+  type RoomAccessType,
+  type RoomDTO,
+  type RoomPermissionDTO,
+  type RoomType,
+  type RoomZone,
 } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
+import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
 
 type AdminTab =
@@ -81,6 +84,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const [roomName, setRoomName] = useState('');
   const [roomType, setRoomType] = useState<RoomType>('WORK');
   const [roomZone, setRoomZone] = useState<RoomZone>('WORKSPACE');
+  const [roomSeatCount, setRoomSeatCount] = useState(10);
   const [roomCapacity, setRoomCapacity] = useState(16);
   const [roomDefaultAccess, setRoomDefaultAccess] = useState<RoomAccessType>('DIRECT_ENTRY');
   const [roomAutoStatus, setRoomAutoStatus] = useState<EmployeeStatus>('WORKING');
@@ -311,7 +315,8 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         name: roomName,
         type: roomType,
         zone: roomZone,
-        capacity: Number(roomCapacity),
+        seatCount: Number(roomSeatCount),
+        capacity: Math.max(Number(roomCapacity), Number(roomSeatCount)),
         defaultAccess: roomDefaultAccess,
         autoStatusOnEnter: roomAutoStatus,
         description: roomDescription,
@@ -345,6 +350,22 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       return;
     }
     flash('ok', 'Room default access updated');
+    void loadAll();
+  }
+
+  async function handleUpdateRoomSeats(roomId: string, seatCount: number) {
+    const clamped = Math.min(40, Math.max(1, Math.round(seatCount)));
+    const res = await fetch(`/api/admin/rooms/${roomId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seatCount: clamped }),
+    });
+    if (!res.ok) {
+      const data = await res.json();
+      flash('err', data.error ?? 'Failed to update room seats');
+      return;
+    }
+    flash('ok', `Updated room to ${clamped} 3D seats`);
     void loadAll();
   }
 
@@ -884,6 +905,9 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                       onChange={(e) => {
                         const t = e.target.value as RoomType;
                         setRoomType(t);
+                        const defSeats = getDefaultSeatCountForRoomType(t);
+                        setRoomSeatCount(defSeats);
+                        setRoomCapacity(Math.max(defSeats, defSeats + 4));
                         if (t === 'VERANDA' || t === 'CANTEEN') {
                           setRoomZone('SOCIAL');
                           setRoomAutoStatus('ON_BREAK');
@@ -922,13 +946,34 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-ink-700 mb-1">Capacity</label>
+                    <label className="block text-[11px] font-medium text-ink-700 mb-1 flex items-center gap-1">
+                      <Armchair className="h-3 w-3 text-studio-emerald" />
+                      Seats in Room (3D Chairs)
+                    </label>
                     <input
                       type="number"
                       min={1}
+                      max={40}
+                      required
+                      value={roomSeatCount}
+                      onChange={(e) => {
+                        const next = Math.min(40, Math.max(1, Number(e.target.value) || 1));
+                        setRoomSeatCount(next);
+                        setRoomCapacity((prev) => Math.max(prev, next));
+                      }}
+                      className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs font-mono font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-700 mb-1">Max Capacity</label>
+                    <input
+                      type="number"
+                      min={roomSeatCount}
                       max={200}
-                      value={roomCapacity}
-                      onChange={(e) => setRoomCapacity(Number(e.target.value))}
+                      value={Math.max(roomCapacity, roomSeatCount)}
+                      onChange={(e) =>
+                        setRoomCapacity(Math.max(roomSeatCount, Number(e.target.value)))
+                      }
                       className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs"
                     />
                   </div>
@@ -946,7 +991,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                       className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-3">
                     <label className="block text-[11px] font-medium text-ink-700 mb-1">Description</label>
                     <input
                       type="text"
@@ -955,6 +1000,32 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                       placeholder="Purpose of room"
                       className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs"
                     />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-paper-200 bg-paper-50 px-3 py-2 text-[11px] text-ink-600">
+                  <span>
+                    <strong className="text-ink-900">3D Furniture Preview:</strong>{' '}
+                    {describeSeatLayout(roomType, roomSeatCount)}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[2, 4, 6, 8, 12, 16, 24].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => {
+                          setRoomSeatCount(n);
+                          setRoomCapacity((prev) => Math.max(prev, n));
+                        }}
+                        className={cn(
+                          'rounded px-1.5 py-0.5 font-mono text-[10px] border',
+                          roomSeatCount === n
+                            ? 'bg-ink-900 border-ink-900 text-paper-50'
+                            : 'bg-white border-paper-300 text-ink-600 hover:border-ink-500',
+                        )}
+                      >
+                        {n}
+                      </button>
+                    ))}
                   </div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
@@ -983,6 +1054,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                       <th className="px-4 py-2.5">Code</th>
                       <th className="px-4 py-2.5">Room</th>
                       <th className="px-4 py-2.5">Type</th>
+                      <th className="px-4 py-2.5">3D Seats</th>
                       <th className="px-4 py-2.5">Default Access</th>
                       <th className="px-4 py-2.5">Chat TTL</th>
                       <th className="px-4 py-2.5 text-right">Remove</th>
@@ -996,6 +1068,27 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         </td>
                         <td className="px-4 py-2.5 font-medium text-ink-900">{r.name}</td>
                         <td className="px-4 py-2.5 font-mono text-[11px] text-ink-500">{r.type}</td>
+                        <td className="px-4 py-2.5">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleUpdateRoomSeats(r.id, (r.seatCount ?? 8) - 1)}
+                              className="h-6 w-6 rounded border border-paper-300 bg-paper-50 text-xs hover:bg-paper-200"
+                            >
+                              −
+                            </button>
+                            <span className="w-8 text-center font-mono text-xs font-semibold text-ink-900">
+                              {r.seatCount ?? 8}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleUpdateRoomSeats(r.id, (r.seatCount ?? 8) + 1)}
+                              className="h-6 w-6 rounded border border-paper-300 bg-paper-50 text-xs hover:bg-paper-200"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
                         <td className="px-4 py-2.5">
                           <select
                             value={r.defaultAccess}

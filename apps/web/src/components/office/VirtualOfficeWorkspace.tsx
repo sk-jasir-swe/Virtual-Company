@@ -1,15 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Box,
   Building2,
   Coffee,
   DoorOpen,
   LayoutGrid,
   LogOut,
   MessageSquare,
+  Plus,
   Shield,
   Trees,
   Users,
@@ -39,6 +42,7 @@ import {
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
 import { AudioPresenceDock } from './AudioPresenceDock';
+import { CreateRoomModal } from './CreateRoomModal';
 import { EmployeeDirectoryDrawer } from './EmployeeDirectoryDrawer';
 import { KnockNotificationStack } from './KnockNotificationStack';
 import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
@@ -46,6 +50,18 @@ import { ProfileModal } from './ProfileModal';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
 import { getRoomTheme } from './roomGeometry';
+
+const OfficeFloor3D = dynamic(
+  () => import('@/components/office3d/OfficeFloor3D').then((m) => m.OfficeFloor3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mx-auto max-w-[1320px] h-[640px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+        Loading 3D virtual company headquarters...
+      </div>
+    ),
+  },
+);
 
 export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string }) {
   const router = useRouter();
@@ -59,10 +75,12 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [bootError, setBootError] = useState('');
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
   const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
+  const [floorDimension, setFloorDimension] = useState<'3d' | '2d'>('3d');
   const [ambienceEnabled, setAmbienceEnabled] = useState(false);
   const [seatOverridesByRoom, setSeatOverridesByRoom] = useState<
     Record<string, Record<string, string>>
@@ -93,6 +111,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       status?: EmployeeStatus;
       manualStatus?: boolean;
       statusMessage?: string;
+      seatId?: string | null;
       isMuted?: boolean;
       isDeafened?: boolean;
       isSpeaking?: boolean;
@@ -110,7 +129,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     [],
   );
 
-  const enterRoom = useCallback(async (roomId: string) => {
+  const enterRoom = useCallback(async (roomId: string, stepInside = false) => {
     try {
       const response = await fetch('/api/realtime/rooms/enter', {
         method: 'POST',
@@ -136,6 +155,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         chatVisibleFrom: res.chatVisibleFrom ?? null,
         messages: res.messages ?? [],
       });
+
+      if (stepInside) {
+        setViewMode('room');
+      }
 
       if (res.audio) {
         if (res.audio.autoMutedOnJoin) {
@@ -339,7 +362,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               title: `${approvedByName} opened ${roomName}`,
               description: 'Connecting you to the room now...',
             });
-            void enterRoom(roomId);
+            void enterRoom(roomId, true);
           } catch {
             // ignore
           }
@@ -666,8 +689,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           [memberId]: seatId,
         },
       }));
+      void sendPresencePatch({ seatId });
     },
-    [],
+    [sendPresencePatch],
   );
 
   const lastWorkRoom = useMemo(
@@ -686,6 +710,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       isSystemAdmin: store.membership.role.isSystemAdmin,
       workspacePermissions: store.membership.role.workspacePermissions,
     });
+  }, [store.membership]);
+
+  const canManageRooms = useMemo(() => {
+    if (!store.membership?.role) return false;
+    return (
+      store.membership.role.isSystemAdmin ||
+      Boolean(store.membership.role.workspacePermissions.manageRooms)
+    );
   }, [store.membership]);
 
   const verandaRoom = useMemo(
@@ -783,30 +815,61 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           )}
 
           {viewMode === 'floor' && (
-            <div className="hidden xl:flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
-              {(
-                [
-                  { key: 'ALL', label: 'Full Floor' },
-                  { key: 'EXECUTIVE', label: 'Cabins & Meetings' },
-                  { key: 'WORKSPACE', label: 'Work Bays' },
-                  { key: 'SOCIAL', label: 'Veranda & Canteen' },
-                ] as const
-              ).map((tab) => (
+            <>
+              <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
                 <button
-                  key={tab.key}
                   type="button"
-                  onClick={() => setZoneFilter(tab.key)}
+                  onClick={() => setFloorDimension('3d')}
                   className={cn(
-                    'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
-                    zoneFilter === tab.key
-                      ? 'bg-white text-ink-900 shadow-sm'
+                    'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                    floorDimension === '3d'
+                      ? 'bg-ink-900 text-paper-50 shadow-sm'
                       : 'text-ink-500 hover:text-ink-900',
                   )}
                 >
-                  {tab.label}
+                  <Box className="h-3 w-3" />
+                  <span>3D Office</span>
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setFloorDimension('2d')}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                    floorDimension === '2d'
+                      ? 'bg-ink-900 text-paper-50 shadow-sm'
+                      : 'text-ink-500 hover:text-ink-900',
+                  )}
+                >
+                  <LayoutGrid className="h-3 w-3" />
+                  <span>2D Map</span>
+                </button>
+              </div>
+
+              <div className="hidden xl:flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
+                {(
+                  [
+                    { key: 'ALL', label: 'Full Floor' },
+                    { key: 'EXECUTIVE', label: 'Cabins & Meetings' },
+                    { key: 'WORKSPACE', label: 'Work Bays' },
+                    { key: 'SOCIAL', label: 'Veranda & Canteen' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setZoneFilter(tab.key)}
+                    className={cn(
+                      'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      zoneFilter === tab.key
+                        ? 'bg-white text-ink-900 shadow-sm'
+                        : 'text-ink-500 hover:text-ink-900',
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
 
@@ -841,7 +904,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           {verandaRoom && (
             <button
               type="button"
-              onClick={() => void enterRoom(verandaRoom.id)}
+              onClick={() => void enterRoom(verandaRoom.id, floorDimension === '3d')}
               title="Step out to Veranda"
               className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-[#C6D5C4] bg-[#F1F5F0] px-2.5 py-1.5 text-xs font-medium text-[#2E5438] hover:bg-[#E4EDE3]"
             >
@@ -853,12 +916,23 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           {canteenRoom && (
             <button
               type="button"
-              onClick={() => void enterRoom(canteenRoom.id)}
+              onClick={() => void enterRoom(canteenRoom.id, floorDimension === '3d')}
               title="Visit Canteen"
               className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA]"
             >
               <Coffee className="h-3.5 w-3.5" />
               Canteen
+            </button>
+          )}
+
+          {canManageRooms && (
+            <button
+              type="button"
+              onClick={() => setCreateRoomOpen(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100"
+            >
+              <Plus className="h-3.5 w-3.5 text-studio-emerald" />
+              <span className="hidden md:inline">New Room</span>
             </button>
           )}
 
@@ -933,6 +1007,36 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               onRespondKnock={(id, rid, dec) => void handleRespondKnock(id, rid, dec)}
               onBackToFloor={() => setViewMode('floor')}
               onSwitchRoom={(id) => void enterRoom(id)}
+            />
+          ) : floorDimension === '3d' ? (
+            <OfficeFloor3D
+              companyName={store.company.name}
+              rooms={store.rooms}
+              occupantsByRoom={occupantsByRoom}
+              corridorMembers={corridorMembers}
+              selfMembershipId={store.membership.id}
+              activeRoomId={store.activeRoomId}
+              outgoingKnock={store.outgoingKnock}
+              incomingKnocks={store.incomingKnocks}
+              highlightedRoomId={highlightedRoomId}
+              zoneFilter={zoneFilter}
+              seatOverridesByRoom={seatOverridesByRoom}
+              recentActivity={recentActivity}
+              onEnterRoom={(id) => void enterRoom(id, true)}
+              onZoomIntoRoom={(id) => {
+                if (store.activeRoomId === id) {
+                  setViewMode('room');
+                }
+              }}
+              onKnockRoom={(id, note) => void sendKnock(id, note)}
+              onCancelKnock={() => {
+                if (store.outgoingKnock) {
+                  void handleCancelKnock(
+                    store.outgoingKnock.knockId,
+                    store.outgoingKnock.roomId,
+                  );
+                }
+              }}
             />
           ) : (
             <OfficeFloorPlan
@@ -1077,6 +1181,20 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         rooms={store.rooms}
         onClose={() => setProfileOpen(false)}
         onSaved={() => void loadBootstrap()}
+      />
+
+      {/* Quick Create 3D Room with Custom Seat Count Modal */}
+      <CreateRoomModal
+        open={createRoomOpen}
+        onClose={() => setCreateRoomOpen(false)}
+        onCreated={(room) => {
+          store.pushToast({
+            tone: 'success',
+            title: `Created "${room.name}"`,
+            description: `Added to your 3D office with ${room.seatCount} seats.`,
+          });
+          void loadBootstrap();
+        }}
       />
 
       {/* Crisp Toast Notifications */}

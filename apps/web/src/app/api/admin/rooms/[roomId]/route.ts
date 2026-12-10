@@ -25,9 +25,27 @@ export async function PATCH(
       );
     }
 
+    const existing = await RoomModel.findOne({
+      _id: roomId,
+      companyId: auth.company._id,
+      isArchived: false,
+    });
+
+    if (!existing) {
+      return NextResponse.json({ error: 'Room not found' }, { status: 404 });
+    }
+
+    const updatePayload: Record<string, unknown> = { ...parsed.data };
+    if (typeof parsed.data.seatCount === 'number') {
+      const targetCapacity = parsed.data.capacity ?? existing.capacity;
+      if (targetCapacity < parsed.data.seatCount) {
+        updatePayload.capacity = parsed.data.seatCount;
+      }
+    }
+
     const updated = await RoomModel.findOneAndUpdate(
       { _id: roomId, companyId: auth.company._id, isArchived: false },
-      { $set: parsed.data },
+      { $set: updatePayload },
       { new: true },
     );
 

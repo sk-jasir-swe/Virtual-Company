@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuditLogModel, RoomModel } from '@vo/db';
-import { createRoomSchema, slugify } from '@vo/shared';
+import { createRoomSchema, getDefaultSeatCountForRoomType, slugify } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
 import { serializeRoom } from '@/lib/serializers';
 
@@ -47,6 +47,10 @@ export async function POST(request: NextRequest) {
       existingCount + 1,
     ).padStart(2, '0')}`;
 
+    const seatCount =
+      parsed.data.seatCount ?? getDefaultSeatCountForRoomType(parsed.data.type);
+    const capacity = Math.max(parsed.data.capacity, seatCount);
+
     const room = await RoomModel.create({
       companyId,
       name: parsed.data.name,
@@ -55,7 +59,8 @@ export async function POST(request: NextRequest) {
       zone: parsed.data.zone,
       departmentId: parsed.data.departmentId ?? null,
       description: parsed.data.description,
-      capacity: parsed.data.capacity,
+      capacity,
+      seatCount,
       defaultAccess: parsed.data.defaultAccess,
       autoStatusOnEnter: parsed.data.autoStatusOnEnter,
       chatConfig: parsed.data.chatConfig ?? {
@@ -78,7 +83,7 @@ export async function POST(request: NextRequest) {
       action: 'ROOM_CREATED',
       targetType: 'Room',
       targetId: room._id.toString(),
-      metadata: { name: room.name, type: room.type },
+      metadata: { name: room.name, type: room.type, seatCount: room.seatCount },
     });
 
     await notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() });

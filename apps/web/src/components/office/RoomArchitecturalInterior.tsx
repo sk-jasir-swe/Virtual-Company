@@ -9,7 +9,7 @@ import {
 } from './roomGeometry';
 
 interface RoomArchitecturalInteriorProps {
-  room: Pick<RoomDTO, 'type' | 'slug' | 'name'>;
+  room: Pick<RoomDTO, 'type' | 'slug' | 'name'> & { seatCount?: number; capacity?: number };
   /** 'plan' for full-building floor map, 'full' for zoomed-in Inside Room stage */
   detail?: 'plan' | 'full';
   /** Seat IDs that currently have an occupant seated in them */

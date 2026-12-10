@@ -9,16 +9,17 @@ import type {
   RoomPermissionDoc,
   UserDoc,
 } from '@vo/db';
-import type {
-  CompanyDTO,
-  DepartmentDTO,
-  InvitationDTO,
-  MembershipDTO,
-  RoleDTO,
-  RoomDTO,
-  RoomMessageDTO,
-  RoomPermissionDTO,
-  UserProfileDTO,
+import {
+  getDefaultSeatCountForRoomType,
+  type CompanyDTO,
+  type DepartmentDTO,
+  type InvitationDTO,
+  type MembershipDTO,
+  type RoleDTO,
+  type RoomDTO,
+  type RoomMessageDTO,
+  type RoomPermissionDTO,
+  type UserProfileDTO,
 } from '@vo/shared';
 
 export function serializeCompany(doc: CompanyDoc): CompanyDTO {
@@ -46,6 +47,7 @@ export function serializeUser(doc: UserDoc): UserProfileDTO {
     email: doc.email,
     fullName: doc.fullName,
     avatarUrl: doc.avatarUrl ?? null,
+    avatarConfig: doc.avatarConfig ?? null,
     timezone: doc.timezone,
   };
 }
@@ -107,6 +109,10 @@ export function serializeRoom(doc: RoomDoc): RoomDTO {
     departmentId: doc.departmentId ? doc.departmentId.toString() : null,
     description: doc.description ?? '',
     capacity: doc.capacity,
+    seatCount:
+      typeof doc.seatCount === 'number' && doc.seatCount >= 1
+        ? doc.seatCount
+        : Math.min(Math.max(1, doc.capacity || 8), getDefaultSeatCountForRoomType(doc.type)),
     defaultAccess: doc.defaultAccess,
     autoStatusOnEnter: doc.autoStatusOnEnter ?? null,
     chatConfig: {

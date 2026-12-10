@@ -22,7 +22,7 @@ import { Avatar } from '@/components/Avatar';
 import { cn, STATUS_META } from '@/lib/cn';
 import { RoomArchitecturalInterior } from './RoomArchitecturalInterior';
 import { SeatedPersonToken } from './SeatedPersonToken';
-import { assignOccupantsToSeats, getRoomTheme } from './roomGeometry';
+import { assignOccupantsToSeats, getRoomTheme, resolveRoomSeatCount } from './roomGeometry';
 
 export type WingFilter = 'ALL' | 'EXECUTIVE' | 'WORKSPACE' | 'SOCIAL';
 
@@ -329,7 +329,7 @@ function FloorRoomChamber({
             )}
           >
             <Users className="h-2.5 w-2.5 opacity-70" />
-            {occupants.length}/{room.capacity}
+            {occupants.length}/{resolveRoomSeatCount(room)}
           </span>
 
           {/* Inside-room zoom trigger when this is your active room */}

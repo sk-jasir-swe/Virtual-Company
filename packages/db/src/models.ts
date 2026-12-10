@@ -2,6 +2,7 @@ import mongoose, { Schema, type Document, type Model, type Types } from 'mongoos
 import type {
   CompanySettings,
   EmployeeStatus,
+  HumanAvatarConfig,
   PermissionTargetType,
   RoomAccessType,
   RoomChatConfig,
@@ -74,6 +75,7 @@ export interface UserDoc extends Document {
   passwordHash: string;
   fullName: string;
   avatarUrl: string | null;
+  avatarConfig: HumanAvatarConfig | null;
   timezone: string;
   emailVerifiedAt: Date | null;
   refreshTokenHashes: RefreshTokenRecord[];
@@ -87,6 +89,7 @@ const userSchema = new Schema<UserDoc>(
     passwordHash: { type: String, required: true },
     fullName: { type: String, required: true, trim: true },
     avatarUrl: { type: String, default: null },
+    avatarConfig: { type: Schema.Types.Mixed, default: null },
     timezone: { type: String, default: 'UTC' },
     emailVerifiedAt: { type: Date, default: null },
     refreshTokenHashes: [
@@ -213,6 +216,7 @@ export interface RoomDoc extends Document {
   departmentId: Types.ObjectId | null;
   description: string;
   capacity: number;
+  seatCount: number;
   defaultAccess: RoomAccessType;
   autoStatusOnEnter: EmployeeStatus | null;
   chatConfig: RoomChatConfig;
@@ -240,6 +244,7 @@ const roomSchema = new Schema<RoomDoc>(
     departmentId: { type: Schema.Types.ObjectId, ref: 'Department', default: null },
     description: { type: String, default: '', trim: true },
     capacity: { type: Number, default: 16 },
+    seatCount: { type: Number, default: 8 },
     defaultAccess: {
       type: String,
       enum: ['DIRECT_ENTRY', 'KNOCK_REQUIRED', 'RESTRICTED'],

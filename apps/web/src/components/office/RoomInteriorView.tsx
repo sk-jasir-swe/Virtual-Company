@@ -1,16 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
+  Armchair,
   ArrowLeft,
   BellRing,
+  Box,
   Check,
   Coffee,
   DoorClosed,
   DoorOpen,
+  LayoutGrid,
   Radio,
   Trees,
-  Users,
   Volume2,
   Wind,
   X,
@@ -20,7 +23,19 @@ import { Avatar } from '@/components/Avatar';
 import { cn } from '@/lib/cn';
 import { RoomArchitecturalInterior } from './RoomArchitecturalInterior';
 import { SeatedPersonToken } from './SeatedPersonToken';
-import { assignOccupantsToSeats, getRoomTheme } from './roomGeometry';
+import { assignOccupantsToSeats, getRoomTheme, resolveRoomSeatCount } from './roomGeometry';
+
+const OfficeRoom3D = dynamic(
+  () => import('@/components/office3d/OfficeRoom3D').then((m) => m.OfficeRoom3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[560px] sm:h-[620px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+        Loading 3D office room...
+      </div>
+    ),
+  },
+);
 
 interface RoomInteriorViewProps {
   room: RoomDTO;
@@ -58,8 +73,10 @@ export function RoomInteriorView({
   onSwitchRoom,
 }: RoomInteriorViewProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d'>('3d');
 
   const theme = getRoomTheme(room);
+  const seatCount = resolveRoomSeatCount(room);
   const access = room.effectiveAccess ?? room.defaultAccess;
 
   const assignment = useMemo(
@@ -137,6 +154,42 @@ export function RoomInteriorView({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* 3D Real Room / 2D Plan Switcher */}
+          <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setInteriorVisualMode('3d');
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                interiorVisualMode === '3d'
+                  ? 'bg-ink-900 text-paper-50 shadow-sm'
+                  : 'text-ink-500 hover:text-ink-900',
+              )}
+            >
+              <Box className="h-3 w-3" />
+              <span>3D Room</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setInteriorVisualMode('2d');
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                interiorVisualMode === '2d'
+                  ? 'bg-ink-900 text-paper-50 shadow-sm'
+                  : 'text-ink-500 hover:text-ink-900',
+              )}
+            >
+              <LayoutGrid className="h-3 w-3" />
+              <span>2D Plan</span>
+            </button>
+          </div>
+
           {/* Optional Procedural Room Ambience Toggle */}
           <button
             type="button"
@@ -158,7 +211,7 @@ export function RoomInteriorView({
               <Volume2 className="h-3.5 w-3.5" />
             )}
             <span className="hidden sm:inline">
-              {ambienceEnabled ? theme.ambienceLabel : 'Room Ambience'}
+              {ambienceEnabled ? theme.ambienceLabel : 'Ambience'}
             </span>
             <span
               className={cn(
@@ -169,15 +222,29 @@ export function RoomInteriorView({
           </button>
 
           <span className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 font-mono text-[11px] text-ink-700">
-            <Users className="h-3 w-3 text-ink-400" />
-            {occupants.length}/{room.capacity}
+            <Armchair className="h-3 w-3 text-ink-400" />
+            {occupants.length}/{seatCount} seats
           </span>
         </div>
       </div>
 
       {/* ==================================================================== */}
-      {/* FULL-SCALE ARCHITECTURAL ROOM INTERIOR STAGE                         */}
+      {/* 3D REAL ROOM INTERIOR OR 2D ARCHITECTURAL STAGE                      */}
       {/* ==================================================================== */}
+      {interiorVisualMode === '3d' ? (
+        <OfficeRoom3D
+          room={room}
+          occupants={occupants}
+          selfMembershipId={selfMembershipId}
+          incomingKnocks={incomingKnocks}
+          seatOverrides={seatOverrides}
+          participantVolumes={participantVolumes}
+          onSelectSeat={onSelectSeat}
+          onVolumeChange={onVolumeChange}
+          onRespondKnock={onRespondKnock}
+          onBackToFloor={onBackToFloor}
+        />
+      ) : (
       <div className="relative mx-auto w-full max-w-[940px]">
         {/* Outer Structural Walls of this Room */}
         <div className="relative rounded-[4px] border-[5px] border-[#38332D] bg-[#38332D] shadow-[0_16px_44px_rgba(26,25,23,0.12)]">
@@ -357,6 +424,7 @@ export function RoomInteriorView({
           </div>
         </div>
       </div>
+      )}
 
       {/* Quick Adjacent Corridor Navigation */}
       {nearbyRooms.length > 0 && (

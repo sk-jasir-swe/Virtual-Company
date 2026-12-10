@@ -25,6 +25,33 @@ export type EntryMode = 'DIRECT' | 'KNOCK_GUEST';
 
 export type PermissionTargetType = 'ROLE' | 'MEMBERSHIP';
 
+export type HumanPresentation = 'feminine' | 'masculine' | 'neutral';
+
+export type HumanHairStyle =
+  | 'side-part'
+  | 'layered'
+  | 'bun'
+  | 'fade'
+  | 'bob'
+  | 'curls'
+  | 'long'
+  | 'ponytail';
+
+export type HumanOutfitStyle = 'blazer' | 'shirt' | 'sweater' | 'smart-casual' | 'polo';
+
+export type HumanFacialHair = 'none' | 'stubble' | 'beard';
+
+export interface HumanAvatarConfig {
+  presentation: HumanPresentation;
+  skinTone: string;
+  hairStyle: HumanHairStyle;
+  hairColor: string;
+  outfitStyle: HumanOutfitStyle;
+  outfitColor: string;
+  glasses: boolean;
+  facialHair: HumanFacialHair;
+}
+
 export interface WorkspacePermissions {
   manageCompany: boolean;
   manageEmployees: boolean;
@@ -72,6 +99,7 @@ export interface UserProfileDTO {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  avatarConfig?: HumanAvatarConfig | null;
   timezone: string;
 }
 
@@ -120,6 +148,7 @@ export interface RoomDTO {
   departmentId: string | null;
   description: string;
   capacity: number;
+  seatCount: number;
   defaultAccess: RoomAccessType;
   autoStatusOnEnter: EmployeeStatus | null;
   chatConfig: RoomChatConfig;
@@ -159,11 +188,13 @@ export interface PresenceStateDTO {
   userId: string;
   fullName: string;
   avatarUrl: string | null;
+  avatarConfig?: HumanAvatarConfig | null;
   jobTitle: string;
   roleName: string;
   departmentName: string | null;
   online: boolean;
   roomId: string | null;
+  seatId?: string | null;
   entryMode: EntryMode | null;
   joinedAt: string | null;
   lastWorkRoomId: string | null;
@@ -285,6 +316,7 @@ export interface ClientToServerEvents {
     status?: EmployeeStatus;
     manualStatus?: boolean;
     statusMessage?: string;
+    seatId?: string | null;
     isMuted?: boolean;
     isDeafened?: boolean;
     isSpeaking?: boolean;

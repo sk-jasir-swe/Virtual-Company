@@ -60,9 +60,34 @@ export const acceptInviteSchema = z.object({
   jobTitle: z.string().trim().min(2).max(80).optional(),
 });
 
+export const humanAvatarConfigSchema = z.object({
+  presentation: z.enum(['feminine', 'masculine', 'neutral']).default('neutral'),
+  skinTone: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default('#D8A882'),
+  hairStyle: z
+    .enum(['side-part', 'layered', 'bun', 'fade', 'bob', 'curls', 'long', 'ponytail'])
+    .default('side-part'),
+  hairColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default('#2A211C'),
+  outfitStyle: z
+    .enum(['blazer', 'shirt', 'sweater', 'smart-casual', 'polo'])
+    .default('shirt'),
+  outfitColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default('#2B4865'),
+  glasses: z.boolean().default(false),
+  facialHair: z.enum(['none', 'stubble', 'beard']).default('none'),
+});
+
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(80).optional(),
   avatarUrl: z.string().trim().url().max(512).nullable().optional(),
+  avatarConfig: humanAvatarConfigSchema.nullable().optional(),
   timezone: z.string().trim().min(2).max(64).optional(),
   jobTitle: z.string().trim().min(2).max(80).optional(),
   bio: z.string().trim().max(240).optional(),
@@ -115,6 +140,7 @@ export const createRoomSchema = z.object({
   departmentId: z.string().nullable().optional(),
   description: z.string().trim().max(200).default(''),
   capacity: z.number().int().min(1).max(200).default(16),
+  seatCount: z.number().int().min(1).max(40).optional(),
   defaultAccess: roomAccessTypeSchema.default('DIRECT_ENTRY'),
   autoStatusOnEnter: employeeStatusSchema.nullable().default('WORKING'),
   chatConfig: roomChatConfigSchema.optional(),
