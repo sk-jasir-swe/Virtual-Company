@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -43,6 +43,7 @@ import { hasAnyAdminPermission } from '@vo/rbac';
 import { Avatar } from '@/components/Avatar';
 import { AdminAttendancePanel } from '@/components/admin/AdminAttendancePanel';
 import { cn, STATUS_META } from '@/lib/cn';
+import { getHrmsBootstrapCache, setHrmsBootstrapCache } from '@/lib/workspaceClientCache';
 import { HrmsOrgChart, HrmsPeoplePanel } from './HrmsPeopleOrgPanel';
 import { HrmsPayrollPanel } from './HrmsPayrollPanel';
 import {
@@ -95,22 +96,49 @@ interface HrmsConsoleClientProps {
   companySlug: string;
 }
 
+interface HrmsBootstrapPayload {
+  canManageHrms?: boolean;
+  company?: CompanyDTO;
+  selfMembership?: MembershipDTO;
+  directory?: MembershipDTO[];
+  departments?: DepartmentDTO[];
+  roles?: RoleDTO[];
+  rooms?: RoomDTO[];
+  myLeaveBalances?: LeaveBalanceDTO[];
+  upcomingCelebrations?: UpcomingCelebrationDTO[];
+  overview?: HrmsOverviewStats | null;
+}
+
 export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const router = useRouter();
+  const cachedBoot = getHrmsBootstrapCache<HrmsBootstrapPayload>(companySlug);
+  const bootAbortRef = useRef<AbortController | null>(null);
+  const eventSourceRef = useRef<EventSource | null>(null);
+
   const [tab, setTab] = useState<HrmsTab>('overview');
-  const [loading, setLoading] = useState(true);
-  const [canManageHrms, setCanManageHrms] = useState(false);
-  const [company, setCompany] = useState<CompanyDTO | null>(null);
-  const [selfMembership, setSelfMembership] = useState<MembershipDTO | null>(null);
-  const [directory, setDirectory] = useState<MembershipDTO[]>([]);
-  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
-  const [roles, setRoles] = useState<RoleDTO[]>([]);
-  const [rooms, setRooms] = useState<RoomDTO[]>([]);
+  const [loading, setLoading] = useState(() => !cachedBoot?.company);
+  const [canManageHrms, setCanManageHrms] = useState(() => Boolean(cachedBoot?.canManageHrms));
+  const [company, setCompany] = useState<CompanyDTO | null>(() => cachedBoot?.company ?? null);
+  const [selfMembership, setSelfMembership] = useState<MembershipDTO | null>(
+    () => cachedBoot?.selfMembership ?? null,
+  );
+  const [directory, setDirectory] = useState<MembershipDTO[]>(() => cachedBoot?.directory ?? []);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>(
+    () => cachedBoot?.departments ?? [],
+  );
+  const [roles, setRoles] = useState<RoleDTO[]>(() => cachedBoot?.roles ?? []);
+  const [rooms, setRooms] = useState<RoomDTO[]>(() => cachedBoot?.rooms ?? []);
   const [livePresence, setLivePresence] = useState<PresenceStateDTO[]>([]);
   const [attendanceRefreshSignal, setAttendanceRefreshSignal] = useState(0);
-  const [myLeaveBalances, setMyLeaveBalances] = useState<LeaveBalanceDTO[]>([]);
-  const [upcomingCelebrations, setUpcomingCelebrations] = useState<UpcomingCelebrationDTO[]>([]);
-  const [overview, setOverview] = useState<HrmsOverviewStats | null>(null);
+  const [myLeaveBalances, setMyLeaveBalances] = useState<LeaveBalanceDTO[]>(
+    () => cachedBoot?.myLeaveBalances ?? [],
+  );
+  const [upcomingCelebrations, setUpcomingCelebrations] = useState<UpcomingCelebrationDTO[]>(
+    () => cachedBoot?.upcomingCelebrations ?? [],
+  );
+  const [overview, setOverview] = useState<HrmsOverviewStats | null>(
+    () => cachedBoot?.overview ?? null,
+  );
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   // Self-service leave state for the Leaves & Balances tab
@@ -127,33 +155,48 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
     setTimeout(() => setNotice(null), 4000);
   }, []);
 
-  const loadBootstrap = useCallback(async () => {
-    try {
-      const res = await fetch('/api/hrms/bootstrap', { cache: 'no-store' });
-      if (res.status === 401) {
-        router.replace('/login');
-        return;
+  const prepareRouteLeave = useCallback(() => {
+    bootAbortRef.current?.abort();
+    bootAbortRef.current = null;
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+  }, []);
+
+  const loadBootstrap = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const res = await fetch('/api/hrms/bootstrap', { cache: 'no-store', signal });
+        if (res.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (!res.ok) return;
+        const d = (await res.json()) as HrmsBootstrapPayload;
+        if (d.company?.slug && d.company.slug !== companySlug) {
+          router.replace(`/w/${d.company.slug}/hrms`);
+          return;
+        }
+        setHrmsBootstrapCache(companySlug, d);
+        setCanManageHrms(Boolean(d.canManageHrms));
+        setCompany((d.company ?? null) as CompanyDTO | null);
+        setSelfMembership((d.selfMembership ?? null) as MembershipDTO | null);
+        setDirectory((d.directory ?? []) as MembershipDTO[]);
+        setDepartments((d.departments ?? []) as DepartmentDTO[]);
+        setRoles((d.roles ?? []) as RoleDTO[]);
+        setRooms((d.rooms ?? []) as RoomDTO[]);
+        setMyLeaveBalances((d.myLeaveBalances ?? []) as LeaveBalanceDTO[]);
+        setUpcomingCelebrations((d.upcomingCelebrations ?? []) as UpcomingCelebrationDTO[]);
+        setOverview((d.overview ?? null) as HrmsOverviewStats | null);
+      } catch {
+        // Ignore aborts on unmount / route switch
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      if (!res.ok) return;
-      const d = await res.json();
-      if (d.company?.slug && d.company.slug !== companySlug) {
-        router.replace(`/w/${d.company.slug}/hrms`);
-        return;
-      }
-      setCanManageHrms(Boolean(d.canManageHrms));
-      setCompany(d.company as CompanyDTO);
-      setSelfMembership(d.selfMembership as MembershipDTO);
-      setDirectory((d.directory ?? []) as MembershipDTO[]);
-      setDepartments((d.departments ?? []) as DepartmentDTO[]);
-      setRoles((d.roles ?? []) as RoleDTO[]);
-      setRooms((d.rooms ?? []) as RoomDTO[]);
-      setMyLeaveBalances((d.myLeaveBalances ?? []) as LeaveBalanceDTO[]);
-      setUpcomingCelebrations((d.upcomingCelebrations ?? []) as UpcomingCelebrationDTO[]);
-      setOverview((d.overview ?? null) as HrmsOverviewStats | null);
-    } finally {
-      setLoading(false);
-    }
-  }, [companySlug, router]);
+    },
+    [companySlug, router],
+  );
 
   const loadMyLeaves = useCallback(async () => {
     const res = await fetch('/api/leaves', { cache: 'no-store' });
@@ -168,7 +211,15 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   }, []);
 
   useEffect(() => {
-    void loadBootstrap();
+    const controller = new AbortController();
+    bootAbortRef.current = controller;
+    void loadBootstrap(controller.signal);
+    return () => {
+      controller.abort();
+      if (bootAbortRef.current === controller) {
+        bootAbortRef.current = null;
+      }
+    };
   }, [loadBootstrap]);
 
   // Load leaves & holidays lazily only when user opens the Leaves tab (saves 1 full API + DB round-trip on initial load!)
@@ -182,6 +233,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   useEffect(() => {
     if (!canManageHrms) return;
     const es = new EventSource('/api/realtime/stream?observer=1');
+    eventSourceRef.current = es;
 
     es.addEventListener('office:snapshot', (ev) => {
       try {
@@ -215,8 +267,16 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       setAttendanceRefreshSignal((n) => n + 1);
     });
 
-    return () => {
+    const handlePageHide = () => {
       es.close();
+      if (eventSourceRef.current === es) eventSourceRef.current = null;
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      es.close();
+      if (eventSourceRef.current === es) eventSourceRef.current = null;
     };
   }, [canManageHrms]);
 
@@ -335,6 +395,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
+            onClick={prepareRouteLeave}
             className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -379,6 +440,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {canAccessAdmin && (
             <Link
               href={`/w/${companySlug}/admin`}
+              onClick={prepareRouteLeave}
               className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100 whitespace-nowrap shrink-0"
             >
               <Shield className="h-3.5 w-3.5" />

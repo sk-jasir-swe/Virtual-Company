@@ -4,6 +4,7 @@ import {
   createRealtimeEnvelope,
   emitLocalCompanyEvent,
   getRedisClient,
+  markRedisCommandFailed,
 } from './redisClient';
 
 const PRESENCE_TTL_SECONDS = 50;
@@ -58,15 +59,19 @@ export async function upsertPresence(
 ): Promise<PresenceStateDTO> {
   const redis = await getRedisClient();
   if (redis) {
-    const pipeline = redis.pipeline();
-    pipeline.set(kPresence(companyId, state.membershipId), JSON.stringify(state), 'EX', PRESENCE_TTL_SECONDS);
-    if (state.online) {
-      pipeline.sadd(kOnlineSet(companyId), state.membershipId);
-    } else {
-      pipeline.srem(kOnlineSet(companyId), state.membershipId);
+    try {
+      const pipeline = redis.pipeline();
+      pipeline.set(kPresence(companyId, state.membershipId), JSON.stringify(state), 'EX', PRESENCE_TTL_SECONDS);
+      if (state.online) {
+        pipeline.sadd(kOnlineSet(companyId), state.membershipId);
+      } else {
+        pipeline.srem(kOnlineSet(companyId), state.membershipId);
+      }
+      await pipeline.exec();
+      return state;
+    } catch {
+      markRedisCommandFailed();
     }
-    await pipeline.exec();
-    return state;
   }
 
   mem.presence.set(kPresence(companyId, state.membershipId), {
@@ -93,24 +98,28 @@ export async function upsertPresenceAndPublish(
 
   const redis = await getRedisClient();
   if (redis) {
-    const pipeline = redis.pipeline();
-    pipeline.set(
-      kPresence(companyId, state.membershipId),
-      JSON.stringify(state),
-      'EX',
-      PRESENCE_TTL_SECONDS,
-    );
-    if (state.online) {
-      pipeline.sadd(kOnlineSet(companyId), state.membershipId);
-    } else {
-      pipeline.srem(kOnlineSet(companyId), state.membershipId);
+    try {
+      const pipeline = redis.pipeline();
+      pipeline.set(
+        kPresence(companyId, state.membershipId),
+        JSON.stringify(state),
+        'EX',
+        PRESENCE_TTL_SECONDS,
+      );
+      if (state.online) {
+        pipeline.sadd(kOnlineSet(companyId), state.membershipId);
+      } else {
+        pipeline.srem(kOnlineSet(companyId), state.membershipId);
+      }
+      if (options?.revokeKnockPassRoomId) {
+        pipeline.del(kPass(companyId, options.revokeKnockPassRoomId, state.membershipId));
+      }
+      pipeline.publish(channel, JSON.stringify(envelope));
+      await pipeline.exec();
+      return state;
+    } catch {
+      markRedisCommandFailed();
     }
-    if (options?.revokeKnockPassRoomId) {
-      pipeline.del(kPass(companyId, options.revokeKnockPassRoomId, state.membershipId));
-    }
-    pipeline.publish(channel, JSON.stringify(envelope));
-    await pipeline.exec();
-    return state;
   }
 
   mem.presence.set(kPresence(companyId, state.membershipId), {
@@ -127,13 +136,17 @@ export async function upsertPresenceAndPublish(
 export async function refreshPresenceTtl(companyId: string, membershipId: string): Promise<boolean> {
   const redis = await getRedisClient();
   if (redis) {
-    const res = await redis.expire(kPresence(companyId, membershipId), PRESENCE_TTL_SECONDS);
-    if (res === 1) {
-      // Non-blocking set reinforcement (member is almost always already in set)
-      void redis.sadd(kOnlineSet(companyId), membershipId).catch(() => {});
-      return true;
+    try {
+      const res = await redis.expire(kPresence(companyId, membershipId), PRESENCE_TTL_SECONDS);
+      if (res === 1) {
+        // Non-blocking set reinforcement (member is almost always already in set)
+        void redis.sadd(kOnlineSet(companyId), membershipId).catch(() => {});
+        return true;
+      }
+      return false;
+    } catch {
+      markRedisCommandFailed();
     }
-    return false;
   }
 
   const rec = mem.presence.get(kPresence(companyId, membershipId));
@@ -148,12 +161,16 @@ export async function getPresence(
 ): Promise<PresenceStateDTO | null> {
   const redis = await getRedisClient();
   if (redis) {
-    const raw = await redis.get(kPresence(companyId, membershipId));
-    if (!raw) return null;
     try {
-      return JSON.parse(raw) as PresenceStateDTO;
+      const raw = await redis.get(kPresence(companyId, membershipId));
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as PresenceStateDTO;
+      } catch {
+        return null;
+      }
     } catch {
-      return null;
+      markRedisCommandFailed();
     }
   }
 
@@ -168,38 +185,42 @@ export async function getPresence(
 export async function getCompanyPresence(companyId: string): Promise<PresenceStateDTO[]> {
   const redis = await getRedisClient();
   if (redis) {
-    const memberIds = await redis.smembers(kOnlineSet(companyId));
-    if (memberIds.length === 0) return [];
+    try {
+      const memberIds = await redis.smembers(kOnlineSet(companyId));
+      if (memberIds.length === 0) return [];
 
-    const keys = memberIds.map((mid) => kPresence(companyId, mid));
-    const values = await redis.mget(...keys);
+      const keys = memberIds.map((mid) => kPresence(companyId, mid));
+      const values = await redis.mget(...keys);
 
-    const active: PresenceStateDTO[] = [];
-    const expiredIds: string[] = [];
+      const active: PresenceStateDTO[] = [];
+      const expiredIds: string[] = [];
 
-    values.forEach((raw, idx) => {
-      const mid = memberIds[idx]!;
-      if (!raw) {
-        expiredIds.push(mid);
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw) as PresenceStateDTO;
-        if (parsed.online) {
-          active.push(parsed);
-        } else {
+      values.forEach((raw, idx) => {
+        const mid = memberIds[idx]!;
+        if (!raw) {
+          expiredIds.push(mid);
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw) as PresenceStateDTO;
+          if (parsed.online) {
+            active.push(parsed);
+          } else {
+            expiredIds.push(mid);
+          }
+        } catch {
           expiredIds.push(mid);
         }
-      } catch {
-        expiredIds.push(mid);
+      });
+
+      if (expiredIds.length > 0) {
+        void redis.srem(kOnlineSet(companyId), ...expiredIds).catch(() => {});
       }
-    });
 
-    if (expiredIds.length > 0) {
-      void redis.srem(kOnlineSet(companyId), ...expiredIds).catch(() => {});
+      return active;
+    } catch {
+      markRedisCommandFailed();
     }
-
-    return active;
   }
 
   const prefix = `t:${companyId}:presence:`;
@@ -434,29 +455,33 @@ export async function getPendingKnocksForRoom(
 ): Promise<KnockRequestDTO[]> {
   const redis = await getRedisClient();
   if (redis) {
-    const roomSet = kKnockRoom(companyId, roomId);
-    const ids = await redis.smembers(roomSet);
-    if (ids.length === 0) return [];
-    const values = await redis.mget(...ids.map((id) => kKnock(companyId, id)));
-    const active: KnockRequestDTO[] = [];
-    const expired: string[] = [];
+    try {
+      const roomSet = kKnockRoom(companyId, roomId);
+      const ids = await redis.smembers(roomSet);
+      if (ids.length === 0) return [];
+      const values = await redis.mget(...ids.map((id) => kKnock(companyId, id)));
+      const active: KnockRequestDTO[] = [];
+      const expired: string[] = [];
 
-    values.forEach((raw, idx) => {
-      if (!raw) {
-        expired.push(ids[idx]!);
-        return;
-      }
-      try {
-        active.push(JSON.parse(raw) as KnockRequestDTO);
-      } catch {
-        expired.push(ids[idx]!);
-      }
-    });
+      values.forEach((raw, idx) => {
+        if (!raw) {
+          expired.push(ids[idx]!);
+          return;
+        }
+        try {
+          active.push(JSON.parse(raw) as KnockRequestDTO);
+        } catch {
+          expired.push(ids[idx]!);
+        }
+      });
 
-    if (expired.length > 0) {
-      void redis.srem(roomSet, ...expired).catch(() => {});
+      if (expired.length > 0) {
+        void redis.srem(roomSet, ...expired).catch(() => {});
+      }
+      return active;
+    } catch {
+      markRedisCommandFailed();
     }
-    return active;
   }
 
   const now = Date.now();

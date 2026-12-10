@@ -229,15 +229,19 @@ export async function getAuthContext(): Promise<AuthContext | null> {
       membershipId: membership._id.toString(),
     };
 
-    // Silently refresh access cookie
+    // Silently refresh access cookie (guarded because Server Components cannot mutate cookies)
     const newAccess = await signAccessToken(claims, '2h');
-    cookieStore.set(ACCESS_COOKIE, newAccess, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: ACCESS_TTL_SECONDS,
-    });
+    try {
+      cookieStore.set(ACCESS_COOKIE, newAccess, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: ACCESS_TTL_SECONDS,
+      });
+    } catch {
+      // Server Components cannot set cookies; the next Route Handler request refreshes it cleanly.
+    }
   }
 
   const [user, company, membership] = await Promise.all([

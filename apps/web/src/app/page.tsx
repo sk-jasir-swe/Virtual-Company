@@ -1,11 +1,33 @@
 import Link from 'next/link';
 import { ArrowRight, Building2, DoorClosed, Headphones, Lock, MessageSquare, Trees } from 'lucide-react';
-import { getAuthContext } from '@/lib/auth';
+import { CompanyModel, connectDB } from '@vo/db';
+import { getAuthContext, getFastAuthClaims } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
+async function getHomeCompany(): Promise<{ name: string; slug: string } | null> {
+  try {
+    const fast = await getFastAuthClaims();
+    if (fast) {
+      await connectDB();
+      const company = await CompanyModel.findById(fast.companyId)
+        .select('name slug')
+        .lean();
+      if (company) {
+        return { name: company.name, slug: company.slug };
+      }
+      return null;
+    }
+    const auth = await getAuthContext();
+    if (!auth) return null;
+    return { name: auth.company.name, slug: auth.company.slug };
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const auth = await getAuthContext().catch(() => null);
+  const company = await getHomeCompany();
 
   return (
     <div className="min-h-[100dvh] bg-paper-100 text-ink-900 flex flex-col">
@@ -25,12 +47,12 @@ export default async function HomePage() {
           </Link>
 
           <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {auth ? (
+            {company ? (
               <Link
-                href={`/w/${auth.company.slug}/office`}
+                href={`/w/${company.slug}/office`}
                 className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors max-w-[180px] sm:max-w-none"
               >
-                <span className="truncate">Enter {auth.company.name}</span>
+                <span className="truncate">Enter {company.name}</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </Link>
             ) : (
@@ -75,10 +97,10 @@ export default async function HomePage() {
 
               <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <Link
-                  href={auth ? `/w/${auth.company.slug}/office` : '/register'}
+                  href={company ? `/w/${company.slug}/office` : '/register'}
                   className="inline-flex items-center justify-center gap-2 rounded-md bg-ink-900 px-4 py-2.5 text-sm font-medium text-paper-50 hover:bg-ink-700 transition-colors"
                 >
-                  {auth ? 'Open your floor plan' : 'Set up your office'}
+                  {company ? 'Open your floor plan' : 'Set up your office'}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link

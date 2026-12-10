@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Building2 } from 'lucide-react';
+import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
+import { useOfficeStore } from '@/store/officeStore';
 
 interface InvitePreview {
   email: string;
@@ -60,8 +62,9 @@ export default function AcceptInvitePage() {
         setSubmitting(false);
         return;
       }
+      useOfficeStore.getState().reset();
+      clearAllWorkspaceClientCaches();
       router.push(`/w/${data.company.slug}/office`);
-      router.refresh();
     } catch {
       setSubmitError('Network error — please try again.');
       setSubmitting(false);

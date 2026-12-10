@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -39,6 +39,7 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
+import { getAdminBootstrapCache, setAdminBootstrapCache } from '@/lib/workspaceClientCache';
 import {
   AdminAuditLogsPanel,
   AdminIntegrationsPanel,
@@ -64,26 +65,50 @@ const ACCESS_OPTIONS: Array<{ value: RoomAccessType; label: string; style: strin
   { value: 'RESTRICTED', label: 'Restricted', style: 'text-studio-brick bg-[#FBEFED] border-[#E5C5C1]' },
 ];
 
+interface AdminBootstrapPayload {
+  company: CompanyDTO;
+  rooms?: RoomDTO[];
+  roles?: RoleDTO[];
+  departments?: DepartmentDTO[];
+  members?: MembershipDTO[];
+  invitations?: InvitationDTO[];
+  permissions?: RoomPermissionDTO[];
+}
+
 export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps) {
   const router = useRouter();
+  const cachedBoot = getAdminBootstrapCache<AdminBootstrapPayload>(companySlug);
+  const bootAbortRef = useRef<AbortController | null>(null);
+
   const [tab, setTab] = useState<AdminTab>('employees');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedBoot?.company);
   const [busyForm, setBusyForm] = useState<
     null | 'invite' | 'room' | 'role' | 'dept' | 'settings'
   >(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
-  const [company, setCompany] = useState<CompanyDTO | null>(null);
-  const [rooms, setRooms] = useState<RoomDTO[]>([]);
-  const [roles, setRoles] = useState<RoleDTO[]>([]);
-  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
-  const [members, setMembers] = useState<MembershipDTO[]>([]);
-  const [invitations, setInvitations] = useState<InvitationDTO[]>([]);
-  const [permissions, setPermissions] = useState<RoomPermissionDTO[]>([]);
+  const [company, setCompany] = useState<CompanyDTO | null>(() => cachedBoot?.company ?? null);
+  const [rooms, setRooms] = useState<RoomDTO[]>(() => cachedBoot?.rooms ?? []);
+  const [roles, setRoles] = useState<RoleDTO[]>(() => cachedBoot?.roles ?? []);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>(
+    () => cachedBoot?.departments ?? [],
+  );
+  const [members, setMembers] = useState<MembershipDTO[]>(() => cachedBoot?.members ?? []);
+  const [invitations, setInvitations] = useState<InvitationDTO[]>(
+    () => cachedBoot?.invitations ?? [],
+  );
+  const [permissions, setPermissions] = useState<RoomPermissionDTO[]>(
+    () => cachedBoot?.permissions ?? [],
+  );
 
   // Invite Form State
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRoleId, setInviteRoleId] = useState('');
+  const [inviteRoleId, setInviteRoleId] = useState(
+    () =>
+      cachedBoot?.roles?.find((r) => r.isDefault)?.id ??
+      cachedBoot?.roles?.[0]?.id ??
+      '',
+  );
   const [inviteDeptId, setInviteDeptId] = useState('');
   const [inviteTitle, setInviteTitle] = useState('Team Member');
   const [lastInviteUrl, setLastInviteUrl] = useState('');
@@ -119,83 +144,122 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const [deptDefaultRoomId, setDeptDefaultRoomId] = useState('');
 
   // Individual Permission Override Form
-  const [overrideRoomId, setOverrideRoomId] = useState('');
-  const [overrideMemberId, setOverrideMemberId] = useState('');
+  const [overrideRoomId, setOverrideRoomId] = useState(
+    () => cachedBoot?.rooms?.[0]?.id ?? '',
+  );
+  const [overrideMemberId, setOverrideMemberId] = useState(
+    () => cachedBoot?.members?.[0]?.id ?? '',
+  );
   const [overrideAccess, setOverrideAccess] = useState<RoomAccessType>('DIRECT_ENTRY');
   const [overrideCanApprove, setOverrideCanApprove] = useState(false);
 
   // Settings Form State
-  const [settingsName, setSettingsName] = useState('');
-  const [settingsLogoUrl, setSettingsLogoUrl] = useState('');
-  const [knockTimeout, setKnockTimeout] = useState(45);
-  const [rejectCooldown, setRejectCooldown] = useState(30);
-  const [largeRoomMute, setLargeRoomMute] = useState(true);
-  const [largeRoomThreshold, setLargeRoomThreshold] = useState(8);
-  const [allowAdminBypass, setAllowAdminBypass] = useState(false);
-  const [defaultRetention, setDefaultRetention] = useState('30');
+  const [settingsName, setSettingsName] = useState(() => cachedBoot?.company?.name ?? '');
+  const [settingsLogoUrl, setSettingsLogoUrl] = useState(() => cachedBoot?.company?.logoUrl ?? '');
+  const [knockTimeout, setKnockTimeout] = useState(
+    () => cachedBoot?.company?.settings.knockTimeoutSeconds ?? 45,
+  );
+  const [rejectCooldown, setRejectCooldown] = useState(
+    () => cachedBoot?.company?.settings.knockRejectCooldownSeconds ?? 30,
+  );
+  const [largeRoomMute, setLargeRoomMute] = useState(
+    () => cachedBoot?.company?.settings.defaultJoinMutedInLargeRooms ?? true,
+  );
+  const [largeRoomThreshold, setLargeRoomThreshold] = useState(
+    () => cachedBoot?.company?.settings.largeRoomThreshold ?? 8,
+  );
+  const [allowAdminBypass, setAllowAdminBypass] = useState(
+    () => cachedBoot?.company?.settings.allowAdminBypassRestricted ?? false,
+  );
+  const [defaultRetention, setDefaultRetention] = useState(() =>
+    cachedBoot?.company?.settings.defaultChatRetentionDays
+      ? String(cachedBoot.company.settings.defaultChatRetentionDays)
+      : '30',
+  );
 
   const flash = useCallback((tone: 'ok' | 'err', text: string) => {
     setNotice({ tone, text });
     setTimeout(() => setNotice(null), 4000);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin/bootstrap', { cache: 'no-store' });
-      if (res.status === 401) {
-        router.replace('/login');
-        return;
-      }
-      if (res.status === 403) {
-        router.replace(`/w/${companySlug}/office`);
-        return;
-      }
-      if (!res.ok) return;
+  const prepareRouteLeave = useCallback(() => {
+    bootAbortRef.current?.abort();
+    bootAbortRef.current = null;
+  }, []);
 
-      const boot = await res.json();
-      if (boot.company?.slug && boot.company.slug !== companySlug) {
-        router.replace(`/w/${boot.company.slug}/admin`);
-        return;
-      }
+  const loadAll = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const res = await fetch('/api/admin/bootstrap', { cache: 'no-store', signal });
+        if (res.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (res.status === 403) {
+          router.replace(`/w/${companySlug}/office`);
+          return;
+        }
+        if (!res.ok) return;
 
-      setCompany(boot.company);
-      setRooms(boot.rooms ?? []);
-      setRoles(boot.roles ?? []);
-      setDepartments(boot.departments ?? []);
-      setMembers(boot.members ?? []);
-      setInvitations(boot.invitations ?? []);
-      setPermissions(boot.permissions ?? []);
+        const boot = (await res.json()) as AdminBootstrapPayload;
+        if (boot.company?.slug && boot.company.slug !== companySlug) {
+          router.replace(`/w/${boot.company.slug}/admin`);
+          return;
+        }
 
-      setSettingsName(boot.company.name);
-      setSettingsLogoUrl(boot.company.logoUrl ?? '');
-      setKnockTimeout(boot.company.settings.knockTimeoutSeconds);
-      setRejectCooldown(boot.company.settings.knockRejectCooldownSeconds);
-      setLargeRoomMute(boot.company.settings.defaultJoinMutedInLargeRooms);
-      setLargeRoomThreshold(boot.company.settings.largeRoomThreshold);
-      setAllowAdminBypass(boot.company.settings.allowAdminBypassRestricted);
-      setDefaultRetention(
-        boot.company.settings.defaultChatRetentionDays
-          ? String(boot.company.settings.defaultChatRetentionDays)
-          : '',
-      );
+        setAdminBootstrapCache(companySlug, boot);
+        setCompany(boot.company);
+        setRooms(boot.rooms ?? []);
+        setRoles(boot.roles ?? []);
+        setDepartments(boot.departments ?? []);
+        setMembers(boot.members ?? []);
+        setInvitations(boot.invitations ?? []);
+        setPermissions(boot.permissions ?? []);
 
-      if (boot.roles?.length) {
-        const def = boot.roles.find((r: RoleDTO) => r.isDefault) ?? boot.roles[0];
-        setInviteRoleId((prev) => prev || def.id);
+        setSettingsName(boot.company.name);
+        setSettingsLogoUrl(boot.company.logoUrl ?? '');
+        setKnockTimeout(boot.company.settings.knockTimeoutSeconds);
+        setRejectCooldown(boot.company.settings.knockRejectCooldownSeconds);
+        setLargeRoomMute(boot.company.settings.defaultJoinMutedInLargeRooms);
+        setLargeRoomThreshold(boot.company.settings.largeRoomThreshold);
+        setAllowAdminBypass(boot.company.settings.allowAdminBypassRestricted);
+        setDefaultRetention(
+          boot.company.settings.defaultChatRetentionDays
+            ? String(boot.company.settings.defaultChatRetentionDays)
+            : '',
+        );
+
+        if (boot.roles?.length) {
+          const def = boot.roles.find((r: RoleDTO) => r.isDefault) ?? boot.roles[0]!;
+          setInviteRoleId((prev) => prev || def.id);
+        }
+        if (boot.rooms?.length) {
+          setOverrideRoomId((prev) => prev || boot.rooms![0]!.id);
+        }
+        if (boot.members?.length) {
+          setOverrideMemberId((prev) => prev || boot.members![0]!.id);
+        }
+      } catch {
+        // Ignore aborts on unmount / route switch
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      if (boot.rooms?.length) {
-        setOverrideRoomId((prev) => prev || boot.rooms[0].id);
-      }
-      if (boot.members?.length) {
-        setOverrideMemberId((prev) => prev || boot.members[0].id);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [companySlug, router]);
+    },
+    [companySlug, router],
+  );
 
   useEffect(() => {
-    void loadAll();
+    const controller = new AbortController();
+    bootAbortRef.current = controller;
+    void loadAll(controller.signal);
+    return () => {
+      controller.abort();
+      if (bootAbortRef.current === controller) {
+        bootAbortRef.current = null;
+      }
+    };
   }, [loadAll]);
 
   const rolePermLookup = useMemo(() => {
@@ -650,6 +714,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
+            onClick={prepareRouteLeave}
             className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -668,6 +733,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <Link
             href={`/w/${companySlug}/hrms`}
+            onClick={prepareRouteLeave}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1.5 text-xs font-semibold text-studio-emerald hover:bg-[#DCF0E4] whitespace-nowrap shrink-0"
           >
             <Briefcase className="h-3.5 w-3.5" />

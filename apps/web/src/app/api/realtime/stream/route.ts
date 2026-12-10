@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import type { PresenceStateDTO } from '@vo/shared';
-import { getAuthContext } from '@/lib/auth';
+import { getAuthContext, resolveAuthClaims } from '@/lib/auth';
 import { isLiveKitConfigured } from '@/lib/livekitServer';
 import { subscribeCompanyEvents } from '@/lib/redisClient';
 import {
@@ -16,16 +16,16 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
-  const auth = await getAuthContext();
-  if (!auth) {
+  // Fast 0-DB JWT verification for instant SSE handshakes & 54s reconnects
+  const claims = await resolveAuthClaims();
+  if (!claims) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  const companyId = auth.company._id.toString();
-  const membershipId = auth.membership._id.toString();
+  const { companyId, membershipId } = claims;
   const isObserverOnly = request.nextUrl.searchParams.get('observer') === '1';
 
   // Fetch company presence once (covers both self lookup and initial snapshot)
@@ -37,31 +37,50 @@ export async function GET(request: NextRequest) {
   let wasOffline = false;
   if (!isObserverOnly) {
     wasOffline = !currentPresence || !currentPresence.online;
-    currentPresence = {
-      membershipId,
-      userId: auth.user._id.toString(),
-      fullName: auth.user.fullName,
-      avatarUrl: auth.user.avatarUrl ?? null,
-      avatarConfig: auth.user.avatarConfig ?? null,
-      jobTitle: auth.membership.jobTitle,
-      roleName: auth.role.name,
-      departmentName: auth.department?.name ?? null,
-      online: true,
-      roomId: currentPresence?.roomId ?? null,
-      seatId: currentPresence?.seatId ?? null,
-      entryMode: currentPresence?.entryMode ?? null,
-      joinedAt: currentPresence?.joinedAt ?? null,
-      lastWorkRoomId: currentPresence?.lastWorkRoomId ?? null,
-      status:
-        currentPresence && currentPresence.status !== 'OFFLINE'
-          ? currentPresence.status
-          : 'AVAILABLE',
-      manualStatus: currentPresence?.manualStatus ?? false,
-      statusMessage: currentPresence?.statusMessage ?? '',
-      isMuted: currentPresence?.isMuted ?? false,
-      isDeafened: currentPresence?.isDeafened ?? false,
-      isSpeaking: false,
-    };
+
+    if (currentPresence) {
+      // Warm reconnect or route switch back to Floor Plan: 0 MongoDB queries!
+      currentPresence = {
+        ...currentPresence,
+        online: true,
+        status:
+          currentPresence.status && currentPresence.status !== 'OFFLINE'
+            ? currentPresence.status
+            : 'AVAILABLE',
+        isSpeaking: false,
+      };
+    } else {
+      // Cold first-ever presence seed: hydrate profile metadata from DB once
+      const auth = await getAuthContext();
+      if (!auth) {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      currentPresence = {
+        membershipId,
+        userId: auth.user._id.toString(),
+        fullName: auth.user.fullName,
+        avatarUrl: auth.user.avatarUrl ?? null,
+        avatarConfig: auth.user.avatarConfig ?? null,
+        jobTitle: auth.membership.jobTitle,
+        roleName: auth.role.name,
+        departmentName: auth.department?.name ?? null,
+        online: true,
+        roomId: null,
+        seatId: null,
+        entryMode: null,
+        joinedAt: null,
+        lastWorkRoomId: null,
+        status: 'AVAILABLE',
+        manualStatus: false,
+        statusMessage: '',
+        isMuted: false,
+        isDeafened: false,
+        isSpeaking: false,
+      };
+    }
 
     snapshotPresence = [
       ...existingSnapshot.filter((p) => p.membershipId !== membershipId),

@@ -18,7 +18,7 @@ import {
   OUTFIT_STYLE_OPTIONS,
   resolveHumanAvatarConfig,
   SKIN_TONE_PRESETS,
-} from '@/components/office3d/humanBuilder';
+} from '@/components/office3d/avatarPresets';
 import { cn } from '@/lib/cn';
 
 interface ProfileModalProps {

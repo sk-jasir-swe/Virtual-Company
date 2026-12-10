@@ -101,6 +101,7 @@ interface OfficeStoreState {
 
   pushToast: (toast: Omit<OfficeToast, 'id'>) => void;
   dismissToast: (id: string) => void;
+  reset: () => void;
 }
 
 export const useOfficeStore = create<OfficeStoreState>((set) => ({
@@ -395,4 +396,32 @@ export const useOfficeStore = create<OfficeStoreState>((set) => ({
     set((state) => ({
       toasts: state.toasts.filter((t) => t.id !== id),
     })),
+
+  reset: () =>
+    set({
+      company: null,
+      membership: null,
+      rooms: [],
+      departments: [],
+      roles: [],
+      directory: [],
+      realtimeToken: null,
+      socketConnected: false,
+      audioMode: 'webrtc-mesh',
+      audioStatus: 'disconnected',
+      audioDetail: '',
+      micPermissionGranted: false,
+      isMuted: false,
+      isDeafened: false,
+      participantVolumes: {},
+      presenceByMemberId: {},
+      activeRoomId: null,
+      activeEntryMode: null,
+      chatVisibleFrom: null,
+      lastWorkRoomId: null,
+      messagesByRoomId: {},
+      incomingKnocks: [],
+      outgoingKnock: null,
+      toasts: [],
+    }),
 }));

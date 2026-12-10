@@ -4,6 +4,8 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Building2 } from 'lucide-react';
+import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
+import { useOfficeStore } from '@/store/officeStore';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,8 +35,9 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
+      useOfficeStore.getState().reset();
+      clearAllWorkspaceClientCaches();
       router.push(`/w/${data.company.slug}/office`);
-      router.refresh();
     } catch {
       setError('Network error — please ensure the server is running.');
       setLoading(false);

@@ -89,6 +89,18 @@ export function emitLocalCompanyEvent(companyId: string, envelope: RealtimeBusEn
   busState.emitter.emit(channelForCompany(companyId), envelope);
 }
 
+export function markRedisCommandFailed(): void {
+  if (busState.cmdClient) {
+    try {
+      busState.cmdClient.disconnect();
+    } catch {
+      // ignore
+    }
+    busState.cmdClient = null;
+  }
+  busState.cmdFailedUntil = Date.now() + REDIS_RETRY_COOLDOWN_MS;
+}
+
 export async function getRedisClient(): Promise<Redis | null> {
   const url = getRedisUrl();
   if (!url) return null;
@@ -107,8 +119,9 @@ export async function getRedisClient(): Promise<Redis | null> {
       try {
         const client = new Redis(url, {
           maxRetriesPerRequest: 1,
-          connectTimeout: 2500,
-          retryStrategy: (times) => (times > 1 ? null : 200),
+          connectTimeout: 1500,
+          commandTimeout: 2000,
+          retryStrategy: () => null,
           lazyConnect: true,
         });
         client.on('error', () => {});
@@ -146,8 +159,8 @@ async function getSubscriberClient(): Promise<Redis | null> {
       try {
         const sub = new Redis(url, {
           maxRetriesPerRequest: null,
-          connectTimeout: 2500,
-          retryStrategy: (times) => (times > 2 ? null : Math.min(times * 300, 1000)),
+          connectTimeout: 1500,
+          retryStrategy: (times) => (times > 1 ? null : 300),
           lazyConnect: true,
         });
         sub.on('error', () => {});
