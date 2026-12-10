@@ -317,7 +317,7 @@ export function RoomWhiteboard({
         onPointerMove={handlePointerMove}
         onPointerUp={() => void handlePointerUp()}
         onPointerCancel={() => void handlePointerUp()}
-        className="w-full h-[50dvh] min-h-[280px] sm:h-[520px] lg:h-[560px] touch-none cursor-crosshair block"
+        className="w-full h-[calc(100dvh-300px)] min-h-[250px] sm:h-[calc(100dvh-250px)] touch-none cursor-crosshair block"
       />
     </div>
   );

@@ -554,7 +554,7 @@ export function OfficeFloorPlan({
   }, [incomingKnocks]);
 
   return (
-    <div className="mx-auto max-w-[1260px] pb-10">
+    <div className="mx-auto w-full max-w-[1680px] 3xl:max-w-[2100px] pb-8">
       {/* Architectural Drawing Scale / Legend Strip */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-ink-500">
         <div className="flex items-center gap-2">

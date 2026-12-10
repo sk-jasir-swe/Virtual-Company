@@ -103,7 +103,7 @@ export function RoomInspectorPanel({
 
   if (!room) {
     return (
-      <aside className="w-full lg:w-[360px] shrink-0 border-l border-paper-300 bg-paper-50 flex flex-col items-center justify-center p-8 text-center">
+      <aside className="w-full lg:w-[360px] xl:w-[390px] 2xl:w-[430px] 3xl:w-[480px] shrink-0 border-l border-paper-300 bg-paper-50 flex flex-col items-center justify-center p-8 text-center">
         <div className="h-10 w-10 rounded-md border border-paper-300 bg-white flex items-center justify-center text-ink-400 mb-3">
           <MessageSquare className="h-4 w-4" />
         </div>
@@ -139,7 +139,7 @@ export function RoomInspectorPanel({
   }
 
   return (
-    <aside className="w-full lg:w-[360px] shrink-0 border-l border-paper-300 bg-white flex flex-col h-full">
+    <aside className="w-full lg:w-[360px] xl:w-[390px] 2xl:w-[430px] 3xl:w-[480px] shrink-0 border-l border-paper-300 bg-white flex flex-col h-full">
       {/* Room Header */}
       <div className="px-4 py-3.5 border-b border-paper-300 bg-paper-50">
         <div className="flex items-start justify-between gap-2">

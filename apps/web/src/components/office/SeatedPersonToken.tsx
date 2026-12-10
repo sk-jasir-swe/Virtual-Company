@@ -120,7 +120,7 @@ export function SeatedPersonToken({
       {/* Crisp Architectural Nameplate */}
       <div
         className={cn(
-          'mt-0.5 flex items-center gap-1 rounded px-1.5 py-[1px] border shadow-[0_1px_2px_rgba(26,25,23,0.08)] max-w-[110px]',
+          'mt-0.5 flex items-center gap-1 rounded px-1 sm:px-1.5 py-[1px] border shadow-[0_1px_2px_rgba(26,25,23,0.08)] max-w-[74px] sm:max-w-[110px]',
           isSelf
             ? 'bg-ink-900 border-ink-900 text-paper-50'
             : isActivelySpeaking
@@ -154,7 +154,7 @@ export function SeatedPersonToken({
       {!isPlan && selected && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-full mt-2 w-56 rounded-md border border-ink-900/20 bg-white p-3 shadow-dock text-left z-40"
+          className="absolute top-full mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-md border border-ink-900/20 bg-white p-3 shadow-dock text-left z-40"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">

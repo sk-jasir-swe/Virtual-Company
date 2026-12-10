@@ -97,7 +97,7 @@ export function AdminIntegrationsPanel({
   return (
     <form
       onSubmit={handleSave}
-      className="rounded-lg border border-paper-300 bg-white p-5 max-w-2xl space-y-5"
+      className="rounded-lg border border-paper-300 bg-white p-4 sm:p-5 max-w-3xl 2xl:max-w-4xl space-y-5"
     >
       <div className="flex items-start gap-2.5">
         <Plug className="h-4 w-4 text-studio-emerald mt-0.5 shrink-0" />
@@ -301,11 +301,11 @@ export function AdminAuditLogsPanel() {
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
             <tr>
-              <th className="px-4 py-2">Time</th>
-              <th className="px-4 py-2">Actor</th>
-              <th className="px-4 py-2">Action</th>
-              <th className="px-4 py-2">Target</th>
-              <th className="px-4 py-2">Details</th>
+              <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2">Time</th>
+              <th className="px-3 sm:px-4 py-2 whitespace-nowrap">Actor</th>
+              <th className="px-3 sm:px-4 py-2 whitespace-nowrap">Action</th>
+              <th className="px-3 sm:px-4 py-2 whitespace-nowrap">Target</th>
+              <th className="px-3 sm:px-4 py-2 whitespace-nowrap">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-paper-200">
@@ -318,7 +318,7 @@ export function AdminAuditLogsPanel() {
             ) : (
               logs.map((log) => (
                 <tr key={log.id} className="hover:bg-paper-50/70">
-                  <td className="px-4 py-2 font-mono text-[10.5px] text-ink-500 whitespace-nowrap">
+                  <td className="sticky-col bg-white px-3 sm:px-4 py-2 font-mono text-[10.5px] text-ink-500 whitespace-nowrap">
                     {new Date(log.createdAt).toLocaleString([], {
                       month: 'short',
                       day: 'numeric',

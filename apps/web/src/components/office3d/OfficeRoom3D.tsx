@@ -307,8 +307,15 @@ export function OfficeRoom3D({
       }
 
       // Default warm architectural 3D Orbit view framing the full room & seated team
+      // Automatically pulls back on narrow portrait phone screens so all seats stay visible
       const span = Math.max(plan.width, plan.depth);
-      desiredCamPos.set(span * 0.56, Math.max(4.4, span * 0.58), span * 0.88);
+      const aspect = (container.clientWidth || 800) / Math.max(1, container.clientHeight || 560);
+      const portraitPull = aspect < 1.0 ? Math.min(1.55, 1.05 / Math.max(0.55, aspect)) : 1;
+      desiredCamPos.set(
+        span * 0.56 * portraitPull,
+        Math.max(4.4, span * 0.58 * portraitPull),
+        span * 0.88 * portraitPull,
+      );
       desiredTarget.set(0, 0.72, 0);
     };
 
@@ -642,7 +649,7 @@ export function OfficeRoom3D({
   }
 
   return (
-    <div className="relative w-full h-[54dvh] min-h-[320px] sm:h-[60dvh] lg:h-[620px] max-h-[720px] rounded-lg border-2 border-[#38332D] bg-[#22201D] overflow-hidden shadow-[0_18px_46px_rgba(26,25,23,0.18)] select-none">
+    <div className="relative w-full h-[calc(100dvh-260px)] min-h-[240px] sm:h-[calc(100dvh-215px)] lg:h-[calc(100dvh-195px)] rounded-lg border-2 border-[#38332D] bg-[#22201D] overflow-hidden shadow-[0_18px_46px_rgba(26,25,23,0.18)] select-none">
       {/* Live WebGL 3D Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 

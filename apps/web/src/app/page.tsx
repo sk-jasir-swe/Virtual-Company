@@ -11,7 +11,7 @@ export default async function HomePage() {
     <div className="min-h-[100dvh] bg-paper-100 text-ink-900 flex flex-col">
       {/* Top Bar */}
       <header className="border-b border-paper-300 bg-paper-50/90 sticky top-0 z-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
               <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -57,7 +57,7 @@ export default async function HomePage() {
 
       {/* Main Split Editorial Hero + Live Architectural Floor Plan Preview */}
       <main className="flex-1">
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-14 lg:py-20">
+        <section className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20 3xl:py-24">
           <div className="grid lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-start">
             {/* Left Copy */}
             <div className="lg:col-span-5 pt-0 sm:pt-2">
@@ -231,7 +231,7 @@ export default async function HomePage() {
 
         {/* Architectural Pillars Grid */}
         <section className="border-t border-paper-300 bg-paper-50">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-10 sm:py-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
             <div>
               <Headphones className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
               <h2 className="text-sm font-semibold text-ink-900">Ambient Room Audio</h2>

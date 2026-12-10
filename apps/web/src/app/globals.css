@@ -33,6 +33,19 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Sticky first column for wide tables on compact mobile screens */
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+}
+
+@media (max-width: 767px) {
+  .sticky-col {
+    box-shadow: 4px 0 8px -4px rgba(26, 25, 23, 0.12);
+  }
+}
+
 /* Subtle architectural drafting-paper background outside the building shell */
 .drafting-floor {
   background-color: #efece4;

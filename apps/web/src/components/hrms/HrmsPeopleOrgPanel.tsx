@@ -257,12 +257,12 @@ export function HrmsPeoplePanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
               <tr>
-                <th className="px-4 py-2">Employee</th>
-                <th className="px-3 py-2">Code / Type</th>
-                <th className="px-3 py-2">Department &amp; Manager</th>
-                <th className="px-3 py-2">Joined</th>
-                <th className="px-3 py-2">Monthly Gross</th>
-                <th className="px-4 py-2 text-right">Action</th>
+                <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2">Employee</th>
+                <th className="px-3 py-2 whitespace-nowrap">Code / Type</th>
+                <th className="px-3 py-2 whitespace-nowrap">Department &amp; Manager</th>
+                <th className="px-3 py-2 whitespace-nowrap">Joined</th>
+                <th className="px-3 py-2 whitespace-nowrap">Monthly Gross</th>
+                <th className="px-4 py-2 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-200">
@@ -277,7 +277,7 @@ export function HrmsPeoplePanel({
                   : null;
                 return (
                   <tr key={m.id} className="hover:bg-paper-50/70">
-                    <td className="px-4 py-2.5">
+                    <td className="sticky-col bg-white px-3 sm:px-4 py-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <Avatar
                           name={m.user.fullName}

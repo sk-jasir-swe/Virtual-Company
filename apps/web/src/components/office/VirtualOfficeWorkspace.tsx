@@ -93,7 +93,7 @@ const OfficeFloor3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mx-auto max-w-[1320px] h-[56dvh] min-h-[340px] sm:h-[62dvh] lg:h-[670px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="mx-auto w-full max-w-[2400px] h-[calc(100dvh-235px)] min-h-[250px] sm:h-[calc(100dvh-185px)] lg:h-[calc(100dvh-150px)] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D virtual company headquarters...
       </div>
     ),
@@ -1625,7 +1625,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   return (
     <div className="h-[100dvh] flex flex-col bg-paper-100 overflow-hidden">
       {/* Top Architectural Header Bar */}
-      <header className="min-h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3 z-30">
+      <header className="min-h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 py-2 flex items-center justify-between gap-2 sm:gap-3 z-30">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
             <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -2160,7 +2160,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
       {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        <main className="flex-1 drafting-floor overflow-y-auto p-2.5 sm:p-4 lg:p-5">
+        <main className="flex-1 drafting-floor overflow-y-auto p-2.5 sm:p-4 lg:p-5 3xl:p-6">
           {viewMode === 'room' && currentRoom && (
             <RoomInteriorView
               room={currentRoom}

@@ -39,7 +39,7 @@ const OfficeRoom3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[54dvh] min-h-[320px] sm:h-[60dvh] lg:h-[620px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="h-[calc(100dvh-260px)] min-h-[240px] sm:h-[calc(100dvh-215px)] lg:h-[calc(100dvh-195px)] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D office room...
       </div>
     ),
@@ -141,7 +141,7 @@ export function RoomInteriorView({
 
   return (
     <div
-      className="mx-auto max-w-[1040px] flex flex-col gap-4 pb-8"
+      className="mx-auto w-full max-w-[2200px] flex flex-col gap-3 sm:gap-4 pb-4"
       onClick={() => setSelectedMemberId(null)}
     >
       {/* Top Room Architectural Header Bar */}
@@ -318,7 +318,7 @@ export function RoomInteriorView({
           onBackToFloor={onBackToFloor}
         />
       ) : (
-      <div className="relative mx-auto w-full max-w-[940px]">
+      <div className="relative mx-auto w-full max-w-[1280px] 3xl:max-w-[1560px]">
         {/* Outer Structural Walls of this Room */}
         <div className="relative rounded-[4px] border-[5px] border-[#38332D] bg-[#38332D] shadow-[0_16px_44px_rgba(26,25,23,0.12)]">
           {/* Top Wall Architectural Trim */}

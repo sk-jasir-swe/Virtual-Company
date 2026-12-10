@@ -655,7 +655,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   return (
     <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
       {/* Top Bar */}
-      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 lg:px-6 3xl:px-8 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
@@ -699,7 +699,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         )}
       </header>
 
-      <div className="flex-1 mx-auto w-full max-w-6xl px-3 sm:px-5 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
+      <div className="flex-1 mx-auto w-full max-w-[1680px] 3xl:max-w-[2040px] px-3 sm:px-5 lg:px-6 3xl:px-8 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
         {/* Left Navigation Rail (horizontal scrollable pills on <md, sticky left rail on md+) */}
         <aside className="md:col-span-3 lg:col-span-2 min-w-0">
           <nav className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20">
@@ -863,7 +863,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-paper-200 bg-paper-50 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-400">
-                      <th className="px-4 py-2.5">Employee</th>
+                      <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2.5">Employee</th>
                       <th className="px-4 py-2.5">Role</th>
                       <th className="px-4 py-2.5">Department</th>
                       <th className="px-4 py-2.5">Status</th>
@@ -873,7 +873,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <tbody className="divide-y divide-paper-200 text-xs">
                     {members.map((m) => (
                       <tr key={m.id}>
-                        <td className="px-4 py-3">
+                        <td className="sticky-col bg-white px-3 sm:px-4 py-3 whitespace-nowrap">
                           <div className="flex items-center gap-2.5">
                             <Avatar
                               name={m.user.fullName}

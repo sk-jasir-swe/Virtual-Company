@@ -628,13 +628,13 @@ export function AdminAttendancePanel({
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
                 <tr>
-                  <th className="px-4 py-2.5">Employee</th>
-                  <th className="px-4 py-2.5">Live Office</th>
-                  <th className="px-4 py-2.5">Check In</th>
-                  <th className="px-4 py-2.5">Check Out</th>
-                  <th className="px-4 py-2.5">Break</th>
-                  <th className="px-4 py-2.5">Net Work</th>
-                  <th className="px-4 py-2.5">Status</th>
+                  <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2.5">Employee</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Live Office</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Check In</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Check Out</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Break</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Net Work</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-paper-200">
@@ -647,7 +647,7 @@ export function AdminAttendancePanel({
                 ) : (
                   daily.rows.map((row) => (
                     <tr key={row.membershipId} className="hover:bg-paper-50/70">
-                      <td className="px-4 py-2.5">
+                      <td className="sticky-col bg-white px-3 sm:px-4 py-2.5 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
                           <Avatar
                             name={row.member.fullName}
@@ -752,14 +752,14 @@ export function AdminAttendancePanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
               <tr>
-                <th className="px-4 py-2.5">Employee</th>
-                <th className="px-4 py-2.5">Days</th>
-                <th className="px-4 py-2.5">Present</th>
-                <th className="px-4 py-2.5">Late</th>
-                <th className="px-4 py-2.5">Half Day</th>
-                <th className="px-4 py-2.5">Missed Out</th>
-                <th className="px-4 py-2.5">Total Breaks</th>
-                <th className="px-4 py-2.5">Total Net Work</th>
+                <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2.5">Employee</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Days</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Present</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Late</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Half Day</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Missed Out</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Total Breaks</th>
+                <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Total Net Work</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-200">
@@ -772,7 +772,7 @@ export function AdminAttendancePanel({
               ) : (
                 monthlySummary.map((row) => (
                   <tr key={row.membershipId} className="hover:bg-paper-50/70">
-                    <td className="px-4 py-2.5">
+                    <td className="sticky-col bg-white px-3 sm:px-4 py-2.5 whitespace-nowrap">
                       <p className="font-medium text-ink-900">{row.fullName}</p>
                       <p className="text-[10.5px] text-ink-500">
                         {row.roleName}

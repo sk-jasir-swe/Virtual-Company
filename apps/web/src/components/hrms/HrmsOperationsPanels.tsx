@@ -189,12 +189,12 @@ export function HrmsExpensesPanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
               <tr>
-                <th className="px-4 py-2">Claim</th>
-                {canManageHrms && <th className="px-3 py-2">Employee</th>}
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Amount</th>
-                <th className="px-3 py-2">Status</th>
-                {canManageHrms && <th className="px-4 py-2 text-right">Actions</th>}
+                <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2">Claim</th>
+                {canManageHrms && <th className="px-3 py-2 whitespace-nowrap">Employee</th>}
+                <th className="px-3 py-2 whitespace-nowrap">Date</th>
+                <th className="px-3 py-2 whitespace-nowrap">Amount</th>
+                <th className="px-3 py-2 whitespace-nowrap">Status</th>
+                {canManageHrms && <th className="px-4 py-2 text-right whitespace-nowrap">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-200">
@@ -207,7 +207,7 @@ export function HrmsExpensesPanel({
               ) : (
                 expenses.map((ex) => (
                   <tr key={ex.id} className="hover:bg-paper-50/70">
-                    <td className="px-4 py-2.5">
+                    <td className="sticky-col bg-white px-3 sm:px-4 py-2.5">
                       <p className="font-medium text-ink-900">{ex.title}</p>
                       <p className="font-mono text-[10px] text-ink-400">
                         {ex.category}
@@ -437,11 +437,11 @@ export function HrmsAssetsPanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
               <tr>
-                <th className="px-4 py-2">Asset</th>
-                <th className="px-3 py-2">Category &amp; Serial</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Assigned To</th>
-                {canManageHrms && <th className="px-4 py-2 text-right">Actions</th>}
+                <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2">Asset</th>
+                <th className="px-3 py-2 whitespace-nowrap">Category &amp; Serial</th>
+                <th className="px-3 py-2 whitespace-nowrap">Status</th>
+                <th className="px-3 py-2 whitespace-nowrap">Assigned To</th>
+                {canManageHrms && <th className="px-4 py-2 text-right whitespace-nowrap">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-200">
@@ -454,7 +454,7 @@ export function HrmsAssetsPanel({
               ) : (
                 assets.map((a) => (
                   <tr key={a.id} className="hover:bg-paper-50/70">
-                    <td className="px-4 py-2.5">
+                    <td className="sticky-col bg-white px-3 sm:px-4 py-2.5 whitespace-nowrap">
                       <p className="font-medium text-ink-900">{a.name}</p>
                       <p className="font-mono text-[10px] text-ink-400">{a.assetTag}</p>
                     </td>
@@ -643,7 +643,7 @@ export function HrmsChecklistsPanel({
           {loading ? 'Loading checklists...' : 'No active onboarding or offboarding checklists.'}
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
           {checklists.map((cl) => {
             const doneCount = cl.items.filter((i) => i.completed).length;
             const pct = cl.items.length > 0 ? Math.round((doneCount / cl.items.length) * 100) : 0;

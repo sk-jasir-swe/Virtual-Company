@@ -298,7 +298,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   return (
     <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
       {/* Top Bar */}
-      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 print:hidden">
+      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 lg:px-6 3xl:px-8 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 print:hidden">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
@@ -355,7 +355,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
         </div>
       </header>
 
-      <div className="flex-1 mx-auto w-full max-w-6xl px-3 sm:px-5 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
+      <div className="flex-1 mx-auto w-full max-w-[1680px] 3xl:max-w-[2040px] px-3 sm:px-5 lg:px-6 3xl:px-8 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
         {/* Left Navigation Rail (horizontal swipe pill strip on <md, sticky left rail on md+) */}
         <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 min-w-0 print:hidden">
           <p className="hidden md:block px-3 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">

@@ -379,13 +379,15 @@ export function HrmsPayrollPanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
               <tr>
-                <th className="px-4 py-2">{canManageHrms ? 'Employee' : 'Month'}</th>
-                <th className="px-3 py-2">Attendance / LOP</th>
-                <th className="px-3 py-2">Gross</th>
-                <th className="px-3 py-2">Deductions</th>
-                <th className="px-3 py-2">Net Pay</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-4 py-2 text-right">Actions</th>
+                <th className="sticky-col bg-paper-50 px-3 sm:px-4 py-2">
+                  {canManageHrms ? 'Employee' : 'Month'}
+                </th>
+                <th className="px-3 py-2 whitespace-nowrap">Attendance / LOP</th>
+                <th className="px-3 py-2 whitespace-nowrap">Gross</th>
+                <th className="px-3 py-2 whitespace-nowrap">Deductions</th>
+                <th className="px-3 py-2 whitespace-nowrap">Net Pay</th>
+                <th className="px-3 py-2 whitespace-nowrap">Status</th>
+                <th className="px-4 py-2 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-200">
@@ -402,7 +404,7 @@ export function HrmsPayrollPanel({
               ) : (
                 records.map((rec) => (
                   <tr key={rec.id} className="hover:bg-paper-50/70">
-                    <td className="px-4 py-2.5">
+                    <td className="sticky-col bg-white px-3 sm:px-4 py-2.5 whitespace-nowrap">
                       {canManageHrms ? (
                         <div>
                           <p className="font-medium text-ink-900">
