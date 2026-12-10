@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { employeeStatusSchema, type PresenceStateDTO } from '@vo/shared';
-import { getAuthContext } from '@/lib/auth';
-import { publishCompanyEvent } from '@/lib/redisClient';
-import { getPresence, upsertPresence } from '@/lib/realtimeState';
+import { resolveAuthClaims } from '@/lib/auth';
+import { getPresence, upsertPresenceAndPublish } from '@/lib/realtimeState';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,17 +18,15 @@ const patchSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const auth = await getAuthContext();
-  if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
+  if (!claims) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await request.json();
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid presence update' }, { status: 400 });
   }
 
-  const companyId = auth.company._id.toString();
-  const membershipId = auth.membership._id.toString();
+  const { companyId, membershipId } = claims;
   const current = await getPresence(companyId, membershipId);
   if (!current) {
     return NextResponse.json({ ok: false, error: 'Not online' }, { status: 409 });
@@ -49,11 +46,7 @@ export async function POST(request: NextRequest) {
     isSpeaking: nextMuted ? false : (patch.isSpeaking ?? current.isSpeaking),
   };
 
-  await upsertPresence(companyId, updated);
-  await publishCompanyEvent(companyId, {
-    type: 'office:presence_delta',
-    payload: { member: updated },
-  });
+  await upsertPresenceAndPublish(companyId, updated);
 
   return NextResponse.json({ ok: true, member: updated });
 }

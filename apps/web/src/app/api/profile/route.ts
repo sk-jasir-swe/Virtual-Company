@@ -2,18 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { MembershipModel, RoomModel, UserModel } from '@vo/db';
 import { updateProfileSchema } from '@vo/shared';
 import { getAuthContext } from '@/lib/auth';
-import { getPresence, upsertPresence } from '@/lib/realtimeState';
-import { publishCompanyEvent } from '@/lib/redisClient';
+import { getPresence, upsertPresenceAndPublish } from '@/lib/realtimeState';
 import { serializeMembership } from '@/lib/serializers';
 
 export async function PATCH(request: NextRequest) {
   try {
-    const auth = await getAuthContext();
+    const [auth, body] = await Promise.all([getAuthContext(), request.json()]);
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await request.json();
     const parsed = updateProfileSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -28,10 +26,6 @@ export async function PATCH(request: NextRequest) {
     if (data.avatarUrl !== undefined) userUpdates.avatarUrl = data.avatarUrl;
     if (data.avatarConfig !== undefined) userUpdates.avatarConfig = data.avatarConfig;
     if (data.timezone !== undefined) userUpdates.timezone = data.timezone;
-
-    if (Object.keys(userUpdates).length > 0) {
-      await UserModel.updateOne({ _id: auth.user._id }, { $set: userUpdates });
-    }
 
     const memberUpdates: Record<string, unknown> = {};
     if (data.jobTitle !== undefined) memberUpdates.jobTitle = data.jobTitle;
@@ -52,26 +46,28 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    if (Object.keys(memberUpdates).length > 0) {
-      await MembershipModel.updateOne(
-        { _id: auth.membership._id, companyId: auth.company._id },
-        { $set: memberUpdates },
-      );
-    }
+    const companyId = auth.company._id.toString();
+    const membershipId = auth.membership._id.toString();
 
-    const [updatedUser, updatedMember] = await Promise.all([
-      UserModel.findById(auth.user._id),
-      MembershipModel.findOne({ _id: auth.membership._id, companyId: auth.company._id }),
+    const [updatedUser, updatedMember, livePresence] = await Promise.all([
+      Object.keys(userUpdates).length > 0
+        ? UserModel.findByIdAndUpdate(auth.user._id, { $set: userUpdates }, { new: true })
+        : Promise.resolve(auth.user),
+      Object.keys(memberUpdates).length > 0
+        ? MembershipModel.findOneAndUpdate(
+            { _id: auth.membership._id, companyId: auth.company._id },
+            { $set: memberUpdates },
+            { new: true },
+          )
+        : Promise.resolve(auth.membership),
+      getPresence(companyId, membershipId),
     ]);
 
     if (!updatedUser || !updatedMember) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     }
 
-    // Sync updated identity & 3D avatar appearance into live presence immediately
-    const companyId = auth.company._id.toString();
-    const membershipId = auth.membership._id.toString();
-    const livePresence = await getPresence(companyId, membershipId);
+    // Sync updated identity & 3D avatar appearance into live presence in one pipelined Redis call
     if (livePresence && livePresence.online) {
       const nextPresence = {
         ...livePresence,
@@ -80,11 +76,7 @@ export async function PATCH(request: NextRequest) {
         avatarConfig: updatedUser.avatarConfig ?? null,
         jobTitle: updatedMember.jobTitle,
       };
-      await upsertPresence(companyId, nextPresence);
-      await publishCompanyEvent(companyId, {
-        type: 'office:presence_delta',
-        payload: { member: nextPresence },
-      });
+      await upsertPresenceAndPublish(companyId, nextPresence);
     }
 
     return NextResponse.json({

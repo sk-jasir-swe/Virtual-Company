@@ -59,16 +59,17 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    await AuditLogModel.create({
-      companyId,
-      actorMembershipId: auth.membership._id,
-      action: 'ROLE_CREATED',
-      targetType: 'Role',
-      targetId: role._id.toString(),
-      metadata: { name: role.name },
-    });
-
-    await notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() });
+    await Promise.all([
+      AuditLogModel.create({
+        companyId,
+        actorMembershipId: auth.membership._id,
+        action: 'ROLE_CREATED',
+        targetType: 'Role',
+        targetId: role._id.toString(),
+        metadata: { name: role.name },
+      }),
+      notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
+    ]);
 
     return NextResponse.json({ role: serializeRole(role) }, { status: 201 });
   } catch (err) {

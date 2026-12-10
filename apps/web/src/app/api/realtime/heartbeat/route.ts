@@ -1,53 +1,65 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth';
-import { publishCompanyEvent } from '@/lib/redisClient';
+import { getAuthContext, resolveAuthClaims } from '@/lib/auth';
 import {
   getCompanyPresence,
   getPresence,
   refreshPresenceTtl,
-  upsertPresence,
+  upsertPresenceAndPublish,
 } from '@/lib/realtimeState';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST() {
+  const claims = await resolveAuthClaims();
+  if (!claims) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { companyId, membershipId } = claims;
+
+  const [refreshed, initialPresence] = await Promise.all([
+    refreshPresenceTtl(companyId, membershipId),
+    getCompanyPresence(companyId),
+  ]);
+
+  if (refreshed) {
+    return NextResponse.json({ ok: true, presence: initialPresence });
+  }
+
+  // Rare path: presence key expired — rebuild from DB auth context
   const auth = await getAuthContext();
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const companyId = auth.company._id.toString();
-  const membershipId = auth.membership._id.toString();
+  const existing = await getPresence(companyId, membershipId);
+  const rebuilt = {
+    membershipId,
+    userId: auth.user._id.toString(),
+    fullName: auth.user.fullName,
+    avatarUrl: auth.user.avatarUrl ?? null,
+    avatarConfig: auth.user.avatarConfig ?? null,
+    jobTitle: auth.membership.jobTitle,
+    roleName: auth.role.name,
+    departmentName: auth.department?.name ?? null,
+    online: true,
+    roomId: existing?.roomId ?? null,
+    seatId: existing?.seatId ?? null,
+    entryMode: existing?.entryMode ?? null,
+    joinedAt: existing?.joinedAt ?? null,
+    lastWorkRoomId: existing?.lastWorkRoomId ?? null,
+    status:
+      existing?.status && existing.status !== 'OFFLINE'
+        ? existing.status
+        : ('AVAILABLE' as const),
+    manualStatus: existing?.manualStatus ?? false,
+    statusMessage: existing?.statusMessage ?? '',
+    isMuted: existing?.isMuted ?? false,
+    isDeafened: existing?.isDeafened ?? false,
+    isSpeaking: false,
+  };
 
-  const refreshed = await refreshPresenceTtl(companyId, membershipId);
-  if (!refreshed) {
-    const existing = await getPresence(companyId, membershipId);
-    const rebuilt = {
-      membershipId,
-      userId: auth.user._id.toString(),
-      fullName: auth.user.fullName,
-      avatarUrl: auth.user.avatarUrl ?? null,
-      jobTitle: auth.membership.jobTitle,
-      roleName: auth.role.name,
-      departmentName: auth.department?.name ?? null,
-      online: true,
-      roomId: existing?.roomId ?? null,
-      entryMode: existing?.entryMode ?? null,
-      joinedAt: existing?.joinedAt ?? null,
-      lastWorkRoomId: existing?.lastWorkRoomId ?? null,
-      status: existing?.status && existing.status !== 'OFFLINE' ? existing.status : ('AVAILABLE' as const),
-      manualStatus: existing?.manualStatus ?? false,
-      statusMessage: existing?.statusMessage ?? '',
-      isMuted: existing?.isMuted ?? false,
-      isDeafened: existing?.isDeafened ?? false,
-      isSpeaking: false,
-    };
-    await upsertPresence(companyId, rebuilt);
-    await publishCompanyEvent(companyId, {
-      type: 'office:presence_delta',
-      payload: { member: rebuilt },
-    });
-  }
-
-  const presence = await getCompanyPresence(companyId);
+  await upsertPresenceAndPublish(companyId, rebuilt);
+  const presence = [
+    ...initialPresence.filter((p) => p.membershipId !== membershipId),
+    rebuilt,
+  ];
   return NextResponse.json({ ok: true, presence });
 }

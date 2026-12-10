@@ -39,6 +39,7 @@ interface OfficeFloor3DProps {
   zoneFilter: WingFilter;
   seatOverridesByRoom: Record<string, Record<string, string>>;
   recentActivity: string | null;
+  isVisible?: boolean;
   onEnterRoom: (roomId: string) => void;
   onZoomIntoRoom: (roomId: string) => void;
   onKnockRoom: (roomId: string, note: string) => void;
@@ -58,6 +59,7 @@ export function OfficeFloor3D({
   zoneFilter,
   seatOverridesByRoom,
   recentActivity,
+  isVisible = true,
   onEnterRoom,
   onZoomIntoRoom,
   onKnockRoom,
@@ -72,19 +74,25 @@ export function OfficeFloor3D({
   const [knockNote, setKnockNote] = useState('');
   const [webglError, setWebglError] = useState<string | null>(null);
 
-  const floorLayout = useMemo(() => buildOfficeFloor3DLayout(rooms), [rooms]);
-
-  // Structural fingerprint of all rooms (rebuilds architecture when rooms or their seatCount change)
+  // Architectural fingerprint — only rebuild WebGL scene when room geometry/seats actually change
   const roomsStructureKey = useMemo(
     () =>
       rooms
         .map(
           (r) =>
-            `${r.id}:${r.type}:${r.zone}:${r.seatCount}:${r.effectiveAccess ?? r.defaultAccess}:${r.layout.gridX},${r.layout.gridY}`,
+            `${r.id}:${r.type}:${r.zone}:${r.seatCount}:${r.layout.gridX},${r.layout.gridY}`,
         )
         .join('|'),
     [rooms],
   );
+
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+
+  const roomsById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const floorLayout = useMemo(() => buildOfficeFloor3DLayout(roomsRef.current), [roomsStructureKey]);
 
   // Presence fingerprint of seated & corridor humans
   const presenceKey = useMemo(() => {
@@ -109,6 +117,7 @@ export function OfficeFloor3D({
   }, [floorLayout.placedRooms, occupantsByRoom, corridorMembers, seatOverridesByRoom]);
 
   const stateRef = useRef({
+    roomsById,
     occupantsByRoom,
     corridorMembers,
     selfMembershipId,
@@ -117,10 +126,12 @@ export function OfficeFloor3D({
     outgoingKnock,
     seatOverridesByRoom,
     lightingMood,
+    isVisible,
     onEnterRoom,
     onZoomIntoRoom,
   });
   stateRef.current = {
+    roomsById,
     occupantsByRoom,
     corridorMembers,
     selfMembershipId,
@@ -129,6 +140,7 @@ export function OfficeFloor3D({
     outgoingKnock,
     seatOverridesByRoom,
     lightingMood,
+    isVisible,
     onEnterRoom,
     onZoomIntoRoom,
   };
@@ -138,6 +150,7 @@ export function OfficeFloor3D({
     applyLighting: (mood: 'daylight' | 'evening') => void;
     focusWing: (wing: WingFilter) => void;
     focusRoom: (roomId: string) => void;
+    setVisible: (visible: boolean) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -155,8 +168,10 @@ export function OfficeFloor3D({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 960, container.clientHeight || 620);
+    let viewW = container.clientWidth || 960;
+    let viewH = container.clientHeight || 620;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(viewW, viewH);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -270,7 +285,7 @@ export function OfficeFloor3D({
     const sun = new THREE.DirectionalLight('#FFF5E3', 1.45);
     sun.position.set(16, 26, -14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     const extent = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 0.72;
     sun.shadow.camera.left = -extent;
     sun.shadow.camera.right = extent;
@@ -403,13 +418,6 @@ export function OfficeFloor3D({
       isCameraGliding = true;
     };
 
-    controllerRef.current = {
-      rebuildPeople,
-      applyLighting,
-      focusWing,
-      focusRoom,
-    };
-
     // Raycasting for clicking / hovering rooms in the 3D company building
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -418,14 +426,22 @@ export function OfficeFloor3D({
 
     const getRoomUnderPointer = (clientX: number, clientY: number): RoomDTO | null => {
       const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(hitMeshes, false);
       const rid = hits[0]?.object?.userData?.roomId as string | undefined;
       if (!rid) return null;
-      return floorLayout.placedRooms.find((r) => r.room.id === rid)?.room ?? null;
+      return (
+        stateRef.current.roomsById.get(rid) ??
+        floorLayout.placedRooms.find((r) => r.room.id === rid)?.room ??
+        null
+      );
     };
+
+    let moveRafId = 0;
+    let pendingMovePos: { x: number; y: number } | null = null;
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDown = { x: e.clientX, y: e.clientY };
@@ -433,21 +449,28 @@ export function OfficeFloor3D({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      const room = getRoomUnderPointer(e.clientX, e.clientY);
-      const nextId = room?.id ?? null;
-      if (nextId !== localHoveredRoomId) {
-        localHoveredRoomId = nextId;
-        setHoveredRoomId(nextId);
-        const access = room ? (room.effectiveAccess ?? room.defaultAccess) : null;
-        renderer.domElement.style.cursor = !room
-          ? 'grab'
-          : access === 'RESTRICTED'
-            ? 'not-allowed'
-            : 'pointer';
-      }
+      pendingMovePos = { x: e.clientX, y: e.clientY };
+      if (moveRafId) return;
+      moveRafId = requestAnimationFrame(() => {
+        moveRafId = 0;
+        if (!pendingMovePos) return;
+        const room = getRoomUnderPointer(pendingMovePos.x, pendingMovePos.y);
+        const nextId = room?.id ?? null;
+        if (nextId !== localHoveredRoomId) {
+          localHoveredRoomId = nextId;
+          setHoveredRoomId(nextId);
+          const access = room ? (room.effectiveAccess ?? room.defaultAccess) : null;
+          renderer.domElement.style.cursor = !room
+            ? 'grab'
+            : access === 'RESTRICTED'
+              ? 'not-allowed'
+              : 'pointer';
+        }
+      });
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (!stateRef.current.isVisible) return;
       if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 6) return;
       const room = getRoomUnderPointer(e.clientX, e.clientY);
       if (!room) return;
@@ -483,18 +506,26 @@ export function OfficeFloor3D({
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w <= 0 || h <= 0) return;
+      viewW = w;
+      viewH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
     resizeObserver.observe(container);
 
-    // 60fps animation & floating room plaque projection
+    // 60fps animation & floating room plaque projection (pauses automatically when hidden)
     const clock = new THREE.Clock();
     const proj = new THREE.Vector3();
     let rafId = 0;
+    let loopRunning = false;
 
     const animate = () => {
+      if (!stateRef.current.isVisible) {
+        loopRunning = false;
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
       const {
@@ -544,9 +575,7 @@ export function OfficeFloor3D({
       controls.update();
       renderer.render(scene, camera);
 
-      // Project crisp HTML room plaques cleanly above each 3D room
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      // Project crisp HTML room plaques cleanly above each 3D room (using cached dimensions — zero reflow!)
       for (const pr of floorLayout.placedRooms) {
         const el = plaqueRefs.current.get(pr.room.id);
         if (!el) continue;
@@ -560,8 +589,8 @@ export function OfficeFloor3D({
           continue;
         }
 
-        const sx = (proj.x * 0.5 + 0.5) * w;
-        const sy = (-proj.y * 0.5 + 0.5) * h;
+        const sx = (proj.x * 0.5 + 0.5) * viewW;
+        const sy = (-proj.y * 0.5 + 0.5) * viewH;
 
         el.style.opacity = '1';
         el.style.pointerEvents = 'auto';
@@ -569,10 +598,42 @@ export function OfficeFloor3D({
       }
     };
 
-    animate();
+    const setVisible = (visible: boolean) => {
+      if (visible && !loopRunning) {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w > 0 && h > 0 && (w !== viewW || h !== viewH)) {
+          viewW = w;
+          viewH = h;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+        loopRunning = true;
+        animate();
+      } else if (!visible && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+        loopRunning = false;
+      }
+    };
+
+    controllerRef.current = {
+      rebuildPeople,
+      applyLighting,
+      focusWing,
+      focusRoom,
+      setVisible,
+    };
+
+    if (stateRef.current.isVisible) {
+      loopRunning = true;
+      animate();
+    }
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (moveRafId) cancelAnimationFrame(moveRafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -584,6 +645,10 @@ export function OfficeFloor3D({
       controllerRef.current = null;
     };
   }, [roomsStructureKey, floorLayout]);
+
+  useEffect(() => {
+    controllerRef.current?.setVisible(isVisible);
+  }, [isVisible]);
 
   useEffect(() => {
     controllerRef.current?.rebuildPeople();
@@ -646,7 +711,7 @@ export function OfficeFloor3D({
         {/* Projected Floating Architectural Room Plaques */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
           {floorLayout.placedRooms.map((pr) => {
-            const room = pr.room;
+            const room = roomsById.get(pr.room.id) ?? pr.room;
             const occs = occupantsByRoom.get(room.id) ?? [];
             const isCurrent = activeRoomId === room.id;
             const isHovered = hoveredRoomId === room.id;

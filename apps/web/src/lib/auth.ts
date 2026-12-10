@@ -158,8 +158,34 @@ export interface AuthContext {
   realtimeToken: string;
 }
 
+/**
+ * Zero-DB auth verification via the signed HTTP-only access cookie (~0.2ms).
+ * Use `resolveAuthClaims()` when you want silent refresh fallback without DB queries on the hot path.
+ */
+export async function getFastAuthClaims(): Promise<AccessTokenClaims | null> {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
+  if (!accessToken) return null;
+  return verifyAccessToken(accessToken);
+}
+
+/**
+ * Returns verified tenant/member claims in <1ms (zero MongoDB hits) when the access cookie is valid,
+ * falling back to full DB refresh rotation only if the access cookie expired.
+ */
+export async function resolveAuthClaims(): Promise<AccessTokenClaims | null> {
+  const fast = await getFastAuthClaims();
+  if (fast) return fast;
+  const full = await getAuthContext();
+  if (!full) return null;
+  return {
+    userId: full.user._id.toString(),
+    companyId: full.company._id.toString(),
+    membershipId: full.membership._id.toString(),
+  };
+}
+
 export async function getAuthContext(): Promise<AuthContext | null> {
-  await connectDB();
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
 
@@ -167,6 +193,12 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   if (accessToken) {
     claims = await verifyAccessToken(accessToken);
   }
+
+  if (!claims && !cookieStore.get(REFRESH_COOKIE)?.value) {
+    return null;
+  }
+
+  await connectDB();
 
   // Fallback to refresh cookie rotation if access token expired
   if (!claims) {

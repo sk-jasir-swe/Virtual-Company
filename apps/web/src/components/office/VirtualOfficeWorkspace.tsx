@@ -70,6 +70,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const ambienceRef = useRef<RoomAmbienceEngine | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
   const lastSpeakingEmitRef = useRef<boolean>(false);
+  const roomActionSeqRef = useRef(0);
+  const pendingSelfMutationsRef = useRef(0);
+  const cancelledTempKnocksRef = useRef<Set<string>>(new Set());
 
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState('');
@@ -80,6 +83,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
   const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
+  const viewModeRef = useRef<'floor' | 'room'>('floor');
+  viewModeRef.current = viewMode;
   const [floorDimension, setFloorDimension] = useState<'3d' | '2d'>('3d');
   const [ambienceEnabled, setAmbienceEnabled] = useState(false);
   const [seatOverridesByRoom, setSeatOverridesByRoom] = useState<
@@ -115,93 +120,260 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       isMuted?: boolean;
       isDeafened?: boolean;
       isSpeaking?: boolean;
-    }) => {
+    }): Promise<boolean> => {
+      pendingSelfMutationsRef.current += 1;
       try {
-        await fetch('/api/realtime/presence', {
+        const res = await fetch('/api/realtime/presence', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(patch),
         });
+        return res.ok;
       } catch {
-        // non-fatal
+        return false;
+      } finally {
+        pendingSelfMutationsRef.current = Math.max(0, pendingSelfMutationsRef.current - 1);
       }
     },
     [],
   );
 
-  const enterRoom = useCallback(async (roomId: string, stepInside = false) => {
-    try {
-      const response = await fetch('/api/realtime/rooms/enter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId }),
-      });
-      const res = (await response.json()) as RoomEnterResult;
-      const s = useOfficeStore.getState();
+  const enterRoom = useCallback(
+    async (roomId: string, stepInside = false, forceOptimistic = false) => {
+      const seq = ++roomActionSeqRef.current;
+      const s0 = useOfficeStore.getState();
+      const targetRoom = s0.rooms.find((r) => r.id === roomId) ?? null;
+      const selfId = s0.membership?.id;
+      const prevSelfPresence = selfId ? s0.presenceByMemberId[selfId] : undefined;
+      const prevActiveRoomId = s0.activeRoomId;
+      const prevEntryMode = s0.activeEntryMode;
+      const prevChatVisibleFrom = s0.chatVisibleFrom;
+      const prevViewMode = viewModeRef.current;
 
-      if (!res.ok || !res.room) {
-        s.pushToast({
-          tone: res.code === 'KNOCK_REQUIRED' ? 'warning' : 'error',
-          title: res.code === 'KNOCK_REQUIRED' ? 'Knock required' : 'Cannot enter room',
-          description: res.error,
-        });
-        return;
-      }
+      const effectiveAccess = targetRoom
+        ? (targetRoom.effectiveAccess ?? targetRoom.defaultAccess)
+        : null;
+      const canOptimisticEnter =
+        Boolean(targetRoom) &&
+        (forceOptimistic ||
+          effectiveAccess === 'DIRECT_ENTRY' ||
+          effectiveAccess === 'TEMP_GRANTED');
 
-      playDoorStepSound(res.room.type);
-      s.setActiveRoomSession({
-        roomId: res.room.id,
-        entryMode: res.entryMode ?? 'DIRECT',
-        chatVisibleFrom: res.chatVisibleFrom ?? null,
-        messages: res.messages ?? [],
-      });
-
-      if (stepInside) {
-        setViewMode('room');
-      }
-
-      if (res.audio) {
-        if (res.audio.autoMutedOnJoin) {
-          s.setMuted(true);
+      // Apply immediate optimistic feedback (0ms response on click)
+      if (canOptimisticEnter && targetRoom) {
+        playDoorStepSound(targetRoom.type);
+        const isBreakRoom = targetRoom.type === 'VERANDA' || targetRoom.type === 'CANTEEN';
+        const prevRoomObj = prevActiveRoomId
+          ? s0.rooms.find((r) => r.id === prevActiveRoomId)
+          : null;
+        let nextLastWorkRoomId = prevSelfPresence?.lastWorkRoomId ?? s0.lastWorkRoomId;
+        if (
+          prevActiveRoomId &&
+          prevActiveRoomId !== roomId &&
+          prevRoomObj &&
+          prevRoomObj.type !== 'VERANDA' &&
+          prevRoomObj.type !== 'CANTEEN'
+        ) {
+          nextLastWorkRoomId = prevActiveRoomId;
         }
-        await audioRef.current?.connectToRoom(res.room.id, res.audio);
+        if (!isBreakRoom) {
+          nextLastWorkRoomId = roomId;
+        }
+
+        let nextStatus: EmployeeStatus =
+          prevSelfPresence && prevSelfPresence.status !== 'OFFLINE'
+            ? prevSelfPresence.status
+            : 'AVAILABLE';
+        let nextManualStatus = prevSelfPresence?.manualStatus ?? false;
+
+        if (isBreakRoom) {
+          nextStatus = 'ON_BREAK';
+          nextManualStatus = false;
+        } else if (!nextManualStatus && targetRoom.autoStatusOnEnter) {
+          nextStatus = targetRoom.autoStatusOnEnter;
+        } else if (nextStatus === 'ON_BREAK' && targetRoom.autoStatusOnEnter) {
+          nextStatus = targetRoom.autoStatusOnEnter;
+          nextManualStatus = false;
+        }
+
+        s0.setActiveRoomSession({
+          roomId,
+          entryMode: effectiveAccess === 'TEMP_GRANTED' ? 'KNOCK_GUEST' : 'DIRECT',
+          chatVisibleFrom: null,
+        });
+        s0.patchSelfPresence({
+          online: true,
+          roomId,
+          seatId: prevActiveRoomId === roomId ? (prevSelfPresence?.seatId ?? null) : null,
+          entryMode: effectiveAccess === 'TEMP_GRANTED' ? 'KNOCK_GUEST' : 'DIRECT',
+          lastWorkRoomId: nextLastWorkRoomId,
+          status: nextStatus,
+          manualStatus: nextManualStatus,
+          isSpeaking: false,
+        });
+
+        if (stepInside) {
+          setViewMode('room');
+        }
       }
 
-      if (res.room.type === 'VERANDA' || res.room.type === 'CANTEEN') {
-        s.pushToast({
-          tone: 'neutral',
-          title: `Stepped into ${res.room.name}`,
-          description: 'Status set to On Break. Return to your desk anytime from the bottom dock.',
+      pendingSelfMutationsRef.current += 1;
+      try {
+        const response = await fetch('/api/realtime/rooms/enter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId }),
         });
+        const res = (await response.json()) as RoomEnterResult;
+
+        // Ignore stale response if user already clicked another room or left
+        if (seq !== roomActionSeqRef.current) return;
+
+        const s = useOfficeStore.getState();
+
+        if (!res.ok || !res.room) {
+          if (canOptimisticEnter) {
+            s.setActiveRoomSession({
+              roomId: prevActiveRoomId,
+              entryMode: prevEntryMode,
+              chatVisibleFrom: prevChatVisibleFrom,
+            });
+            if (prevSelfPresence) {
+              s.upsertPresence(prevSelfPresence);
+            }
+            setViewMode(prevViewMode);
+          }
+          s.pushToast({
+            tone: res.code === 'KNOCK_REQUIRED' ? 'warning' : 'error',
+            title: res.code === 'KNOCK_REQUIRED' ? 'Knock required' : 'Cannot enter room',
+            description: res.error,
+          });
+          return;
+        }
+
+        if (!canOptimisticEnter) {
+          playDoorStepSound(res.room.type);
+          if (stepInside) {
+            setViewMode('room');
+          }
+        }
+
+        s.setActiveRoomSession({
+          roomId: res.room.id,
+          entryMode: res.entryMode ?? 'DIRECT',
+          chatVisibleFrom: res.chatVisibleFrom ?? null,
+          messages: res.messages ?? [],
+        });
+
+        if (res.occupants) {
+          for (const occ of res.occupants) {
+            s.upsertPresence(occ);
+          }
+        }
+
+        if (res.audio) {
+          if (res.audio.autoMutedOnJoin) {
+            s.setMuted(true);
+            s.patchSelfPresence({ isMuted: true, isSpeaking: false });
+          }
+          // Connect LiveKit audio asynchronously so UI transitions remain instant
+          void audioRef.current?.connectToRoom(res.room.id, res.audio);
+        }
+
+        if (res.room.type === 'VERANDA' || res.room.type === 'CANTEEN') {
+          s.pushToast({
+            tone: 'neutral',
+            title: `Stepped into ${res.room.name}`,
+            description: 'Status set to On Break. Return to your desk anytime from the bottom dock.',
+          });
+        }
+      } catch {
+        if (seq !== roomActionSeqRef.current) return;
+        const s = useOfficeStore.getState();
+        if (canOptimisticEnter) {
+          s.setActiveRoomSession({
+            roomId: prevActiveRoomId,
+            entryMode: prevEntryMode,
+            chatVisibleFrom: prevChatVisibleFrom,
+          });
+          if (prevSelfPresence) {
+            s.upsertPresence(prevSelfPresence);
+          }
+          setViewMode(prevViewMode);
+        }
+        s.pushToast({
+          tone: 'error',
+          title: 'Connection error',
+          description: 'Could not enter room right now.',
+        });
+      } finally {
+        pendingSelfMutationsRef.current = Math.max(0, pendingSelfMutationsRef.current - 1);
       }
-    } catch {
-      useOfficeStore.getState().pushToast({
-        tone: 'error',
-        title: 'Connection error',
-        description: 'Could not enter room right now.',
-      });
-    }
-  }, []);
+    },
+    [],
+  );
 
   const leaveRoom = useCallback(async () => {
-    await audioRef.current?.disconnectRoom();
-    try {
-      await fetch('/api/realtime/rooms/leave', { method: 'POST' });
-    } catch {
-      // ignore
-    }
+    roomActionSeqRef.current += 1;
+    const s = useOfficeStore.getState();
+    const selfId = s.membership?.id;
+    const prevSelf = selfId ? s.presenceByMemberId[selfId] : undefined;
+
+    // Immediate optimistic UI update (0ms)
     ambienceRef.current?.stop();
     setViewMode('floor');
-    useOfficeStore.getState().setActiveRoomSession({
+    s.setActiveRoomSession({
       roomId: null,
       entryMode: null,
       chatVisibleFrom: null,
     });
+    s.patchSelfPresence({
+      roomId: null,
+      seatId: null,
+      entryMode: null,
+      joinedAt: null,
+      isSpeaking: false,
+      status: prevSelf?.manualStatus ? prevSelf.status : 'AVAILABLE',
+    });
+
+    pendingSelfMutationsRef.current += 1;
+    try {
+      await Promise.all([
+        audioRef.current?.disconnectRoom(),
+        fetch('/api/realtime/rooms/leave', { method: 'POST' }).catch(() => {}),
+      ]);
+    } finally {
+      pendingSelfMutationsRef.current = Math.max(0, pendingSelfMutationsRef.current - 1);
+    }
   }, []);
 
   const sendKnock = useCallback(
     async (roomId: string, note = '') => {
       playDoorKnockSound();
+      const s0 = useOfficeStore.getState();
+      const room = s0.rooms.find((r) => r.id === roomId);
+      const membership = s0.membership;
+      const tempKnockId = `temp-knock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      if (room && membership && s0.company) {
+        const timeoutSeconds = s0.company.settings.knockTimeoutSeconds || 45;
+        const now = Date.now();
+        s0.setOutgoingKnock({
+          knockId: tempKnockId,
+          companyId: s0.company.id,
+          roomId,
+          roomName: room.name,
+          knockerMembershipId: membership.id,
+          knockerName: membership.user.fullName,
+          knockerAvatarUrl: membership.user.avatarUrl ?? null,
+          knockerRoleName: membership.role?.name ?? 'Member',
+          knockerJobTitle: membership.jobTitle,
+          note,
+          createdAt: new Date(now).toISOString(),
+          expiresAt: new Date(now + timeoutSeconds * 1000).toISOString(),
+        });
+      }
+
       try {
         const response = await fetch('/api/realtime/knocks', {
           method: 'POST',
@@ -211,7 +383,23 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         const res = (await response.json()) as KnockActionResult;
         const s = useOfficeStore.getState();
 
+        // If user already cancelled this knock while request was in flight, cancel server knock cleanly
+        if (cancelledTempKnocksRef.current.has(tempKnockId)) {
+          cancelledTempKnocksRef.current.delete(tempKnockId);
+          if (res.ok && res.knock) {
+            void fetch('/api/realtime/knocks/cancel', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ knockId: res.knock.knockId, roomId }),
+            }).catch(() => {});
+          }
+          return;
+        }
+
         if (!res.ok) {
+          if (s.outgoingKnock?.knockId === tempKnockId) {
+            s.setOutgoingKnock(null);
+          }
           s.pushToast({
             tone: 'warning',
             title: 'Unable to knock',
@@ -220,7 +408,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           return;
         }
         if (res.status === 'DIRECT_ALLOWED') {
-          await enterRoom(roomId);
+          if (s.outgoingKnock?.knockId === tempKnockId) {
+            s.setOutgoingKnock(null);
+          }
+          await enterRoom(roomId, false, true);
           return;
         }
         if (res.knock) {
@@ -232,7 +423,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           });
         }
       } catch {
-        useOfficeStore.getState().pushToast({
+        const s = useOfficeStore.getState();
+        if (s.outgoingKnock?.knockId === tempKnockId) {
+          s.setOutgoingKnock(null);
+        }
+        s.pushToast({
           tone: 'error',
           title: 'Knock failed',
           description: 'Network error sending knock request.',
@@ -302,6 +497,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               member: PresenceStateDTO;
             };
             const s = useOfficeStore.getState();
+            const isSelf = s.membership?.id === member.membershipId;
+            // Avoid older in-flight SSE echoes briefly reverting a newer optimistic local action
+            if (isSelf && pendingSelfMutationsRef.current > 0) {
+              return;
+            }
             const prevMember = s.presenceByMemberId[member.membershipId];
             s.upsertPresence(member);
 
@@ -362,7 +562,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               title: `${approvedByName} opened ${roomName}`,
               description: 'Connecting you to the room now...',
             });
-            void enterRoom(roomId, true);
+            void enterRoom(roomId, true, true);
           } catch {
             // ignore
           }
@@ -428,7 +628,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               const body = (await r.json()) as { presence?: PresenceStateDTO[] };
               if (body.presence) {
                 const s = useOfficeStore.getState();
-                s.applyPresenceSnapshot(body.presence, s.incomingKnocks);
+                s.applyPresenceSnapshot(body.presence, s.incomingKnocks, {
+                  preserveSelf: pendingSelfMutationsRef.current > 0,
+                });
               }
             }
           } catch {
@@ -494,8 +696,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     if (!s.activeRoomId) return;
     const next = !s.isMuted;
     s.setMuted(next);
-    await audioRef.current?.setMuted(next);
-    await sendPresencePatch({ isMuted: next });
+    s.patchSelfPresence({ isMuted: next, ...(next ? { isSpeaking: false } : {}) });
+    await Promise.all([
+      audioRef.current?.setMuted(next),
+      sendPresencePatch({ isMuted: next }),
+    ]);
   }, [sendPresencePatch]);
 
   const toggleDeafen = useCallback(() => {
@@ -503,6 +708,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     if (!s.activeRoomId) return;
     const next = !s.isDeafened;
     s.setDeafened(next);
+    s.patchSelfPresence({ isDeafened: next });
     audioRef.current?.setDeafened(next);
     void sendPresencePatch({ isDeafened: next });
   }, [sendPresencePatch]);
@@ -530,14 +736,36 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }, []);
 
   const handleStatusChange = useCallback(
-    (status: EmployeeStatus) => {
-      void sendPresencePatch({ status, manualStatus: true });
+    async (status: EmployeeStatus) => {
+      const s = useOfficeStore.getState();
+      const selfId = s.membership?.id;
+      const prevSelf = selfId ? s.presenceByMemberId[selfId] : undefined;
+
+      // Instant optimistic update (0ms)
+      s.patchSelfPresence({ status, manualStatus: true });
+
+      const ok = await sendPresencePatch({ status, manualStatus: true });
+      if (!ok && prevSelf) {
+        useOfficeStore.getState().patchSelfPresence({
+          status: prevSelf.status,
+          manualStatus: prevSelf.manualStatus,
+        });
+      }
     },
     [sendPresencePatch],
   );
 
   const handleRespondKnock = useCallback(
     async (knockId: string, roomId: string, decision: 'ACCEPT' | 'REJECT') => {
+      const s0 = useOfficeStore.getState();
+      const removedKnock = s0.incomingKnocks.find((k) => k.knockId === knockId) ?? null;
+
+      // Instant optimistic removal of the knock card (0ms)
+      s0.removeIncomingKnock(knockId);
+      if (decision === 'ACCEPT') {
+        playRoomChime('accept');
+      }
+
       try {
         const response = await fetch('/api/realtime/knocks/respond', {
           method: 'POST',
@@ -546,16 +774,19 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         });
         const res = await response.json();
         if (!res.ok) {
+          if (removedKnock && response.status !== 409) {
+            useOfficeStore.getState().addIncomingKnock(removedKnock);
+          }
           useOfficeStore.getState().pushToast({
             tone: 'error',
             title: 'Knock action failed',
             description: res.error,
           });
-        } else {
-          useOfficeStore.getState().removeIncomingKnock(knockId);
         }
       } catch {
-        // ignore
+        if (removedKnock) {
+          useOfficeStore.getState().addIncomingKnock(removedKnock);
+        }
       }
     },
     [],
@@ -563,6 +794,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
   const handleCancelKnock = useCallback(async (knockId: string, roomId: string) => {
     useOfficeStore.getState().setOutgoingKnock(null);
+    if (knockId.startsWith('temp-knock-')) {
+      cancelledTempKnocksRef.current.add(knockId);
+      return;
+    }
     try {
       await fetch('/api/realtime/knocks/cancel', {
         method: 'POST',
@@ -575,35 +810,106 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }, []);
 
   const handleSendChat = useCallback(async (content: string, replyToMessageId?: string | null) => {
-    const roomId = useOfficeStore.getState().activeRoomId;
-    if (!roomId) return;
-    const response = await fetch('/api/realtime/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roomId, content, replyToMessageId }),
-    });
-    const res = await response.json();
-    if (!res.ok) {
-      useOfficeStore.getState().pushToast({
+    const s0 = useOfficeStore.getState();
+    const roomId = s0.activeRoomId;
+    const membership = s0.membership;
+    const company = s0.company;
+    if (!roomId || !membership || !company) return;
+
+    const existingMsgs = s0.messagesByRoomId[roomId] ?? [];
+    const replyMsg = replyToMessageId
+      ? existingMsgs.find((m) => m.id === replyToMessageId) ?? null
+      : null;
+
+    const tempId = `temp-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticMsg: RoomMessageDTO = {
+      id: tempId,
+      companyId: company.id,
+      roomId,
+      senderMembershipId: membership.id,
+      senderSnapshot: {
+        fullName: membership.user.fullName,
+        avatarUrl: membership.user.avatarUrl ?? null,
+        roleName: membership.role?.name ?? 'Member',
+      },
+      type: 'TEXT',
+      content,
+      replyToMessageId: replyToMessageId ?? null,
+      replyPreview: replyMsg
+        ? {
+            senderName: replyMsg.senderSnapshot.fullName,
+            content: replyMsg.deletedAt ? 'Message deleted' : replyMsg.content.slice(0, 120),
+          }
+        : null,
+      mentions: [],
+      reactions: [],
+      editedAt: null,
+      deletedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    // Show message in chat stream immediately (0ms)
+    s0.appendRoomMessage(optimisticMsg);
+
+    try {
+      const response = await fetch('/api/realtime/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId, content, replyToMessageId }),
+      });
+      const res = await response.json();
+      if (!res.ok) {
+        const s = useOfficeStore.getState();
+        s.removeRoomMessage(roomId, tempId);
+        s.pushToast({
+          tone: 'error',
+          title: 'Message not sent',
+          description: res.error,
+        });
+        return;
+      }
+      if (res.message) {
+        useOfficeStore.getState().replaceOptimisticMessage(roomId, tempId, res.message);
+      }
+    } catch {
+      const s = useOfficeStore.getState();
+      s.removeRoomMessage(roomId, tempId);
+      s.pushToast({
         tone: 'error',
         title: 'Message not sent',
-        description: res.error,
+        description: 'Network error sending message.',
       });
-      return;
-    }
-    if (res.message) {
-      useOfficeStore.getState().appendRoomMessage(res.message);
     }
   }, []);
 
   const handleDeleteMessage = useCallback(async (messageId: string) => {
-    const roomId = useOfficeStore.getState().activeRoomId;
-    if (!roomId) return;
-    await fetch('/api/realtime/chat', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roomId, messageId }),
-    });
+    const s0 = useOfficeStore.getState();
+    const roomId = s0.activeRoomId;
+    if (!roomId || messageId.startsWith('temp-msg-')) return;
+    const orig = (s0.messagesByRoomId[roomId] ?? []).find((m) => m.id === messageId) ?? null;
+
+    if (orig) {
+      s0.updateRoomMessage({
+        ...orig,
+        content: 'Message deleted',
+        deletedAt: new Date().toISOString(),
+      });
+    }
+
+    try {
+      const res = await fetch('/api/realtime/chat', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId, messageId }),
+      });
+      if (!res.ok && orig) {
+        useOfficeStore.getState().updateRoomMessage(orig);
+      }
+    } catch {
+      if (orig) {
+        useOfficeStore.getState().updateRoomMessage(orig);
+      }
+    }
   }, []);
 
   const handleLoadOlderMessages = useCallback(async (): Promise<boolean> => {
@@ -622,10 +928,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }, []);
 
   const handleLogout = useCallback(async () => {
-    await audioRef.current?.disconnectRoom();
     eventSourceRef.current?.close();
-    await fetch('/api/realtime/offline', { method: 'POST' }).catch(() => {});
-    await fetch('/api/auth/logout', { method: 'POST' });
+    eventSourceRef.current = null;
+    await Promise.all([
+      audioRef.current?.disconnectRoom(),
+      fetch('/api/realtime/offline', { method: 'POST' }).catch(() => {}),
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {}),
+    ]);
     router.push('/login');
   }, [router]);
 
@@ -679,7 +988,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
   const handleSelectSeat = useCallback(
     (roomId: string, seatId: string) => {
-      const memberId = useOfficeStore.getState().membership?.id;
+      const s = useOfficeStore.getState();
+      const memberId = s.membership?.id;
       if (!memberId) return;
       playSeatChangeSound();
       setSeatOverridesByRoom((prev) => ({
@@ -689,6 +999,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           [memberId]: seatId,
         },
       }));
+      s.patchSelfPresence({ seatId });
       void sendPresencePatch({ seatId });
     },
     [sendPresencePatch],
@@ -987,7 +1298,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <main className="flex-1 drafting-floor overflow-y-auto p-3.5 sm:p-5">
-          {viewMode === 'room' && currentRoom ? (
+          {viewMode === 'room' && currentRoom && (
             <RoomInteriorView
               room={currentRoom}
               allRooms={store.rooms}
@@ -1008,66 +1319,73 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               onBackToFloor={() => setViewMode('floor')}
               onSwitchRoom={(id) => void enterRoom(id)}
             />
-          ) : floorDimension === '3d' ? (
-            <OfficeFloor3D
-              companyName={store.company.name}
-              rooms={store.rooms}
-              occupantsByRoom={occupantsByRoom}
-              corridorMembers={corridorMembers}
-              selfMembershipId={store.membership.id}
-              activeRoomId={store.activeRoomId}
-              outgoingKnock={store.outgoingKnock}
-              incomingKnocks={store.incomingKnocks}
-              highlightedRoomId={highlightedRoomId}
-              zoneFilter={zoneFilter}
-              seatOverridesByRoom={seatOverridesByRoom}
-              recentActivity={recentActivity}
-              onEnterRoom={(id) => void enterRoom(id, true)}
-              onZoomIntoRoom={(id) => {
-                if (store.activeRoomId === id) {
-                  setViewMode('room');
-                }
-              }}
-              onKnockRoom={(id, note) => void sendKnock(id, note)}
-              onCancelKnock={() => {
-                if (store.outgoingKnock) {
-                  void handleCancelKnock(
-                    store.outgoingKnock.knockId,
-                    store.outgoingKnock.roomId,
-                  );
-                }
-              }}
-            />
+          )}
+
+          {floorDimension === '3d' ? (
+            <div className={viewMode === 'room' && currentRoom ? 'hidden' : 'block'}>
+              <OfficeFloor3D
+                companyName={store.company.name}
+                rooms={store.rooms}
+                occupantsByRoom={occupantsByRoom}
+                corridorMembers={corridorMembers}
+                selfMembershipId={store.membership.id}
+                activeRoomId={store.activeRoomId}
+                outgoingKnock={store.outgoingKnock}
+                incomingKnocks={store.incomingKnocks}
+                highlightedRoomId={highlightedRoomId}
+                zoneFilter={zoneFilter}
+                seatOverridesByRoom={seatOverridesByRoom}
+                recentActivity={recentActivity}
+                isVisible={!(viewMode === 'room' && Boolean(currentRoom))}
+                onEnterRoom={(id) => void enterRoom(id, true)}
+                onZoomIntoRoom={(id) => {
+                  if (store.activeRoomId === id) {
+                    setViewMode('room');
+                  }
+                }}
+                onKnockRoom={(id, note) => void sendKnock(id, note)}
+                onCancelKnock={() => {
+                  if (store.outgoingKnock) {
+                    void handleCancelKnock(
+                      store.outgoingKnock.knockId,
+                      store.outgoingKnock.roomId,
+                    );
+                  }
+                }}
+              />
+            </div>
           ) : (
-            <OfficeFloorPlan
-              companyName={store.company.name}
-              rooms={store.rooms}
-              occupantsByRoom={occupantsByRoom}
-              corridorMembers={corridorMembers}
-              selfMembershipId={store.membership.id}
-              activeRoomId={store.activeRoomId}
-              outgoingKnock={store.outgoingKnock}
-              incomingKnocks={store.incomingKnocks}
-              highlightedRoomId={highlightedRoomId}
-              zoneFilter={zoneFilter}
-              seatOverridesByRoom={seatOverridesByRoom}
-              recentActivity={recentActivity}
-              onEnterRoom={(id) => void enterRoom(id)}
-              onZoomIntoRoom={(id) => {
-                if (store.activeRoomId === id) {
-                  setViewMode('room');
-                }
-              }}
-              onKnockRoom={(id, note) => void sendKnock(id, note)}
-              onCancelKnock={() => {
-                if (store.outgoingKnock) {
-                  void handleCancelKnock(
-                    store.outgoingKnock.knockId,
-                    store.outgoingKnock.roomId,
-                  );
-                }
-              }}
-            />
+            !(viewMode === 'room' && currentRoom) && (
+              <OfficeFloorPlan
+                companyName={store.company.name}
+                rooms={store.rooms}
+                occupantsByRoom={occupantsByRoom}
+                corridorMembers={corridorMembers}
+                selfMembershipId={store.membership.id}
+                activeRoomId={store.activeRoomId}
+                outgoingKnock={store.outgoingKnock}
+                incomingKnocks={store.incomingKnocks}
+                highlightedRoomId={highlightedRoomId}
+                zoneFilter={zoneFilter}
+                seatOverridesByRoom={seatOverridesByRoom}
+                recentActivity={recentActivity}
+                onEnterRoom={(id) => void enterRoom(id)}
+                onZoomIntoRoom={(id) => {
+                  if (store.activeRoomId === id) {
+                    setViewMode('room');
+                  }
+                }}
+                onKnockRoom={(id, note) => void sendKnock(id, note)}
+                onCancelKnock={() => {
+                  if (store.outgoingKnock) {
+                    void handleCancelKnock(
+                      store.outgoingKnock.knockId,
+                      store.outgoingKnock.roomId,
+                    );
+                  }
+                }}
+              />
+            )
           )}
         </main>
 
@@ -1180,7 +1498,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         membership={store.membership}
         rooms={store.rooms}
         onClose={() => setProfileOpen(false)}
-        onSaved={() => void loadBootstrap()}
+        onSaved={(updatedMembership) => {
+          if (updatedMembership) {
+            useOfficeStore.getState().updateSelfMembership(updatedMembership);
+          } else {
+            void loadBootstrap();
+          }
+        }}
       />
 
       {/* Quick Create 3D Room with Custom Seat Count Modal */}
@@ -1188,12 +1512,17 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         open={createRoomOpen}
         onClose={() => setCreateRoomOpen(false)}
         onCreated={(room) => {
+          useOfficeStore.getState().upsertRoom({
+            ...room,
+            effectiveAccess: room.defaultAccess,
+            baseAccess: room.defaultAccess,
+            canApproveKnocks: room.defaultAccess === 'DIRECT_ENTRY',
+          });
           store.pushToast({
             tone: 'success',
             title: `Created "${room.name}"`,
             description: `Added to your 3D office with ${room.seatCount} seats.`,
           });
-          void loadBootstrap();
         }}
       />
 

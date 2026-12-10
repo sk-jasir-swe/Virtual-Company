@@ -1,5 +1,10 @@
 import type { KnockRequestDTO, PresenceStateDTO } from '@vo/shared';
-import { getRedisClient } from './redisClient';
+import {
+  channelForCompany,
+  createRealtimeEnvelope,
+  emitLocalCompanyEvent,
+  getRedisClient,
+} from './redisClient';
 
 const PRESENCE_TTL_SECONDS = 50;
 
@@ -71,12 +76,61 @@ export async function upsertPresence(
   return state;
 }
 
+/**
+ * Pipelines presence write, optional knock-pass revocation, and Pub/Sub broadcast
+ * into ONE single Redis network roundtrip instead of 2–3 sequential calls.
+ */
+export async function upsertPresenceAndPublish(
+  companyId: string,
+  state: PresenceStateDTO,
+  options?: { revokeKnockPassRoomId?: string | null },
+): Promise<PresenceStateDTO> {
+  const envelope = createRealtimeEnvelope({
+    type: 'office:presence_delta',
+    payload: { member: state },
+  });
+  const channel = channelForCompany(companyId);
+
+  const redis = await getRedisClient();
+  if (redis) {
+    const pipeline = redis.pipeline();
+    pipeline.set(
+      kPresence(companyId, state.membershipId),
+      JSON.stringify(state),
+      'EX',
+      PRESENCE_TTL_SECONDS,
+    );
+    if (state.online) {
+      pipeline.sadd(kOnlineSet(companyId), state.membershipId);
+    } else {
+      pipeline.srem(kOnlineSet(companyId), state.membershipId);
+    }
+    if (options?.revokeKnockPassRoomId) {
+      pipeline.del(kPass(companyId, options.revokeKnockPassRoomId, state.membershipId));
+    }
+    pipeline.publish(channel, JSON.stringify(envelope));
+    await pipeline.exec();
+    return state;
+  }
+
+  mem.presence.set(kPresence(companyId, state.membershipId), {
+    data: state,
+    exp: Date.now() + PRESENCE_TTL_SECONDS * 1000,
+  });
+  if (options?.revokeKnockPassRoomId) {
+    mem.passes.delete(kPass(companyId, options.revokeKnockPassRoomId, state.membershipId));
+  }
+  emitLocalCompanyEvent(companyId, envelope);
+  return state;
+}
+
 export async function refreshPresenceTtl(companyId: string, membershipId: string): Promise<boolean> {
   const redis = await getRedisClient();
   if (redis) {
     const res = await redis.expire(kPresence(companyId, membershipId), PRESENCE_TTL_SECONDS);
     if (res === 1) {
-      await redis.sadd(kOnlineSet(companyId), membershipId);
+      // Non-blocking set reinforcement (member is almost always already in set)
+      void redis.sadd(kOnlineSet(companyId), membershipId).catch(() => {});
       return true;
     }
     return false;
@@ -142,7 +196,7 @@ export async function getCompanyPresence(companyId: string): Promise<PresenceSta
     });
 
     if (expiredIds.length > 0) {
-      await redis.srem(kOnlineSet(companyId), ...expiredIds);
+      void redis.srem(kOnlineSet(companyId), ...expiredIds).catch(() => {});
     }
 
     return active;
@@ -174,18 +228,92 @@ export async function removePresence(
   companyId: string,
   membershipId: string,
 ): Promise<PresenceStateDTO | null> {
-  const existing = await getPresence(companyId, membershipId);
   const redis = await getRedisClient();
   if (redis) {
-    await redis
-      .pipeline()
-      .del(kPresence(companyId, membershipId))
-      .srem(kOnlineSet(companyId), membershipId)
-      .exec();
-  } else {
-    mem.presence.delete(kPresence(companyId, membershipId));
+    const raw = await redis.getdel(kPresence(companyId, membershipId));
+    void redis.srem(kOnlineSet(companyId), membershipId).catch(() => {});
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as PresenceStateDTO;
+    } catch {
+      return null;
+    }
   }
-  return existing;
+  const rec = mem.presence.get(kPresence(companyId, membershipId));
+  mem.presence.delete(kPresence(companyId, membershipId));
+  if (!rec || rec.exp < Date.now()) return null;
+  return rec.data;
+}
+
+export async function removePresenceAndPublishOffline(
+  companyId: string,
+  membershipId: string,
+): Promise<PresenceStateDTO | null> {
+  const redis = await getRedisClient();
+  let prev: PresenceStateDTO | null = null;
+
+  if (redis) {
+    const raw = await redis.getdel(kPresence(companyId, membershipId));
+    if (raw) {
+      try {
+        prev = JSON.parse(raw) as PresenceStateDTO;
+      } catch {
+        prev = null;
+      }
+    }
+
+    const pipeline = redis.pipeline();
+    pipeline.srem(kOnlineSet(companyId), membershipId);
+    if (prev?.roomId) {
+      pipeline.del(kPass(companyId, prev.roomId, membershipId));
+    }
+    if (prev) {
+      const envelope = createRealtimeEnvelope({
+        type: 'office:presence_delta',
+        payload: {
+          member: {
+            ...prev,
+            online: false,
+            roomId: null,
+            entryMode: null,
+            joinedAt: null,
+            isSpeaking: false,
+            status: 'OFFLINE',
+          },
+        },
+      });
+      pipeline.publish(channelForCompany(companyId), JSON.stringify(envelope));
+    }
+    await pipeline.exec();
+    return prev;
+  }
+
+  const rec = mem.presence.get(kPresence(companyId, membershipId));
+  mem.presence.delete(kPresence(companyId, membershipId));
+  prev = rec && rec.exp >= Date.now() ? rec.data : null;
+  if (prev?.roomId) {
+    mem.passes.delete(kPass(companyId, prev.roomId, membershipId));
+  }
+  if (prev) {
+    emitLocalCompanyEvent(
+      companyId,
+      createRealtimeEnvelope({
+        type: 'office:presence_delta',
+        payload: {
+          member: {
+            ...prev,
+            online: false,
+            roomId: null,
+            entryMode: null,
+            joinedAt: null,
+            isSpeaking: false,
+            status: 'OFFLINE',
+          },
+        },
+      }),
+    );
+  }
+  return prev;
 }
 
 // ---------------------------------------------------------------------------
@@ -326,7 +454,7 @@ export async function getPendingKnocksForRoom(
     });
 
     if (expired.length > 0) {
-      await redis.srem(roomSet, ...expired);
+      void redis.srem(roomSet, ...expired).catch(() => {});
     }
     return active;
   }

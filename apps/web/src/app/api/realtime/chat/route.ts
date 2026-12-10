@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { RoomMessageModel, RoomModel } from '@vo/db';
+import { RoomMessageModel, RoomModel, connectDB } from '@vo/db';
 import { sendChatMessageSchema } from '@vo/shared';
-import { getAuthContext } from '@/lib/auth';
+import { resolveAuthClaims } from '@/lib/auth';
 import { publishCompanyEvent } from '@/lib/redisClient';
-import { getPresence, getRoomOccupants } from '@/lib/realtimeState';
+import { getCompanyPresence } from '@/lib/realtimeState';
 import { serializeRoomMessage } from '@/lib/serializers';
 
 export const runtime = 'nodejs';
@@ -12,10 +12,9 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await getAuthContext();
-    if (!auth) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
+    if (!claims) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json();
     const parsed = sendChatMessageSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -24,11 +23,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const companyId = auth.company._id.toString();
-    const membershipId = auth.membership._id.toString();
+    const { companyId, membershipId } = claims;
     const { roomId, content, replyToMessageId } = parsed.data;
 
-    const current = await getPresence(companyId, membershipId);
+    await connectDB();
+
+    // Roundtrip 1: Presence (which already holds senderSnapshot + room occupants), Room, and optional ReplyParent in parallel
+    const [companyPresence, room, parent] = await Promise.all([
+      getCompanyPresence(companyId),
+      RoomModel.findOne({
+        _id: roomId,
+        companyId,
+        isArchived: false,
+      }),
+      replyToMessageId
+        ? RoomMessageModel.findOne({
+            _id: replyToMessageId,
+            companyId,
+            roomId,
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const current = companyPresence.find((p) => p.membershipId === membershipId);
     if (!current || current.roomId !== roomId) {
       return NextResponse.json(
         { ok: false, error: 'You must be inside the room to send chat messages' },
@@ -36,29 +53,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const room = await RoomModel.findOne({
-      _id: roomId,
-      companyId: auth.company._id,
-      isArchived: false,
-    });
     if (!room || !room.chatConfig.enabled) {
       return NextResponse.json({ ok: false, error: 'Chat is disabled in this room' }, { status: 403 });
     }
 
-    let replyPreview: { senderName: string; content: string } | null = null;
-    if (replyToMessageId) {
-      const parent = await RoomMessageModel.findOne({
-        _id: replyToMessageId,
-        companyId: auth.company._id,
-        roomId: room._id,
-      });
-      if (parent) {
-        replyPreview = {
+    const replyPreview = parent
+      ? {
           senderName: parent.senderSnapshot.fullName,
           content: parent.deletedAt ? 'Message deleted' : parent.content.slice(0, 120),
-        };
-      }
-    }
+        }
+      : null;
 
     const retentionDays = room.chatConfig.retentionDays;
     const expiresAt =
@@ -67,13 +71,13 @@ export async function POST(request: NextRequest) {
         : null;
 
     const saved = await RoomMessageModel.create({
-      companyId: auth.company._id,
+      companyId,
       roomId: room._id,
-      senderMembershipId: auth.membership._id,
+      senderMembershipId: membershipId,
       senderSnapshot: {
-        fullName: auth.user.fullName,
-        avatarUrl: auth.user.avatarUrl ?? null,
-        roleName: auth.role.name,
+        fullName: current.fullName,
+        avatarUrl: current.avatarUrl ?? null,
+        roleName: current.roleName,
       },
       type: 'TEXT',
       content,
@@ -83,7 +87,7 @@ export async function POST(request: NextRequest) {
     });
 
     const dto = serializeRoomMessage(saved);
-    const occupants = await getRoomOccupants(companyId, roomId);
+    const occupants = companyPresence.filter((o) => o.online && o.roomId === roomId);
 
     // Broadcast room chat ONLY to active occupants inside this room
     await publishCompanyEvent(companyId, {
@@ -106,30 +110,34 @@ const deleteSchema = z.object({
 
 export async function DELETE(request: NextRequest) {
   try {
-    const auth = await getAuthContext();
-    if (!auth) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
+    if (!claims) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json();
     const parsed = deleteSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ ok: false, error: 'Invalid delete payload' }, { status: 400 });
     }
 
-    const companyId = auth.company._id.toString();
-    const membershipId = auth.membership._id.toString();
+    const { companyId, membershipId } = claims;
     const { roomId, messageId } = parsed.data;
 
-    const current = await getPresence(companyId, membershipId);
+    await connectDB();
+
+    const [companyPresence, msg] = await Promise.all([
+      getCompanyPresence(companyId),
+      RoomMessageModel.findOne({
+        _id: messageId,
+        companyId,
+        roomId,
+        senderMembershipId: membershipId,
+      }),
+    ]);
+
+    const current = companyPresence.find((p) => p.membershipId === membershipId);
     if (!current || current.roomId !== roomId) {
       return NextResponse.json({ ok: false, error: 'Not inside room' }, { status: 403 });
     }
 
-    const msg = await RoomMessageModel.findOne({
-      _id: messageId,
-      companyId: auth.company._id,
-      roomId,
-      senderMembershipId: auth.membership._id,
-    });
     if (!msg) return NextResponse.json({ ok: false, error: 'Message not found' }, { status: 404 });
 
     msg.deletedAt = new Date();
@@ -137,7 +145,7 @@ export async function DELETE(request: NextRequest) {
     await msg.save();
 
     const dto = serializeRoomMessage(msg);
-    const occupants = await getRoomOccupants(companyId, roomId);
+    const occupants = companyPresence.filter((o) => o.online && o.roomId === roomId);
     await publishCompanyEvent(companyId, {
       type: 'chat:updated',
       targetMembershipIds: occupants.map((o) => o.membershipId),

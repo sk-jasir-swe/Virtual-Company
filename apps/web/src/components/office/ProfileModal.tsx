@@ -26,7 +26,7 @@ interface ProfileModalProps {
   membership: MembershipDTO;
   rooms: RoomDTO[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (updated?: MembershipDTO) => void;
 }
 
 export function ProfileModal({ open, membership, rooms, onClose, onSaved }: ProfileModalProps) {
@@ -75,7 +75,7 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
         setSaving(false);
         return;
       }
-      onSaved();
+      onSaved(data.membership as MembershipDTO | undefined);
       onClose();
     } catch {
       setError('Network error saving profile');

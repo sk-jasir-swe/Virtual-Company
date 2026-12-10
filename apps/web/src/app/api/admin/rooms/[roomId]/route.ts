@@ -53,19 +53,20 @@ export async function PATCH(
       return NextResponse.json({ error: 'Room not found' }, { status: 404 });
     }
 
-    await AuditLogModel.create({
-      companyId: auth.company._id,
-      actorMembershipId: auth.membership._id,
-      action: 'ROOM_UPDATED',
-      targetType: 'Room',
-      targetId: roomId,
-      metadata: parsed.data,
-    });
-
-    await notifyRealtime('/internal/permissions-updated', {
-      companyId: auth.company._id.toString(),
-      roomId,
-    });
+    await Promise.all([
+      AuditLogModel.create({
+        companyId: auth.company._id,
+        actorMembershipId: auth.membership._id,
+        action: 'ROOM_UPDATED',
+        targetType: 'Room',
+        targetId: roomId,
+        metadata: parsed.data,
+      }),
+      notifyRealtime('/internal/permissions-updated', {
+        companyId: auth.company._id.toString(),
+        roomId,
+      }),
+    ]);
 
     return NextResponse.json({ room: serializeRoom(updated) });
   } catch (err) {
@@ -96,21 +97,21 @@ export async function DELETE(
       return NextResponse.json({ error: 'Room not found' }, { status: 404 });
     }
 
-    await RoomPermissionModel.deleteMany({ companyId: auth.company._id, roomId });
-
-    await AuditLogModel.create({
-      companyId: auth.company._id,
-      actorMembershipId: auth.membership._id,
-      action: 'ROOM_ARCHIVED',
-      targetType: 'Room',
-      targetId: roomId,
-      metadata: { name: archived.name },
-    });
-
-    await notifyRealtime('/internal/permissions-updated', {
-      companyId: auth.company._id.toString(),
-      roomId,
-    });
+    await Promise.all([
+      RoomPermissionModel.deleteMany({ companyId: auth.company._id, roomId }),
+      AuditLogModel.create({
+        companyId: auth.company._id,
+        actorMembershipId: auth.membership._id,
+        action: 'ROOM_ARCHIVED',
+        targetType: 'Room',
+        targetId: roomId,
+        metadata: { name: archived.name },
+      }),
+      notifyRealtime('/internal/permissions-updated', {
+        companyId: auth.company._id.toString(),
+        roomId,
+      }),
+    ]);
 
     return NextResponse.json({ ok: true });
   } catch (err) {

@@ -22,11 +22,15 @@ export interface RealtimeBusEnvelope {
 interface GlobalRedisBusState {
   cmdClient: Redis | null;
   cmdPromise: Promise<Redis | null> | null;
+  cmdFailedUntil: number;
   subClient: Redis | null;
   subPromise: Promise<Redis | null> | null;
+  subFailedUntil: number;
   subscribedChannels: Map<string, number>;
   emitter: EventEmitter;
 }
+
+const REDIS_RETRY_COOLDOWN_MS = 15_000;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -41,8 +45,10 @@ const busState: GlobalRedisBusState =
     return {
       cmdClient: null,
       cmdPromise: null,
+      cmdFailedUntil: 0,
       subClient: null,
       subPromise: null,
+      subFailedUntil: 0,
       subscribedChannels: new Map<string, number>(),
       emitter,
     };
@@ -54,8 +60,21 @@ function getRedisUrl(): string {
   return (process.env.REDIS_URL ?? '').trim();
 }
 
-function channelForCompany(companyId: string): string {
+export function channelForCompany(companyId: string): string {
   return `t:${companyId}:events`;
+}
+
+export function createRealtimeEnvelope(
+  event: Omit<RealtimeBusEnvelope, 'id'>,
+): RealtimeBusEnvelope {
+  return {
+    ...event,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  };
+}
+
+export function emitLocalCompanyEvent(companyId: string, envelope: RealtimeBusEnvelope): void {
+  busState.emitter.emit(channelForCompany(companyId), envelope);
 }
 
 export async function getRedisClient(): Promise<Redis | null> {
@@ -66,21 +85,28 @@ export async function getRedisClient(): Promise<Redis | null> {
     return busState.cmdClient;
   }
 
+  // Circuit-breaker cooldown: avoid stalling every call in a request if Redis is unreachable
+  if (Date.now() < (busState.cmdFailedUntil ?? 0)) {
+    return null;
+  }
+
   if (!busState.cmdPromise) {
     busState.cmdPromise = (async () => {
       try {
         const client = new Redis(url, {
-          maxRetriesPerRequest: 2,
-          connectTimeout: 5000,
-          retryStrategy: (times) => (times > 3 ? null : Math.min(times * 250, 1000)),
+          maxRetriesPerRequest: 1,
+          connectTimeout: 2500,
+          retryStrategy: (times) => (times > 1 ? null : 200),
           lazyConnect: true,
         });
         client.on('error', () => {});
         await client.connect();
         busState.cmdClient = client;
+        busState.cmdFailedUntil = 0;
         return client;
       } catch {
         busState.cmdClient = null;
+        busState.cmdFailedUntil = Date.now() + REDIS_RETRY_COOLDOWN_MS;
         return null;
       } finally {
         busState.cmdPromise = null;
@@ -99,13 +125,17 @@ async function getSubscriberClient(): Promise<Redis | null> {
     return busState.subClient;
   }
 
+  if (Date.now() < (busState.subFailedUntil ?? 0)) {
+    return null;
+  }
+
   if (!busState.subPromise) {
     busState.subPromise = (async () => {
       try {
         const sub = new Redis(url, {
           maxRetriesPerRequest: null,
-          connectTimeout: 5000,
-          retryStrategy: (times) => (times > 5 ? null : Math.min(times * 300, 1500)),
+          connectTimeout: 2500,
+          retryStrategy: (times) => (times > 2 ? null : Math.min(times * 300, 1000)),
           lazyConnect: true,
         });
         sub.on('error', () => {});
@@ -123,9 +153,11 @@ async function getSubscriberClient(): Promise<Redis | null> {
           await sub.subscribe(ch);
         }
         busState.subClient = sub;
+        busState.subFailedUntil = 0;
         return sub;
       } catch {
         busState.subClient = null;
+        busState.subFailedUntil = Date.now() + REDIS_RETRY_COOLDOWN_MS;
         return null;
       } finally {
         busState.subPromise = null;
@@ -145,10 +177,7 @@ export async function publishCompanyEvent(
   event: Omit<RealtimeBusEnvelope, 'id'>,
 ): Promise<void> {
   const channel = channelForCompany(companyId);
-  const envelope: RealtimeBusEnvelope = {
-    ...event,
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  };
+  const envelope = createRealtimeEnvelope(event);
 
   const redis = await getRedisClient();
   if (redis) {

@@ -4,8 +4,13 @@ import {
   RoleModel,
   RoomModel,
   RoomPermissionModel,
+  type CompanyDoc,
+  type MembershipDoc,
+  type RoleDoc,
+  type RoomDoc,
+  type RoomPermissionDoc,
 } from '@vo/db';
-import { resolveRoomAccess } from '@vo/rbac';
+import { resolveRoomAccess, type RoomAccessDecision } from '@vo/rbac';
 import type { PresenceStateDTO } from '@vo/shared';
 import { evictFromAudioRoom } from './livekitServer';
 import { publishCompanyEvent } from './redisClient';
@@ -13,33 +18,23 @@ import {
   getCompanyPresence,
   getPresence,
   hasValidKnockPass,
-  removePresence,
+  removePresenceAndPublishOffline,
   revokeKnockPass,
-  upsertPresence,
+  upsertPresenceAndPublish,
 } from './realtimeState';
 
-export async function evaluateMemberRoomAccess(
-  companyId: string,
-  membershipId: string,
-  roomId: string,
-) {
-  const [company, membership, room, rules] = await Promise.all([
-    CompanyModel.findById(companyId),
-    MembershipModel.findOne({ _id: membershipId, companyId }),
-    RoomModel.findOne({ _id: roomId, companyId, isArchived: false }),
-    RoomPermissionModel.find({ companyId, roomId }),
-  ]);
+export function resolveLoadedRoomAccess(params: {
+  company: CompanyDoc;
+  membership: MembershipDoc;
+  role: RoleDoc;
+  room: RoomDoc;
+  rules: RoomPermissionDoc[];
+  hasActiveKnockPass?: boolean;
+}): RoomAccessDecision {
+  const { company, membership, role, room, rules, hasActiveKnockPass = false } = params;
+  const companyId = company._id.toString();
 
-  if (!company || !membership || !room) {
-    return null;
-  }
-
-  const role = await RoleModel.findOne({ _id: membership.roleId, companyId });
-  if (!role) return null;
-
-  const hasPass = await hasValidKnockPass(companyId, roomId, membershipId);
-
-  const decision = resolveRoomAccess({
+  return resolveRoomAccess({
     membership: {
       id: membership._id.toString(),
       companyId,
@@ -66,6 +61,36 @@ export async function evaluateMemberRoomAccess(
     companySettings: {
       allowAdminBypassRestricted: company.settings.allowAdminBypassRestricted,
     },
+    hasActiveKnockPass,
+  });
+}
+
+export async function evaluateMemberRoomAccess(
+  companyId: string,
+  membershipId: string,
+  roomId: string,
+) {
+  const [company, membership, room, rules, hasPass] = await Promise.all([
+    CompanyModel.findById(companyId),
+    MembershipModel.findOne({ _id: membershipId, companyId }),
+    RoomModel.findOne({ _id: roomId, companyId, isArchived: false }),
+    RoomPermissionModel.find({ companyId, roomId }),
+    hasValidKnockPass(companyId, roomId, membershipId),
+  ]);
+
+  if (!company || !membership || !room) {
+    return null;
+  }
+
+  const role = await RoleModel.findOne({ _id: membership.roleId, companyId });
+  if (!role) return null;
+
+  const decision = resolveLoadedRoomAccess({
+    company,
+    membership,
+    role,
+    room,
+    rules,
     hasActiveKnockPass: hasPass,
   });
 
@@ -87,46 +112,92 @@ export async function enforceRoomPermissionChanges(
   companyId: string,
   roomId?: string,
 ): Promise<void> {
-  await broadcastRoomsUpdated(companyId);
+  const [, onlineMembers] = await Promise.all([
+    broadcastRoomsUpdated(companyId),
+    getCompanyPresence(companyId),
+  ]);
 
-  const onlineMembers = await getCompanyPresence(companyId);
-  for (const member of onlineMembers) {
-    if (!member.roomId) continue;
-    if (roomId && member.roomId !== roomId) continue;
+  const candidates = onlineMembers.filter(
+    (m) => m.roomId && (!roomId || m.roomId === roomId),
+  );
+  if (candidates.length === 0) return;
 
-    const evalRes = await evaluateMemberRoomAccess(companyId, member.membershipId, member.roomId);
-    if (!evalRes || !evalRes.decision.allowedToEnter) {
-      const evictedRoomId = member.roomId;
-      await evictFromAudioRoom({
-        companyId,
-        roomId: evictedRoomId,
-        membershipId: member.membershipId,
-      });
-      await revokeKnockPass(companyId, evictedRoomId, member.membershipId);
+  const memberIds = candidates.map((m) => m.membershipId);
+  const roomIds = Array.from(new Set(candidates.map((m) => m.roomId!)));
 
-      const updated: PresenceStateDTO = {
-        ...member,
-        roomId: null,
-        entryMode: null,
-        joinedAt: null,
-        isSpeaking: false,
-      };
-      await upsertPresence(companyId, updated);
+  const [company, memberships, rooms, rules, passFlags] = await Promise.all([
+    CompanyModel.findById(companyId),
+    MembershipModel.find({ _id: { $in: memberIds }, companyId }),
+    RoomModel.find({ _id: { $in: roomIds }, companyId, isArchived: false }),
+    RoomPermissionModel.find({ companyId, roomId: { $in: roomIds } }),
+    Promise.all(candidates.map((m) => hasValidKnockPass(companyId, m.roomId!, m.membershipId))),
+  ]);
 
-      await publishCompanyEvent(companyId, {
-        type: 'room:force_exit',
-        targetMembershipIds: [member.membershipId],
-        payload: {
-          roomId: evictedRoomId,
-          reason: 'Room access permissions were updated by an administrator.',
-        },
-      });
-      await publishCompanyEvent(companyId, {
-        type: 'office:presence_delta',
-        payload: { member: updated },
-      });
-    }
+  if (!company) return;
+
+  const roleIds = Array.from(new Set(memberships.map((m) => m.roleId.toString())));
+  const roles = roleIds.length > 0 ? await RoleModel.find({ _id: { $in: roleIds }, companyId }) : [];
+
+  const membershipById = new Map(memberships.map((m) => [m._id.toString(), m]));
+  const roomById = new Map(rooms.map((r) => [r._id.toString(), r]));
+  const roleById = new Map(roles.map((r) => [r._id.toString(), r]));
+  const rulesByRoomId = new Map<string, RoomPermissionDoc[]>();
+  for (const rule of rules) {
+    const rid = rule.roomId.toString();
+    const list = rulesByRoomId.get(rid) ?? [];
+    list.push(rule);
+    rulesByRoomId.set(rid, list);
   }
+
+  await Promise.all(
+    candidates.map(async (member, idx) => {
+      const evictedRoomId = member.roomId!;
+      const membership = membershipById.get(member.membershipId);
+      const room = roomById.get(evictedRoomId);
+      const role = membership ? roleById.get(membership.roleId.toString()) : undefined;
+
+      const allowed =
+        membership && room && role
+          ? resolveLoadedRoomAccess({
+              company,
+              membership,
+              role,
+              room,
+              rules: rulesByRoomId.get(evictedRoomId) ?? [],
+              hasActiveKnockPass: passFlags[idx] ?? false,
+            }).allowedToEnter
+          : false;
+
+      if (!allowed) {
+        const updated: PresenceStateDTO = {
+          ...member,
+          roomId: null,
+          entryMode: null,
+          joinedAt: null,
+          isSpeaking: false,
+        };
+
+        await Promise.all([
+          evictFromAudioRoom({
+            companyId,
+            roomId: evictedRoomId,
+            membershipId: member.membershipId,
+          }),
+          upsertPresenceAndPublish(companyId, updated, {
+            revokeKnockPassRoomId: evictedRoomId,
+          }),
+          publishCompanyEvent(companyId, {
+            type: 'room:force_exit',
+            targetMembershipIds: [member.membershipId],
+            payload: {
+              roomId: evictedRoomId,
+              reason: 'Room access permissions were updated by an administrator.',
+            },
+          }),
+        ]);
+      }
+    }),
+  );
 }
 
 export async function evictSuspendedMember(
@@ -135,32 +206,19 @@ export async function evictSuspendedMember(
   reason: string,
 ): Promise<void> {
   const cur = await getPresence(companyId, membershipId);
+  const ops: Promise<unknown>[] = [removePresenceAndPublishOffline(companyId, membershipId)];
+
   if (cur?.roomId) {
-    await evictFromAudioRoom({ companyId, roomId: cur.roomId, membershipId });
-    await revokeKnockPass(companyId, cur.roomId, membershipId);
-    await publishCompanyEvent(companyId, {
-      type: 'room:force_exit',
-      targetMembershipIds: [membershipId],
-      payload: { roomId: cur.roomId, reason },
-    });
+    ops.push(
+      evictFromAudioRoom({ companyId, roomId: cur.roomId, membershipId }),
+      revokeKnockPass(companyId, cur.roomId, membershipId),
+      publishCompanyEvent(companyId, {
+        type: 'room:force_exit',
+        targetMembershipIds: [membershipId],
+        payload: { roomId: cur.roomId, reason },
+      }),
+    );
   }
 
-  await removePresence(companyId, membershipId);
-
-  if (cur) {
-    await publishCompanyEvent(companyId, {
-      type: 'office:presence_delta',
-      payload: {
-        member: {
-          ...cur,
-          online: false,
-          roomId: null,
-          entryMode: null,
-          joinedAt: null,
-          isSpeaking: false,
-          status: 'OFFLINE',
-        },
-      },
-    });
-  }
+  await Promise.all(ops);
 }

@@ -42,18 +42,21 @@ export async function PUT(request: NextRequest) {
     const companyId = auth.company._id;
     const { roomId, targetType, targetId, accessType, canApproveKnocks } = parsed.data;
 
-    // Verify room and target belong strictly to this company
-    const roomExists = await RoomModel.exists({ _id: roomId, companyId, isArchived: false });
+    // Verify room and target belong strictly to this company in parallel
+    const [roomExists, targetExists] = await Promise.all([
+      RoomModel.exists({ _id: roomId, companyId, isArchived: false }),
+      targetType === 'ROLE'
+        ? RoleModel.exists({ _id: targetId, companyId })
+        : MembershipModel.exists({ _id: targetId, companyId }),
+    ]);
     if (!roomExists) {
       return NextResponse.json({ error: 'Room not found in company' }, { status: 404 });
     }
-
-    if (targetType === 'ROLE') {
-      const roleExists = await RoleModel.exists({ _id: targetId, companyId });
-      if (!roleExists) return NextResponse.json({ error: 'Role not found' }, { status: 404 });
-    } else {
-      const memberExists = await MembershipModel.exists({ _id: targetId, companyId });
-      if (!memberExists) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+    if (!targetExists) {
+      return NextResponse.json(
+        { error: targetType === 'ROLE' ? 'Role not found' : 'Employee not found' },
+        { status: 404 },
+      );
     }
 
     const permission = await RoomPermissionModel.findOneAndUpdate(
@@ -68,19 +71,20 @@ export async function PUT(request: NextRequest) {
       { upsert: true, new: true },
     );
 
-    await AuditLogModel.create({
-      companyId,
-      actorMembershipId: auth.membership._id,
-      action: 'ROOM_PERMISSION_UPSERTED',
-      targetType: 'RoomPermission',
-      targetId: permission._id.toString(),
-      metadata: { roomId, targetType, targetId, accessType, canApproveKnocks },
-    });
-
-    await notifyRealtime('/internal/permissions-updated', {
-      companyId: companyId.toString(),
-      roomId,
-    });
+    await Promise.all([
+      AuditLogModel.create({
+        companyId,
+        actorMembershipId: auth.membership._id,
+        action: 'ROOM_PERMISSION_UPSERTED',
+        targetType: 'RoomPermission',
+        targetId: permission._id.toString(),
+        metadata: { roomId, targetType, targetId, accessType, canApproveKnocks },
+      }),
+      notifyRealtime('/internal/permissions-updated', {
+        companyId: companyId.toString(),
+        roomId,
+      }),
+    ]);
 
     return NextResponse.json({ permission: serializeRoomPermission(permission) });
   } catch (err) {

@@ -60,6 +60,9 @@ const ACCESS_OPTIONS: Array<{ value: RoomAccessType; label: string; style: strin
 export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps) {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(true);
+  const [busyForm, setBusyForm] = useState<
+    null | 'invite' | 'room' | 'role' | 'dept' | 'settings'
+  >(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   const [company, setCompany] = useState<CompanyDTO | null>(null);
@@ -161,19 +164,19 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           : '',
       );
 
-      if (!inviteRoleId && boot.roles?.length) {
+      if (boot.roles?.length) {
         const def = boot.roles.find((r: RoleDTO) => r.isDefault) ?? boot.roles[0];
-        setInviteRoleId(def.id);
+        setInviteRoleId((prev) => prev || def.id);
       }
-      if (!overrideRoomId && boot.rooms?.length) {
-        setOverrideRoomId(boot.rooms[0].id);
+      if (boot.rooms?.length) {
+        setOverrideRoomId((prev) => prev || boot.rooms[0].id);
       }
 
       if (membersRes.ok) {
         const m = await membersRes.json();
         setMembers(m.members ?? []);
-        if (!overrideMemberId && m.members?.length) {
-          setOverrideMemberId(m.members[0].id);
+        if (m.members?.length) {
+          setOverrideMemberId((prev) => prev || m.members[0].id);
         }
       } else {
         setMembers(boot.directory ?? []);
@@ -191,7 +194,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     } finally {
       setLoading(false);
     }
-  }, [inviteRoleId, overrideMemberId, overrideRoomId]);
+  }, []);
 
   useEffect(() => {
     void loadAll();
@@ -250,37 +253,84 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     [permissions],
   );
 
-  // Handlers
+  // Handlers (optimistic & direct state updates — zero redundant 4-endpoint reloads)
   async function handleInvite(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/invitations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: inviteEmail,
-        roleId: inviteRoleId,
-        departmentId: inviteDeptId || null,
-        jobTitle: inviteTitle,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      flash('err', data.error ?? 'Failed to invite employee');
-      return;
+    if (busyForm === 'invite') return;
+    setBusyForm('invite');
+    try {
+      const res = await fetch('/api/admin/invitations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: inviteEmail,
+          roleId: inviteRoleId,
+          departmentId: inviteDeptId || null,
+          jobTitle: inviteTitle,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to invite employee');
+        return;
+      }
+      const created = data.invitation as InvitationDTO;
+      setInviteEmail('');
+      setLastInviteUrl(created.inviteUrl ?? '');
+      setInvitations((prev) => [
+        created,
+        ...prev.filter((inv) => inv.email !== created.email && inv.id !== created.id),
+      ]);
+      flash('ok', `Invitation created for ${created.email}`);
+    } finally {
+      setBusyForm(null);
     }
-    setInviteEmail('');
-    setLastInviteUrl(data.invitation.inviteUrl ?? '');
-    flash('ok', `Invitation created for ${data.invitation.email}`);
-    void loadAll();
   }
 
   async function handleRevokeInvite(id: string) {
-    await fetch(`/api/admin/invitations/${id}`, { method: 'DELETE' });
+    const prevInvitations = invitations;
+    setInvitations((prev) => prev.filter((inv) => inv.id !== id));
     flash('ok', 'Invitation revoked');
-    void loadAll();
+
+    const res = await fetch(`/api/admin/invitations/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      setInvitations(prevInvitations);
+      flash('err', 'Failed to revoke invitation');
+    }
   }
 
   async function handleUpdateMember(membershipId: string, patch: Record<string, unknown>) {
+    const prevMembers = members;
+    setMembers((prev) =>
+      prev.map((m) => {
+        if (m.id !== membershipId) return m;
+        const nextRole =
+          typeof patch.roleId === 'string'
+            ? (roles.find((r) => r.id === patch.roleId) ?? m.role)
+            : m.role;
+        const nextDept =
+          patch.departmentId === null
+            ? null
+            : typeof patch.departmentId === 'string'
+              ? (departments.find((d) => d.id === patch.departmentId) ?? m.department)
+              : m.department;
+        return {
+          ...m,
+          ...(typeof patch.roleId === 'string' ? { roleId: patch.roleId, role: nextRole } : {}),
+          ...(patch.departmentId !== undefined
+            ? {
+                departmentId: (patch.departmentId as string | null) ?? null,
+                department: nextDept,
+              }
+            : {}),
+          ...(typeof patch.statusState === 'string'
+            ? { statusState: patch.statusState as 'ACTIVE' | 'SUSPENDED' }
+            : {}),
+          ...(typeof patch.jobTitle === 'string' ? { jobTitle: patch.jobTitle } : {}),
+        };
+      }),
+    );
+
     const res = await fetch(`/api/admin/members/${membershipId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -288,57 +338,80 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     });
     const data = await res.json();
     if (!res.ok) {
+      setMembers(prevMembers);
       flash('err', data.error ?? 'Failed to update employee');
       return;
     }
+    if (data.member) {
+      setMembers((prev) =>
+        prev.map((m) => (m.id === membershipId ? (data.member as MembershipDTO) : m)),
+      );
+    }
     flash('ok', 'Employee updated');
-    void loadAll();
   }
 
   async function handleRemoveMember(membershipId: string) {
+    const prevMembers = members;
+    const prevPerms = permissions;
+    setMembers((prev) => prev.filter((m) => m.id !== membershipId));
+    setPermissions((prev) =>
+      prev.filter((p) => !(p.targetType === 'MEMBERSHIP' && p.targetId === membershipId)),
+    );
+
     const res = await fetch(`/api/admin/members/${membershipId}`, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) {
+      setMembers(prevMembers);
+      setPermissions(prevPerms);
       flash('err', data.error ?? 'Failed to remove employee');
       return;
     }
     flash('ok', 'Employee removed from workspace');
-    void loadAll();
   }
 
   async function handleCreateRoom(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/rooms', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: roomName,
-        type: roomType,
-        zone: roomZone,
-        seatCount: Number(roomSeatCount),
-        capacity: Math.max(Number(roomCapacity), Number(roomSeatCount)),
-        defaultAccess: roomDefaultAccess,
-        autoStatusOnEnter: roomAutoStatus,
-        description: roomDescription,
-        chatConfig: {
-          enabled: true,
-          retentionDays: roomRetentionDays ? Number(roomRetentionDays) : null,
-          hideHistoryForKnockGuests: roomHideKnockHistory,
-        },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      flash('err', data.error ?? 'Failed to create room');
-      return;
+    if (busyForm === 'room') return;
+    setBusyForm('room');
+    try {
+      const res = await fetch('/api/admin/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: roomName,
+          type: roomType,
+          zone: roomZone,
+          seatCount: Number(roomSeatCount),
+          capacity: Math.max(Number(roomCapacity), Number(roomSeatCount)),
+          defaultAccess: roomDefaultAccess,
+          autoStatusOnEnter: roomAutoStatus,
+          description: roomDescription,
+          chatConfig: {
+            enabled: true,
+            retentionDays: roomRetentionDays ? Number(roomRetentionDays) : null,
+            hideHistoryForKnockGuests: roomHideKnockHistory,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to create room');
+        return;
+      }
+      const created = data.room as RoomDTO;
+      setRooms((prev) => [...prev, created]);
+      setRoomName('');
+      setRoomDescription('');
+      flash('ok', `Room "${created.name}" added to the floor plan`);
+    } finally {
+      setBusyForm(null);
     }
-    setRoomName('');
-    setRoomDescription('');
-    flash('ok', `Room "${data.room.name}" added to the floor plan`);
-    void loadAll();
   }
 
   async function handleUpdateRoomDefaultAccess(roomId: string, defaultAccess: RoomAccessType) {
+    const prevRooms = rooms;
+    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, defaultAccess } : r)));
+
     const res = await fetch(`/api/admin/rooms/${roomId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -346,15 +419,28 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     });
     if (!res.ok) {
       const data = await res.json();
+      setRooms(prevRooms);
       flash('err', data.error ?? 'Failed to update room');
       return;
     }
+    const data = await res.json();
+    if (data.room) {
+      setRooms((prev) => prev.map((r) => (r.id === roomId ? (data.room as RoomDTO) : r)));
+    }
     flash('ok', 'Room default access updated');
-    void loadAll();
   }
 
   async function handleUpdateRoomSeats(roomId: string, seatCount: number) {
     const clamped = Math.min(40, Math.max(1, Math.round(seatCount)));
+    const prevRooms = rooms;
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? { ...r, seatCount: clamped, capacity: Math.max(r.capacity, clamped) }
+          : r,
+      ),
+    );
+
     const res = await fetch(`/api/admin/rooms/${roomId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -362,22 +448,32 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     });
     if (!res.ok) {
       const data = await res.json();
+      setRooms(prevRooms);
       flash('err', data.error ?? 'Failed to update room seats');
       return;
     }
+    const data = await res.json();
+    if (data.room) {
+      setRooms((prev) => prev.map((r) => (r.id === roomId ? (data.room as RoomDTO) : r)));
+    }
     flash('ok', `Updated room to ${clamped} 3D seats`);
-    void loadAll();
   }
 
   async function handleDeleteRoom(roomId: string, name: string) {
+    const prevRooms = rooms;
+    const prevPerms = permissions;
+    setRooms((prev) => prev.filter((r) => r.id !== roomId));
+    setPermissions((prev) => prev.filter((p) => p.roomId !== roomId));
+
     const res = await fetch(`/api/admin/rooms/${roomId}`, { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json();
+      setRooms(prevRooms);
+      setPermissions(prevPerms);
       flash('err', data.error ?? 'Failed to delete room');
       return;
     }
     flash('ok', `Room "${name}" removed`);
-    void loadAll();
   }
 
   async function handleUpsertPermission(params: {
@@ -387,6 +483,30 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     accessType: RoomAccessType;
     canApproveKnocks: boolean;
   }) {
+    const prevPerms = permissions;
+    const optimisticPerm: RoomPermissionDTO = {
+      id: `temp-perm-${params.roomId}:${params.targetType}:${params.targetId}`,
+      companyId: company?.id ?? '',
+      roomId: params.roomId,
+      targetType: params.targetType,
+      targetId: params.targetId,
+      accessType: params.accessType,
+      canApproveKnocks: params.accessType === 'DIRECT_ENTRY' ? params.canApproveKnocks : false,
+    };
+
+    setPermissions((prev) => {
+      const idx = prev.findIndex(
+        (p) =>
+          p.roomId === params.roomId &&
+          p.targetType === params.targetType &&
+          p.targetId === params.targetId,
+      );
+      if (idx === -1) return [...prev, optimisticPerm];
+      const next = [...prev];
+      next[idx] = { ...prev[idx]!, ...optimisticPerm, id: prev[idx]!.id };
+      return next;
+    });
+
     const res = await fetch('/api/admin/permissions', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -394,11 +514,24 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     });
     if (!res.ok) {
       const data = await res.json();
+      setPermissions(prevPerms);
       flash('err', data.error ?? 'Failed to update permission');
       return;
     }
+    const data = await res.json();
+    if (data.permission) {
+      const saved = data.permission as RoomPermissionDTO;
+      setPermissions((prev) =>
+        prev.map((p) =>
+          p.roomId === saved.roomId &&
+          p.targetType === saved.targetType &&
+          p.targetId === saved.targetId
+            ? saved
+            : p,
+        ),
+      );
+    }
     flash('ok', 'Room permission saved & enforced live');
-    void loadAll();
   }
 
   async function handleDeletePermission(
@@ -406,99 +539,144 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     targetType: 'ROLE' | 'MEMBERSHIP',
     targetId: string,
   ) {
-    await fetch('/api/admin/permissions', {
+    const prevPerms = permissions;
+    setPermissions((prev) =>
+      prev.filter(
+        (p) => !(p.roomId === roomId && p.targetType === targetType && p.targetId === targetId),
+      ),
+    );
+
+    const res = await fetch('/api/admin/permissions', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ roomId, targetType, targetId }),
     });
+    if (!res.ok) {
+      setPermissions(prevPerms);
+      flash('err', 'Failed to clear override');
+      return;
+    }
     flash('ok', 'Override cleared (reverted to default)');
-    void loadAll();
   }
 
   async function handleCreateRole(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/roles', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: roleName,
-        hierarchyLevel: Number(roleHierarchy),
-        workspacePermissions: rolePerms,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      flash('err', data.error ?? 'Failed to create role');
-      return;
+    if (busyForm === 'role') return;
+    setBusyForm('role');
+    try {
+      const res = await fetch('/api/admin/roles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: roleName,
+          hierarchyLevel: Number(roleHierarchy),
+          workspacePermissions: rolePerms,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to create role');
+        return;
+      }
+      const created = data.role as RoleDTO;
+      setRoles((prev) => [...prev, created].sort((a, b) => b.hierarchyLevel - a.hierarchyLevel));
+      setRoleName('');
+      flash('ok', `Custom role "${created.name}" created`);
+    } finally {
+      setBusyForm(null);
     }
-    setRoleName('');
-    flash('ok', `Custom role "${data.role.name}" created`);
-    void loadAll();
   }
 
   async function handleDeleteRole(roleId: string) {
+    const prevRoles = roles;
+    setRoles((prev) => prev.filter((r) => r.id !== roleId));
+
     const res = await fetch(`/api/admin/roles/${roleId}`, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) {
+      setRoles(prevRoles);
       flash('err', data.error ?? 'Cannot delete role');
       return;
     }
     flash('ok', 'Role deleted');
-    void loadAll();
   }
 
   async function handleCreateDepartment(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/departments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: deptName,
-        color: deptColor,
-        defaultRoomId: deptDefaultRoomId || null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      flash('err', data.error ?? 'Failed to create department');
-      return;
+    if (busyForm === 'dept') return;
+    setBusyForm('dept');
+    try {
+      const res = await fetch('/api/admin/departments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: deptName,
+          color: deptColor,
+          defaultRoomId: deptDefaultRoomId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to create department');
+        return;
+      }
+      const created = data.department as DepartmentDTO;
+      setDepartments((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setDeptName('');
+      flash('ok', `Department "${created.name}" created`);
+    } finally {
+      setBusyForm(null);
     }
-    setDeptName('');
-    flash('ok', `Department "${data.department.name}" created`);
-    void loadAll();
   }
 
   async function handleDeleteDepartment(departmentId: string) {
-    await fetch(`/api/admin/departments/${departmentId}`, { method: 'DELETE' });
+    const prevDepts = departments;
+    setDepartments((prev) => prev.filter((d) => d.id !== departmentId));
+
+    const res = await fetch(`/api/admin/departments/${departmentId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      setDepartments(prevDepts);
+      flash('err', 'Failed to remove department');
+      return;
+    }
     flash('ok', 'Department removed');
-    void loadAll();
   }
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/company', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: settingsName,
-        logoUrl: settingsLogoUrl.trim() || null,
-        settings: {
-          knockTimeoutSeconds: Number(knockTimeout),
-          knockRejectCooldownSeconds: Number(rejectCooldown),
-          defaultJoinMutedInLargeRooms: largeRoomMute,
-          largeRoomThreshold: Number(largeRoomThreshold),
-          allowAdminBypassRestricted: allowAdminBypass,
-          defaultChatRetentionDays: defaultRetention ? Number(defaultRetention) : null,
-        },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      flash('err', data.error ?? 'Failed to update settings');
-      return;
+    if (busyForm === 'settings') return;
+    setBusyForm('settings');
+    try {
+      const res = await fetch('/api/admin/company', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: settingsName,
+          logoUrl: settingsLogoUrl.trim() || null,
+          settings: {
+            knockTimeoutSeconds: Number(knockTimeout),
+            knockRejectCooldownSeconds: Number(rejectCooldown),
+            defaultJoinMutedInLargeRooms: largeRoomMute,
+            largeRoomThreshold: Number(largeRoomThreshold),
+            allowAdminBypassRestricted: allowAdminBypass,
+            defaultChatRetentionDays: defaultRetention ? Number(defaultRetention) : null,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to update settings');
+        return;
+      }
+      if (data.company) {
+        setCompany(data.company as CompanyDTO);
+      }
+      flash('ok', 'Office settings saved');
+    } finally {
+      setBusyForm(null);
     }
-    flash('ok', 'Office settings saved');
-    void loadAll();
   }
 
   const onlineMembers = livePresence.filter((p) => p.online);
@@ -726,9 +904,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   </select>
                   <button
                     type="submit"
-                    className="sm:col-span-1 rounded-md bg-ink-900 px-3 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                    disabled={busyForm === 'invite'}
+                    className="sm:col-span-1 rounded-md bg-ink-900 px-3 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                   >
-                    Invite
+                    {busyForm === 'invite' ? 'Inviting...' : 'Invite'}
                   </button>
                 </form>
 
@@ -1040,9 +1219,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   </label>
                   <button
                     type="submit"
-                    className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                    disabled={busyForm === 'room'}
+                    className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                   >
-                    Create room
+                    {busyForm === 'room' ? 'Creating...' : 'Create room'}
                   </button>
                 </div>
               </form>
@@ -1379,9 +1559,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 </div>
                 <button
                   type="submit"
-                  className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                  disabled={busyForm === 'role'}
+                  className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                 >
-                  Create role
+                  {busyForm === 'role' ? 'Creating...' : 'Create role'}
                 </button>
               </form>
 
@@ -1464,9 +1645,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 </div>
                 <button
                   type="submit"
-                  className="rounded-md bg-ink-900 px-4 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                  disabled={busyForm === 'dept'}
+                  className="rounded-md bg-ink-900 px-4 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                 >
-                  Add department
+                  {busyForm === 'dept' ? 'Adding...' : 'Add department'}
                 </button>
               </form>
 
@@ -1609,9 +1791,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700"
+                  disabled={busyForm === 'settings'}
+                  className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                 >
-                  Save workspace settings
+                  {busyForm === 'settings' ? 'Saving...' : 'Save workspace settings'}
                 </button>
               </div>
             </form>

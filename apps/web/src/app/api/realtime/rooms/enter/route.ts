@@ -1,18 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { RoomMessageModel, RoomModel } from '@vo/db';
+import {
+  CompanyModel,
+  DepartmentModel,
+  MembershipModel,
+  RoleModel,
+  RoomMessageModel,
+  RoomModel,
+  RoomPermissionModel,
+  UserModel,
+  connectDB,
+} from '@vo/db';
 import { computeChatVisibleFrom } from '@vo/rbac';
 import type { EmployeeStatus, PresenceStateDTO, RoomEnterResult } from '@vo/shared';
-import { evaluateMemberRoomAccess } from '@/lib/accessEvaluator';
-import { getAuthContext } from '@/lib/auth';
+import { resolveLoadedRoomAccess } from '@/lib/accessEvaluator';
+import { resolveAuthClaims } from '@/lib/auth';
 import { formatAudioRoomName, mintAudioRoomToken } from '@/lib/livekitServer';
-import { publishCompanyEvent } from '@/lib/redisClient';
 import {
+  getCompanyPresence,
   getPresence,
-  getRoomOccupants,
+  hasValidKnockPass,
   markKnockPassEntered,
-  revokeKnockPass,
-  upsertPresence,
+  upsertPresenceAndPublish,
 } from '@/lib/realtimeState';
 import { serializeRoom, serializeRoomMessage } from '@/lib/serializers';
 
@@ -23,15 +32,14 @@ const enterSchema = z.object({ roomId: z.string().min(1) });
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await getAuthContext();
-    if (!auth) {
+    const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
+    if (!claims) {
       return NextResponse.json<RoomEnterResult>(
         { ok: false, code: 'UNAUTHORIZED', error: 'Unauthorized' },
         { status: 401 },
       );
     }
 
-    const body = await request.json();
     const parsed = enterSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json<RoomEnterResult>(
@@ -40,19 +48,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const companyId = auth.company._id.toString();
-    const membershipId = auth.membership._id.toString();
+    const { userId, companyId, membershipId } = claims;
     const { roomId } = parsed.data;
 
-    const evalResult = await evaluateMemberRoomAccess(companyId, membershipId, roomId);
-    if (!evalResult) {
+    await connectDB();
+
+    // Roundtrip 1: Fetch auth entities, room, RBAC rules, live occupancy, and knock pass in parallel
+    const [user, company, membership, room, rules, companyPresence, hasPass] = await Promise.all([
+      UserModel.findById(userId),
+      CompanyModel.findById(companyId),
+      MembershipModel.findOne({ _id: membershipId, companyId, userId }),
+      RoomModel.findOne({ _id: roomId, companyId, isArchived: false }),
+      RoomPermissionModel.find({ companyId, roomId }),
+      getCompanyPresence(companyId),
+      hasValidKnockPass(companyId, roomId, membershipId),
+    ]);
+
+    if (!user || !company || !membership || membership.statusState !== 'ACTIVE') {
+      return NextResponse.json<RoomEnterResult>(
+        { ok: false, code: 'UNAUTHORIZED', error: 'Unauthorized' },
+        { status: 401 },
+      );
+    }
+
+    if (!room) {
       return NextResponse.json<RoomEnterResult>(
         { ok: false, code: 'NOT_FOUND', error: 'Room not found' },
         { status: 404 },
       );
     }
 
-    const { company, room, decision } = evalResult;
+    const currentFromSnapshot = companyPresence.find((p) => p.membershipId === membershipId) ?? null;
+    const existingOccupants = companyPresence.filter(
+      (o) => o.online && o.roomId === roomId && o.membershipId !== membershipId,
+    );
+
+    const prevRoomIdHint = currentFromSnapshot?.roomId ?? null;
+
+    // Roundtrip 2: Fetch role, department, optional fallback presence, and previous room in parallel
+    const [role, department, fallbackPresence, prevRoomDoc] = await Promise.all([
+      RoleModel.findOne({ _id: membership.roleId, companyId: company._id }),
+      membership.departmentId
+        ? DepartmentModel.findOne({ _id: membership.departmentId, companyId: company._id })
+        : Promise.resolve(null),
+      currentFromSnapshot ? Promise.resolve(null) : getPresence(companyId, membershipId),
+      prevRoomIdHint && prevRoomIdHint !== roomId
+        ? RoomModel.findOne({ _id: prevRoomIdHint, companyId: company._id })
+        : Promise.resolve(null),
+    ]);
+
+    if (!role) {
+      return NextResponse.json<RoomEnterResult>(
+        { ok: false, code: 'UNAUTHORIZED', error: 'Unauthorized' },
+        { status: 401 },
+      );
+    }
+
+    const decision = resolveLoadedRoomAccess({
+      company,
+      membership,
+      role,
+      room,
+      rules,
+      hasActiveKnockPass: hasPass,
+    });
+
     if (!decision.allowedToEnter || !decision.entryMode) {
       return NextResponse.json<RoomEnterResult>(
         {
@@ -67,10 +127,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existingOccupants = (await getRoomOccupants(companyId, roomId)).filter(
-      (o) => o.membershipId !== membershipId,
-    );
-
     if (existingOccupants.length >= room.capacity) {
       return NextResponse.json<RoomEnterResult>(
         {
@@ -82,21 +138,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const current = await getPresence(companyId, membershipId);
+    const current = currentFromSnapshot ?? fallbackPresence;
     const previousRoomId = current?.roomId ?? null;
     let lastWorkRoomId = current?.lastWorkRoomId ?? null;
 
     if (previousRoomId && previousRoomId !== roomId) {
-      const prevRoom = await RoomModel.findOne({ _id: previousRoomId, companyId: auth.company._id });
+      const prevRoom =
+        prevRoomDoc ??
+        (previousRoomId !== prevRoomIdHint
+          ? await RoomModel.findOne({ _id: previousRoomId, companyId: company._id })
+          : null);
       if (prevRoom && prevRoom.type !== 'VERANDA' && prevRoom.type !== 'CANTEEN') {
         lastWorkRoomId = previousRoomId;
       }
-      // Revoke single-session knock pass on previous room exit
-      await revokeKnockPass(companyId, previousRoomId, membershipId);
-    }
-
-    if (decision.entryMode === 'KNOCK_GUEST') {
-      await markKnockPassEntered(companyId, roomId, membershipId);
     }
 
     const now = new Date();
@@ -121,13 +175,13 @@ export async function POST(request: NextRequest) {
 
     const updatedPresence: PresenceStateDTO = {
       membershipId,
-      userId: auth.user._id.toString(),
-      fullName: auth.user.fullName,
-      avatarUrl: auth.user.avatarUrl ?? null,
-      avatarConfig: auth.user.avatarConfig ?? null,
-      jobTitle: auth.membership.jobTitle,
-      roleName: auth.role.name,
-      departmentName: auth.department?.name ?? null,
+      userId: user._id.toString(),
+      fullName: user.fullName,
+      avatarUrl: user.avatarUrl ?? null,
+      avatarConfig: user.avatarConfig ?? null,
+      jobTitle: membership.jobTitle,
+      roleName: role.name,
+      departmentName: department?.name ?? null,
       online: true,
       roomId,
       seatId: previousRoomId === roomId ? (current?.seatId ?? null) : null,
@@ -142,8 +196,6 @@ export async function POST(request: NextRequest) {
       isSpeaking: false,
     };
 
-    await upsertPresence(companyId, updatedPresence);
-
     // Load room-scoped MongoDB chat (enforcing knock-guest pre-join history privacy)
     const chatVisibleFrom = computeChatVisibleFrom({
       entryMode: decision.entryMode,
@@ -151,28 +203,32 @@ export async function POST(request: NextRequest) {
       hideHistoryForKnockGuests: room.chatConfig.hideHistoryForKnockGuests,
     });
 
-    const msgQuery: Record<string, unknown> = { companyId: auth.company._id, roomId: room._id };
+    const msgQuery: Record<string, unknown> = { companyId: company._id, roomId: room._id };
     if (chatVisibleFrom) {
       msgQuery.createdAt = { $gte: chatVisibleFrom };
     }
 
-    const messageDocs = room.chatConfig.enabled
-      ? await RoomMessageModel.find(msgQuery).sort({ createdAt: -1 }).limit(50)
-      : [];
+    // Roundtrip 3: Pipelined presence write+publish+pass revoke, chat history fetch, and LiveKit token in parallel
+    const [, , messageDocs, lkToken] = await Promise.all([
+      upsertPresenceAndPublish(companyId, updatedPresence, {
+        revokeKnockPassRoomId:
+          previousRoomId && previousRoomId !== roomId ? previousRoomId : null,
+      }),
+      decision.entryMode === 'KNOCK_GUEST'
+        ? markKnockPassEntered(companyId, roomId, membershipId)
+        : Promise.resolve(),
+      room.chatConfig.enabled
+        ? RoomMessageModel.find(msgQuery).sort({ createdAt: -1 }).limit(50)
+        : Promise.resolve([]),
+      mintAudioRoomToken({
+        companyId,
+        roomId,
+        membershipId,
+        displayName: user.fullName,
+      }),
+    ]);
 
-    const lkToken = await mintAudioRoomToken({
-      companyId,
-      roomId,
-      membershipId,
-      displayName: auth.user.fullName,
-    });
-
-    await publishCompanyEvent(companyId, {
-      type: 'office:presence_delta',
-      payload: { member: updatedPresence },
-    });
-
-    const occupants = await getRoomOccupants(companyId, roomId);
+    const occupants = [...existingOccupants, updatedPresence];
 
     return NextResponse.json<RoomEnterResult>({
       ok: true,

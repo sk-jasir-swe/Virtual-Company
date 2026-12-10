@@ -42,13 +42,6 @@ interface OfficeRoom3DProps {
   onBackToFloor: () => void;
 }
 
-interface HoveredSeatInfo {
-  seatId: string;
-  label: string;
-  screenX: number;
-  screenY: number;
-}
-
 export function OfficeRoom3D({
   room,
   occupants,
@@ -63,14 +56,19 @@ export function OfficeRoom3D({
 }: OfficeRoom3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const hoverPillRef = useRef<HTMLDivElement | null>(null);
+  const hoverPillLabelRef = useRef<HTMLSpanElement | null>(null);
 
   const [cameraMode, setCameraMode] = useState<RoomCameraMode>('orbit');
   const [lightingMood, setLightingMood] = useState<LightingMood>('daylight');
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [hoveredSeat, setHoveredSeat] = useState<HoveredSeatInfo | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
-  const plan = useMemo(() => buildRoom3DPlan(room, 'south'), [room]);
+  const roomStructureKey = `${room.id}:${room.type}:${room.seatCount}:${room.zone}`;
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => buildRoom3DPlan(roomRef.current, 'south'), [roomStructureKey]);
   const assignment = useMemo(
     () => assignOccupantsToSeats(room, occupants, seatOverrides),
     [room, occupants, seatOverrides],
@@ -131,8 +129,10 @@ export function OfficeRoom3D({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 800, container.clientHeight || 520);
+    let viewW = container.clientWidth || 800;
+    let viewH = container.clientHeight || 520;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(viewW, viewH);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -188,7 +188,7 @@ export function OfficeRoom3D({
     const sunLight = new THREE.DirectionalLight('#FFF6E6', 1.45);
     sunLight.position.set(6.5, 11.5, -7.5);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 1;
     sunLight.shadow.camera.far = 34;
     const shadowExtent = Math.max(plan.width, plan.depth) * 0.85;
@@ -372,6 +372,23 @@ export function OfficeRoom3D({
       }
     };
 
+    const updateHoverPill = (info: { label: string; x: number; y: number } | null) => {
+      const pill = hoverPillRef.current;
+      if (!pill) return;
+      if (!info) {
+        pill.style.opacity = '0';
+        return;
+      }
+      if (hoverPillLabelRef.current) {
+        hoverPillLabelRef.current.textContent = `Click to sit · ${info.label}`;
+      }
+      pill.style.opacity = '1';
+      pill.style.transform = `translate3d(${info.x.toFixed(1)}px, ${Math.max(24, info.y - 22).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    };
+
+    let moveRafId = 0;
+    let pendingMovePos: { x: number; y: number } | null = null;
+
     const onPointerMove = (e: PointerEvent) => {
       if (isDraggingFpv && stateRef.current.cameraMode === 'seat-pov') {
         const dx = e.clientX - lastPointerX;
@@ -384,34 +401,40 @@ export function OfficeRoom3D({
         return;
       }
 
-      const res = getPointerHit(e.clientX, e.clientY);
-      if (res && res.data.hitType === 'seat') {
-        const sid = res.data.seatId as string;
-        const occupied = Boolean(stateRef.current.assignment.occupantBySeatId[sid]);
-        if (!occupied) {
-          hoveredSeatId = sid;
+      pendingMovePos = { x: e.clientX, y: e.clientY };
+      if (moveRafId) return;
+      moveRafId = requestAnimationFrame(() => {
+        moveRafId = 0;
+        if (!pendingMovePos) return;
+        const { x, y } = pendingMovePos;
+        const res = getPointerHit(x, y);
+        if (res && res.data.hitType === 'seat') {
+          const sid = res.data.seatId as string;
+          const occupied = Boolean(stateRef.current.assignment.occupantBySeatId[sid]);
+          if (!occupied) {
+            hoveredSeatId = sid;
+            renderer.domElement.style.cursor = 'pointer';
+            updateHoverPill({
+              label: res.data.seatLabel as string,
+              x: x - res.rect.left,
+              y: y - res.rect.top,
+            });
+            return;
+          }
+        }
+
+        if (res && res.data.hitType === 'human') {
+          hoveredSeatId = null;
           renderer.domElement.style.cursor = 'pointer';
-          setHoveredSeat({
-            seatId: sid,
-            label: res.data.seatLabel as string,
-            screenX: e.clientX - res.rect.left,
-            screenY: e.clientY - res.rect.top,
-          });
+          updateHoverPill(null);
           return;
         }
-      }
 
-      if (res && res.data.hitType === 'human') {
         hoveredSeatId = null;
-        renderer.domElement.style.cursor = 'pointer';
-        setHoveredSeat(null);
-        return;
-      }
-
-      hoveredSeatId = null;
-      renderer.domElement.style.cursor =
-        stateRef.current.cameraMode === 'seat-pov' ? 'grab' : 'default';
-      setHoveredSeat(null);
+        renderer.domElement.style.cursor =
+          stateRef.current.cameraMode === 'seat-pov' ? 'grab' : 'default';
+        updateHoverPill(null);
+      });
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -454,6 +477,8 @@ export function OfficeRoom3D({
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w <= 0 || h <= 0) return;
+      viewW = w;
+      viewH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -536,9 +561,7 @@ export function OfficeRoom3D({
 
       renderer.render(scene, camera);
 
-      // Project crisp HTML floating nameplates above every visible seated 3D human
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      // Project crisp HTML floating nameplates above every visible seated 3D human (cached dimensions — zero reflow!)
       for (const rig of humanRigs) {
         const el = labelRefs.current.get(rig.membershipId);
         if (!el) continue;
@@ -562,8 +585,8 @@ export function OfficeRoom3D({
           continue;
         }
 
-        const sx = (projVec.x * 0.5 + 0.5) * w;
-        const sy = (-projVec.y * 0.5 + 0.5) * h;
+        const sx = (projVec.x * 0.5 + 0.5) * viewW;
+        const sy = (-projVec.y * 0.5 + 0.5) * viewH;
 
         el.style.opacity = '1';
         el.style.pointerEvents = 'auto';
@@ -575,6 +598,7 @@ export function OfficeRoom3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (moveRafId) cancelAnimationFrame(moveRafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -678,19 +702,15 @@ export function OfficeRoom3D({
         })}
       </div>
 
-      {/* Empty Seat Hover Pill */}
-      {hoveredSeat && (
-        <div
-          style={{
-            left: `${hoveredSeat.screenX}px`,
-            top: `${Math.max(24, hoveredSeat.screenY - 22)}px`,
-          }}
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full z-20 rounded-md bg-ink-900/92 px-2.5 py-1 text-[10.5px] font-medium text-paper-50 shadow-dock flex items-center gap-1.5 whitespace-nowrap"
-        >
-          <Armchair className="h-3 w-3 text-[#F5B95B]" />
-          <span>Click to sit · {hoveredSeat.label}</span>
-        </div>
-      )}
+      {/* Empty Seat Hover Pill (imperatively positioned via ref — zero React re-renders on mousemove) */}
+      <div
+        ref={hoverPillRef}
+        style={{ opacity: 0, left: 0, top: 0 }}
+        className="pointer-events-none absolute z-20 rounded-md bg-ink-900/92 px-2.5 py-1 text-[10.5px] font-medium text-paper-50 shadow-dock flex items-center gap-1.5 whitespace-nowrap transition-opacity duration-75"
+      >
+        <Armchair className="h-3 w-3 text-[#F5B95B]" />
+        <span ref={hoverPillLabelRef}>Click to sit</span>
+      </div>
 
       {/* Top-Left Floating Camera Mode & Lighting HUD */}
       <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">

@@ -45,16 +45,17 @@ export async function PATCH(request: NextRequest) {
     );
     if (!updated) return NextResponse.json({ error: 'Company not found' }, { status: 404 });
 
-    await AuditLogModel.create({
-      companyId: auth.company._id,
-      actorMembershipId: auth.membership._id,
-      action: 'COMPANY_SETTINGS_UPDATED',
-      targetType: 'Company',
-      targetId: auth.company._id.toString(),
-      metadata: parsed.data,
-    });
-
-    await notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() });
+    await Promise.all([
+      AuditLogModel.create({
+        companyId: auth.company._id,
+        actorMembershipId: auth.membership._id,
+        action: 'COMPANY_SETTINGS_UPDATED',
+        targetType: 'Company',
+        targetId: auth.company._id.toString(),
+        metadata: parsed.data,
+      }),
+      notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() }),
+    ]);
 
     return NextResponse.json({ company: serializeCompany(updated) });
   } catch (err) {

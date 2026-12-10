@@ -73,8 +73,15 @@ interface OfficeStoreState {
   setDeafened: (deafened: boolean) => void;
   setParticipantVolume: (membershipId: string, volume: number) => void;
 
-  applyPresenceSnapshot: (list: PresenceStateDTO[], pendingKnocks: KnockRequestDTO[]) => void;
+  applyPresenceSnapshot: (
+    list: PresenceStateDTO[],
+    pendingKnocks: KnockRequestDTO[],
+    options?: { preserveSelf?: boolean },
+  ) => void;
   upsertPresence: (member: PresenceStateDTO) => void;
+  patchSelfPresence: (patch: Partial<PresenceStateDTO>) => void;
+  upsertRoom: (room: RoomDTO) => void;
+  updateSelfMembership: (membership: MembershipDTO) => void;
 
   setActiveRoomSession: (params: {
     roomId: string | null;
@@ -83,6 +90,8 @@ interface OfficeStoreState {
     messages?: RoomMessageDTO[];
   }) => void;
   appendRoomMessage: (msg: RoomMessageDTO) => void;
+  replaceOptimisticMessage: (roomId: string, tempId: string, serverMsg: RoomMessageDTO) => void;
+  removeRoomMessage: (roomId: string, messageId: string) => void;
   updateRoomMessage: (msg: RoomMessageDTO) => void;
   prependRoomMessages: (roomId: string, older: RoomMessageDTO[]) => void;
 
@@ -147,13 +156,16 @@ export const useOfficeStore = create<OfficeStoreState>((set) => ({
       participantVolumes: { ...state.participantVolumes, [membershipId]: volume },
     })),
 
-  applyPresenceSnapshot: (list, pendingKnocks) =>
+  applyPresenceSnapshot: (list, pendingKnocks, options) =>
     set((state) => {
       const map: Record<string, PresenceStateDTO> = {};
       for (const p of list) {
         map[p.membershipId] = p;
       }
       const selfId = state.membership?.id;
+      if (options?.preserveSelf && selfId && state.presenceByMemberId[selfId]) {
+        map[selfId] = state.presenceByMemberId[selfId]!;
+      }
       const selfPresence = selfId ? map[selfId] : undefined;
       return {
         presenceByMemberId: map,
@@ -173,6 +185,77 @@ export const useOfficeStore = create<OfficeStoreState>((set) => ({
         ...(isSelf
           ? {
               lastWorkRoomId: member.lastWorkRoomId ?? state.lastWorkRoomId,
+            }
+          : {}),
+      };
+    }),
+
+  patchSelfPresence: (patch) =>
+    set((state) => {
+      const m = state.membership;
+      if (!m) return state;
+      const existing = state.presenceByMemberId[m.id];
+      const base: PresenceStateDTO = existing ?? {
+        membershipId: m.id,
+        userId: m.userId,
+        fullName: m.user.fullName,
+        avatarUrl: m.user.avatarUrl ?? null,
+        avatarConfig: m.user.avatarConfig ?? null,
+        jobTitle: m.jobTitle,
+        roleName: m.role?.name ?? 'Member',
+        departmentName: m.department?.name ?? null,
+        online: true,
+        roomId: state.activeRoomId,
+        seatId: null,
+        entryMode: state.activeEntryMode,
+        joinedAt: null,
+        lastWorkRoomId: state.lastWorkRoomId,
+        status: 'AVAILABLE',
+        manualStatus: false,
+        statusMessage: '',
+        isMuted: state.isMuted,
+        isDeafened: state.isDeafened,
+        isSpeaking: false,
+      };
+      const next: PresenceStateDTO = { ...base, ...patch };
+      return {
+        presenceByMemberId: {
+          ...state.presenceByMemberId,
+          [m.id]: next,
+        },
+        lastWorkRoomId:
+          patch.lastWorkRoomId !== undefined ? patch.lastWorkRoomId : state.lastWorkRoomId,
+      };
+    }),
+
+  upsertRoom: (room) =>
+    set((state) => {
+      const exists = state.rooms.some((r) => r.id === room.id);
+      return {
+        rooms: exists
+          ? state.rooms.map((r) => (r.id === room.id ? { ...r, ...room } : r))
+          : [...state.rooms, room],
+      };
+    }),
+
+  updateSelfMembership: (membership) =>
+    set((state) => {
+      const existingPresence = state.presenceByMemberId[membership.id];
+      return {
+        membership,
+        directory: state.directory.map((d) => (d.id === membership.id ? membership : d)),
+        ...(existingPresence
+          ? {
+              presenceByMemberId: {
+                ...state.presenceByMemberId,
+                [membership.id]: {
+                  ...existingPresence,
+                  fullName: membership.user.fullName,
+                  avatarUrl: membership.user.avatarUrl ?? null,
+                  avatarConfig: membership.user.avatarConfig ?? null,
+                  jobTitle: membership.jobTitle,
+                },
+              },
             }
           : {}),
       };
@@ -198,6 +281,35 @@ export const useOfficeStore = create<OfficeStoreState>((set) => ({
         messagesByRoomId: {
           ...state.messagesByRoomId,
           [msg.roomId]: [...prev, msg],
+        },
+      };
+    }),
+
+  replaceOptimisticMessage: (roomId, tempId, serverMsg) =>
+    set((state) => {
+      const prev = state.messagesByRoomId[roomId] ?? [];
+      const alreadyHasReal = prev.some((m) => m.id === serverMsg.id);
+      const next = alreadyHasReal
+        ? prev.filter((m) => m.id !== tempId)
+        : prev.map((m) => (m.id === tempId ? serverMsg : m));
+      if (!alreadyHasReal && !prev.some((m) => m.id === tempId)) {
+        next.push(serverMsg);
+      }
+      return {
+        messagesByRoomId: {
+          ...state.messagesByRoomId,
+          [roomId]: next,
+        },
+      };
+    }),
+
+  removeRoomMessage: (roomId, messageId) =>
+    set((state) => {
+      const prev = state.messagesByRoomId[roomId] ?? [];
+      return {
+        messagesByRoomId: {
+          ...state.messagesByRoomId,
+          [roomId]: prev.filter((m) => m.id !== messageId),
         },
       };
     }),

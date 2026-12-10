@@ -2,13 +2,13 @@ import { NextRequest } from 'next/server';
 import type { PresenceStateDTO } from '@vo/shared';
 import { getAuthContext } from '@/lib/auth';
 import { isLiveKitConfigured } from '@/lib/livekitServer';
-import { publishCompanyEvent, subscribeCompanyEvents } from '@/lib/redisClient';
+import { subscribeCompanyEvents } from '@/lib/redisClient';
 import {
   getCompanyPresence,
   getPendingKnocksForRoom,
-  getPresence,
   refreshPresenceTtl,
   upsertPresence,
+  upsertPresenceAndPublish,
 } from '@/lib/realtimeState';
 
 export const runtime = 'nodejs';
@@ -28,10 +28,15 @@ export async function GET(request: NextRequest) {
   const membershipId = auth.membership._id.toString();
   const isObserverOnly = request.nextUrl.searchParams.get('observer') === '1';
 
-  // Ensure employee is registered online unless connecting as passive Admin dashboard observer
-  let currentPresence = await getPresence(companyId, membershipId);
+  // Fetch company presence once (covers both self lookup and initial snapshot)
+  const existingSnapshot = await getCompanyPresence(companyId);
+  let currentPresence: PresenceStateDTO | null =
+    existingSnapshot.find((p) => p.membershipId === membershipId) ?? null;
+
+  let snapshotPresence = existingSnapshot;
+  let wasOffline = false;
   if (!isObserverOnly) {
-    const wasOffline = !currentPresence || !currentPresence.online;
+    wasOffline = !currentPresence || !currentPresence.online;
     currentPresence = {
       membershipId,
       userId: auth.user._id.toString(),
@@ -58,17 +63,18 @@ export async function GET(request: NextRequest) {
       isSpeaking: false,
     };
 
-    await upsertPresence(companyId, currentPresence);
-    if (wasOffline) {
-      await publishCompanyEvent(companyId, {
-        type: 'office:presence_delta',
-        payload: { member: currentPresence },
-      });
-    }
+    snapshotPresence = [
+      ...existingSnapshot.filter((p) => p.membershipId !== membershipId),
+      currentPresence,
+    ];
   }
 
-  const [snapshotPresence, pendingKnocks] = await Promise.all([
-    getCompanyPresence(companyId),
+  const [, pendingKnocks] = await Promise.all([
+    !isObserverOnly && currentPresence
+      ? wasOffline
+        ? upsertPresenceAndPublish(companyId, currentPresence)
+        : upsertPresence(companyId, currentPresence)
+      : Promise.resolve(),
     currentPresence?.roomId
       ? getPendingKnocksForRoom(companyId, currentPresence.roomId)
       : Promise.resolve([]),

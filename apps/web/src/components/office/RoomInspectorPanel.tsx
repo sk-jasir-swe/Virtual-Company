@@ -51,7 +51,6 @@ export function RoomInspectorPanel({
 }: RoomInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<'chat' | 'people'>('chat');
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
   const [replyTarget, setReplyTarget] = useState<RoomMessageDTO | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -81,18 +80,15 @@ export function RoomInspectorPanel({
     );
   }
 
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || sending) return;
-    setSending(true);
-    try {
-      await onSendMessage(text, replyTarget?.id ?? null);
-      setDraft('');
-      setReplyTarget(null);
-    } finally {
-      setSending(false);
-    }
+    if (!text) return;
+    const replyId = replyTarget?.id ?? null;
+    // Clear composer immediately for 0ms chat responsiveness (optimistic message appended right away)
+    setDraft('');
+    setReplyTarget(null);
+    void onSendMessage(text, replyId);
   }
 
   async function handleLoadOlder() {
@@ -376,7 +372,7 @@ export function RoomInspectorPanel({
                 />
                 <button
                   type="submit"
-                  disabled={!draft.trim() || sending}
+                  disabled={!draft.trim()}
                   className="h-8 w-8 shrink-0 rounded-md bg-ink-900 text-paper-50 flex items-center justify-center hover:bg-ink-700 disabled:opacity-40 transition-colors"
                 >
                   <Send className="h-3.5 w-3.5" />
