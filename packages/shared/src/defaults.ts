@@ -1,7 +1,9 @@
 import type {
   AttendanceSettings,
+  CompanyHrmsSettings,
   CompanyIntegrationsSettings,
   CompanySettings,
+  EmployeeHrProfile,
   EmployeeStatus,
   RoomAccessType,
   RoomChatConfig,
@@ -20,7 +22,63 @@ export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
   timezone: 'Asia/Kolkata',
   promptOnFirstRoomJoin: true,
   weekOffDays: [0, 6],
+  minBreakMinutes: 5,
+  maxBreakMinutes: 30,
+  maxDailyBreakMinutes: 60,
+  maxBreaksPerDay: 4,
+  paidBreakMinutes: 30,
 };
+
+export const DEFAULT_HRMS_SETTINGS: CompanyHrmsSettings = {
+  currency: 'INR',
+  payCycleDay: 1,
+  workingDaysPerMonth: 22,
+  defaultPfPercent: 12,
+  defaultProfessionalTax: 200,
+  leaveQuotas: {
+    CASUAL: 12,
+    SICK: 8,
+    EARNED: 15,
+    WFH: 24,
+    UNPAID: 30,
+  },
+};
+
+export const DEFAULT_EMPLOYEE_HR_PROFILE: EmployeeHrProfile = {
+  employeeCode: null,
+  managerMembershipId: null,
+  joiningDate: null,
+  employmentType: 'FULL_TIME',
+  workLocation: 'Remote',
+  phone: '',
+  emergencyContact: '',
+  salaryStructure: {
+    basicMonthly: 0,
+    hraMonthly: 0,
+    specialAllowanceMonthly: 0,
+    pfDeductionMonthly: 0,
+    taxDeductionMonthly: 0,
+    otherDeductionsMonthly: 0,
+    bankAccountMasked: '',
+    panMasked: '',
+  },
+};
+
+export const DEFAULT_ONBOARDING_TEMPLATE = [
+  { title: 'Submit ID proof, PAN & bank details for payroll', category: 'Documents', ownerRole: 'EMPLOYEE' as const },
+  { title: 'Sign offer letter & company handbook acknowledgement', category: 'Compliance', ownerRole: 'EMPLOYEE' as const },
+  { title: 'Assign reporting manager & department work room', category: 'Workspace', ownerRole: 'HR' as const },
+  { title: 'Configure work laptop / IT accounts & asset tag', category: 'IT & Assets', ownerRole: 'IT' as const },
+  { title: 'Schedule Week-1 intro & 30-60-90 day goals', category: 'Culture', ownerRole: 'HR' as const },
+];
+
+export const DEFAULT_OFFBOARDING_TEMPLATE = [
+  { title: 'Complete knowledge transfer & project handover', category: 'Handover', ownerRole: 'EMPLOYEE' as const },
+  { title: 'Collect company laptop, ID card & assigned assets', category: 'IT & Assets', ownerRole: 'IT' as const },
+  { title: 'Revoke workspace room access & external accounts', category: 'Security', ownerRole: 'IT' as const },
+  { title: 'Conduct exit interview & collect feedback', category: 'HR', ownerRole: 'HR' as const },
+  { title: 'Finalize attendance, leave encashment & F&F payroll', category: 'Payroll', ownerRole: 'HR' as const },
+];
 
 export const DEFAULT_INTEGRATIONS_SETTINGS: CompanyIntegrationsSettings = {
   slackWebhookUrl: null,
@@ -40,6 +98,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   defaultChatRetentionDays: 30,
   attendance: DEFAULT_ATTENDANCE_SETTINGS,
   integrations: DEFAULT_INTEGRATIONS_SETTINGS,
+  hrms: DEFAULT_HRMS_SETTINGS,
 };
 
 export interface DefaultRoleTemplate {

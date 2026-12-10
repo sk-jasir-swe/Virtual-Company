@@ -157,6 +157,13 @@ export function AdminAttendancePanel({
     initialSettings.promptOnFirstRoomJoin,
   );
   const [weekOffDays, setWeekOffDays] = useState<number[]>(initialSettings.weekOffDays ?? [0, 6]);
+  const [minBreakMinutes, setMinBreakMinutes] = useState(initialSettings.minBreakMinutes ?? 5);
+  const [maxBreakMinutes, setMaxBreakMinutes] = useState(initialSettings.maxBreakMinutes ?? 30);
+  const [maxDailyBreakMinutes, setMaxDailyBreakMinutes] = useState(
+    initialSettings.maxDailyBreakMinutes ?? 60,
+  );
+  const [maxBreaksPerDay, setMaxBreaksPerDay] = useState(initialSettings.maxBreaksPerDay ?? 4);
+  const [paidBreakMinutes, setPaidBreakMinutes] = useState(initialSettings.paidBreakMinutes ?? 30);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const loadDaily = useCallback(async (date: string) => {
@@ -182,6 +189,13 @@ export function AdminAttendancePanel({
         setTimezone(s.timezone);
         setPromptOnFirstRoomJoin(s.promptOnFirstRoomJoin);
         if (Array.isArray(s.weekOffDays)) setWeekOffDays(s.weekOffDays);
+        if (typeof s.minBreakMinutes === 'number') setMinBreakMinutes(s.minBreakMinutes);
+        if (typeof s.maxBreakMinutes === 'number') setMaxBreakMinutes(s.maxBreakMinutes);
+        if (typeof s.maxDailyBreakMinutes === 'number') {
+          setMaxDailyBreakMinutes(s.maxDailyBreakMinutes);
+        }
+        if (typeof s.maxBreaksPerDay === 'number') setMaxBreaksPerDay(s.maxBreaksPerDay);
+        if (typeof s.paidBreakMinutes === 'number') setPaidBreakMinutes(s.paidBreakMinutes);
       }
     } catch {
       setError('Network error loading attendance sheet');
@@ -358,6 +372,11 @@ export function AdminAttendancePanel({
               timezone,
               promptOnFirstRoomJoin,
               weekOffDays,
+              minBreakMinutes: Number(minBreakMinutes),
+              maxBreakMinutes: Number(maxBreakMinutes),
+              maxDailyBreakMinutes: Number(maxDailyBreakMinutes),
+              maxBreaksPerDay: Number(maxBreaksPerDay),
+              paidBreakMinutes: Number(paidBreakMinutes),
             },
           },
         }),
@@ -1059,6 +1078,106 @@ export function AdminAttendancePanel({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* HRMS Break Time Configuration */}
+          <div className="rounded-lg border border-[#DFCEBC] bg-[#FAF4ED]/70 p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Coffee className="h-4 w-4 text-[#7F5225]" />
+              <div>
+                <h3 className="text-xs font-semibold text-ink-900">
+                  Employee Break Time Configuration
+                </h3>
+                <p className="text-[11px] text-ink-500">
+                  Controls the &ldquo;Take a Break&rdquo; timer, minimum break length, and daily break limits.
+                </p>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Minimum Break Time (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  required
+                  value={minBreakMinutes}
+                  onChange={(e) => setMinBreakMinutes(Number(e.target.value))}
+                  className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 font-mono"
+                />
+                <p className="mt-1 text-[10px] text-ink-500">
+                  Minimum duration per break (0 = no minimum).
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Max Single Break (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={180}
+                  required
+                  value={maxBreakMinutes}
+                  onChange={(e) => setMaxBreakMinutes(Number(e.target.value))}
+                  className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 font-mono"
+                />
+                <p className="mt-1 text-[10px] text-ink-500">
+                  Flags timer red if one break crosses this limit.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Max Daily Break Total (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={240}
+                  required
+                  value={maxDailyBreakMinutes}
+                  onChange={(e) => setMaxDailyBreakMinutes(Number(e.target.value))}
+                  className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 font-mono"
+                />
+                <p className="mt-1 text-[10px] text-ink-500">
+                  Total break allowance allowed across a full shift.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Max Breaks per Day
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  required
+                  value={maxBreaksPerDay}
+                  onChange={(e) => setMaxBreaksPerDay(Number(e.target.value))}
+                  className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Paid Break Allowance (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  required
+                  value={paidBreakMinutes}
+                  onChange={(e) => setPaidBreakMinutes(Number(e.target.value))}
+                  className="w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-xs text-ink-900 font-mono"
+                />
+              </div>
             </div>
           </div>
 

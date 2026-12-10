@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { CompanyHolidayModel, LeaveRequestModel, connectDB } from '@vo/db';
+import { CompanyHolidayModel, CompanyModel, LeaveRequestModel, connectDB } from '@vo/db';
 import { createLeaveRequestSchema } from '@vo/shared';
 import { resolveAuthClaims } from '@/lib/auth';
+import { computeLeaveBalances } from '@/lib/hrms';
 import { publishCompanyEvent } from '@/lib/redisClient';
-import { serializeCompanyHoliday, serializeLeaveRequest } from '@/lib/serializers';
+import {
+  resolveHrmsSettings,
+  serializeCompanyHoliday,
+  serializeLeaveRequest,
+} from '@/lib/serializers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,14 +28,21 @@ export async function GET() {
     await connectDB();
     const { companyId, membershipId } = claims;
 
-    const [leaves, holidays] = await Promise.all([
-      LeaveRequestModel.find({ companyId, membershipId }).sort({ startDate: -1 }).limit(40),
+    const [leaves, holidays, company] = await Promise.all([
+      LeaveRequestModel.find({ companyId, membershipId }).sort({ startDate: -1 }).limit(60),
       CompanyHolidayModel.find({ companyId }).sort({ date: 1 }),
+      CompanyModel.findById(companyId),
     ]);
+
+    const hrmsSettings = resolveHrmsSettings(company?.settings?.hrms);
+    const currentYear = String(new Date().getFullYear());
+    const balances = computeLeaveBalances(leaves, hrmsSettings.leaveQuotas, currentYear);
 
     return NextResponse.json({
       leaves: leaves.map((l) => serializeLeaveRequest(l)),
       holidays: holidays.map(serializeCompanyHoliday),
+      balances,
+      quotas: hrmsSettings.leaveQuotas,
     });
   } catch (err) {
     console.error('[GET /api/leaves]', err);

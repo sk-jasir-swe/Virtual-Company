@@ -6,6 +6,7 @@ import {
   Activity,
   Armchair,
   ArrowLeft,
+  Briefcase,
   Building2,
   Check,
   Clock,
@@ -727,6 +728,14 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
               ADMIN CONSOLE
             </span>
           </div>
+          <div className="h-4 w-[1px] bg-paper-300" />
+          <Link
+            href={`/w/${companySlug}/hrms`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1.5 text-xs font-semibold text-studio-emerald hover:bg-[#DCF0E4]"
+          >
+            <Briefcase className="h-3.5 w-3.5" />
+            HRMS Suite
+          </Link>
         </div>
 
         {notice && (

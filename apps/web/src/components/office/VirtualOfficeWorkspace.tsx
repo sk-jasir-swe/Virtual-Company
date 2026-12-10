@@ -8,6 +8,7 @@ import {
   Bell,
   BellOff,
   Box,
+  Briefcase,
   Building2,
   Calendar,
   ClipboardList,
@@ -44,7 +45,7 @@ import {
   type RoomMessageDTO,
   type WhiteboardStrokeDTO,
 } from '@vo/shared';
-import { hasAnyAdminPermission } from '@vo/rbac';
+import { canManageHrms, hasAnyAdminPermission } from '@vo/rbac';
 import {
   VirtualOfficeAudioEngine,
   type AudioDeviceOption,
@@ -83,6 +84,7 @@ import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
 import { RoomScheduleModal } from './RoomScheduleModal';
 import { StandupTasksModal } from './StandupTasksModal';
+import { TakeBreakControl } from './TakeBreakControl';
 import { getRoomTheme } from './roomGeometry';
 
 const OfficeFloor3D = dynamic(
@@ -1471,6 +1473,94 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     });
   }, [store.membership]);
 
+  const isHrmsLeadership = useMemo(() => {
+    if (!store.membership?.role) return false;
+    return canManageHrms({
+      statusState: store.membership.statusState,
+      isSystemAdmin: store.membership.role.isSystemAdmin,
+      workspacePermissions: store.membership.role.workspacePermissions,
+      roleName: store.membership.role.name,
+      roleSlug: store.membership.role.slug,
+      hierarchyLevel: store.membership.role.hierarchyLevel,
+    });
+  }, [store.membership]);
+
+  const handleStartBreak = useCallback(
+    async (label: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/attendance/break', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'START', label }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          useOfficeStore.getState().pushToast({
+            tone: 'warning',
+            title: 'Break policy limit',
+            description: data.error ?? 'Unable to start break.',
+          });
+          return { ok: false, error: data.error };
+        }
+        if (data.record) upsertAttendanceRecordLocal(data.record as AttendanceRecordDTO);
+        if (data.settings) setAttendanceSettings(data.settings as AttendanceSettings);
+        useOfficeStore.getState().patchSelfPresence({
+          status: 'ON_BREAK',
+          manualStatus: true,
+          statusMessage: `On ${label}`,
+        });
+        useOfficeStore.getState().pushToast({
+          tone: 'neutral',
+          title: `Break started (${label})`,
+          description: `Minimum ${data.settings?.minBreakMinutes ?? 5}m · Max ${data.settings?.maxBreakMinutes ?? 30}m`,
+        });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error starting break' };
+      }
+    },
+    [upsertAttendanceRecordLocal],
+  );
+
+  const handleEndBreak = useCallback(
+    async (
+      forceEnd = false,
+    ): Promise<{ ok: boolean; error?: string; code?: string; remainingSeconds?: number }> => {
+      try {
+        const res = await fetch('/api/attendance/break', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'END', forceEnd }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            error: data.error,
+            code: data.code,
+            remainingSeconds: data.remainingSeconds,
+          };
+        }
+        if (data.record) upsertAttendanceRecordLocal(data.record as AttendanceRecordDTO);
+        if (data.settings) setAttendanceSettings(data.settings as AttendanceSettings);
+        useOfficeStore.getState().patchSelfPresence({
+          status: 'WORKING',
+          manualStatus: false,
+          statusMessage: '',
+        });
+        useOfficeStore.getState().pushToast({
+          tone: 'success',
+          title: 'Welcome back from break',
+          description: `Break logged: ${data.breakDurationMinutes ?? 1}m`,
+        });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error ending break' };
+      }
+    },
+    [upsertAttendanceRecordLocal],
+  );
+
   const canManageRooms = useMemo(() => {
     if (!store.membership?.role) return false;
     return (
@@ -1706,6 +1796,18 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             )}
           </div>
 
+          {/* Dedicated 1-Click Employee "Take a Break" Timer Control */}
+          <div className="hidden lg:block">
+            <TakeBreakControl
+              attendanceToday={attendanceToday}
+              settings={attendanceSettings}
+              isOnBreak={isAttendanceOnBreak}
+              onStartBreak={handleStartBreak}
+              onEndBreak={handleEndBreak}
+              placement="top"
+            />
+          </div>
+
           <span
             title={store.socketConnected ? 'Realtime connected' : 'Syncing realtime stream...'}
             className={cn(
@@ -1852,6 +1954,25 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               <span className="hidden md:inline">New Room</span>
             </button>
           )}
+
+          {/* Dedicated Bundled HRMS Section (Full Suite for HR / Manager / CEO; My HR for Employees) */}
+          <Link
+            href={`/w/${store.company.slug}/hrms`}
+            title={
+              isHrmsLeadership
+                ? 'Open Full HRMS Suite (Attendance, Break Rules, Leaves, Payroll, Assets, Appraisals)'
+                : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
+            }
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors',
+              isHrmsLeadership
+                ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
+                : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
+            )}
+          >
+            <Briefcase className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{isHrmsLeadership ? 'HRMS' : 'My HR'}</span>
+          </Link>
 
           {canAccessAdmin && (
             <Link
@@ -2112,11 +2233,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         onLeaveRoom={() => void leaveRoom()}
         onOpenProfile={() => setProfileOpen(true)}
         attendanceToday={attendanceToday}
+        attendanceSettings={attendanceSettings}
         attendanceWorkMinutes={liveAttendance.workMinutes}
         attendanceOnBreak={isAttendanceOnBreak}
         missedClockOutCount={missedClockOutCount}
         onClockIn={() => void handleClockIn()}
         onClockOut={() => void handleClockOut()}
+        onStartBreak={handleStartBreak}
+        onEndBreak={handleEndBreak}
         onOpenAttendance={() => setAttendanceOpen(true)}
         isSharingScreen={screenShare.active && screenShare.isLocal}
         onToggleScreenShare={

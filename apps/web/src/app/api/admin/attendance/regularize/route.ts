@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AttendanceRecordModel, AuditLogModel } from '@vo/db';
 import { reviewRegularizationSchema } from '@vo/shared';
-import { getAuthContext, requirePermissionOr403 } from '@/lib/auth';
+import { getAuthContext } from '@/lib/auth';
+import { isHrmsManager } from '@/lib/hrms';
 import {
   getCompanyAttendanceSettings,
   recalculateAttendanceRecord,
@@ -17,8 +18,9 @@ export async function PATCH(request: NextRequest) {
     const [auth, body] = await Promise.all([getAuthContext(), request.json()]);
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const forbidden = requirePermissionOr403(auth, 'manageEmployees');
-    if (forbidden) return forbidden;
+    if (!isHrmsManager(auth)) {
+      return NextResponse.json({ error: 'HR, Manager, or CEO role required' }, { status: 403 });
+    }
 
     const parsed = reviewRegularizationSchema.safeParse(body);
     if (!parsed.success) {

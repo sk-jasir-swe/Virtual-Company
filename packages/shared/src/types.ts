@@ -70,6 +70,233 @@ export interface AttendanceSettings {
   timezone: string; // IANA timezone, e.g. "Asia/Kolkata"
   promptOnFirstRoomJoin: boolean;
   weekOffDays?: number[]; // 0=Sun..6=Sat, default [0, 6]
+  minBreakMinutes?: number; // Minimum break duration per break (default 5)
+  maxBreakMinutes?: number; // Max single break duration (default 30)
+  maxDailyBreakMinutes?: number; // Max total break minutes per day (default 60)
+  maxBreaksPerDay?: number; // Max breaks allowed per shift (default 4)
+  paidBreakMinutes?: number; // Paid break allowance (default 30)
+}
+
+export interface CompanyHrmsSettings {
+  currency: 'INR' | 'USD' | 'EUR' | 'GBP';
+  payCycleDay: number; // 1..31
+  workingDaysPerMonth: number; // default 22
+  defaultPfPercent: number; // default 12
+  defaultProfessionalTax: number; // default 200
+  leaveQuotas: Record<LeaveType, number>;
+}
+
+export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'INTERN';
+
+export interface SalaryStructure {
+  basicMonthly: number;
+  hraMonthly: number;
+  specialAllowanceMonthly: number;
+  pfDeductionMonthly: number;
+  taxDeductionMonthly: number;
+  otherDeductionsMonthly: number;
+  bankAccountMasked: string;
+  panMasked: string;
+}
+
+export interface EmployeeHrProfile {
+  employeeCode: string | null;
+  managerMembershipId: string | null;
+  joiningDate: string | null; // YYYY-MM-DD
+  employmentType: EmploymentType;
+  workLocation: string;
+  phone: string;
+  emergencyContact: string;
+  salaryStructure: SalaryStructure;
+}
+
+export interface LeaveBalanceDTO {
+  type: LeaveType;
+  quota: number;
+  used: number;
+  pending: number;
+  remaining: number;
+}
+
+export type PayrollStatus = 'DRAFT' | 'APPROVED' | 'PAID';
+
+export interface PayrollRecordDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  month: string; // YYYY-MM
+  currency: string;
+  basicPay: number;
+  hraPay: number;
+  specialAllowance: number;
+  bonus: number;
+  grossPay: number;
+  pfDeduction: number;
+  taxDeduction: number;
+  otherDeductions: number;
+  lopDays: number;
+  lopDeduction: number;
+  totalDeductions: number;
+  netPay: number;
+  presentDays: number;
+  halfDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  workingDays: number;
+  status: PayrollStatus;
+  paidAt: string | null;
+  notes: string;
+  createdAt: string;
+  member?: {
+    fullName: string;
+    email: string;
+    jobTitle: string;
+    roleName: string;
+    departmentName: string | null;
+    employeeCode: string | null;
+    bankAccountMasked: string;
+    panMasked: string;
+  };
+}
+
+export type ExpenseCategory = 'TRAVEL' | 'FOOD' | 'EQUIPMENT' | 'INTERNET' | 'SOFTWARE' | 'OTHER';
+export type ExpenseStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REIMBURSED';
+
+export interface ExpenseClaimDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  category: ExpenseCategory;
+  title: string;
+  description: string;
+  amount: number;
+  currency: string;
+  expenseDate: string; // YYYY-MM-DD
+  receiptRef: string;
+  status: ExpenseStatus;
+  reviewedByMembershipId: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  member?: {
+    fullName: string;
+    email: string;
+    jobTitle: string;
+    departmentName: string | null;
+  };
+}
+
+export type AssetCategory = 'LAPTOP' | 'MONITOR' | 'PHONE' | 'ACCESSORY' | 'ID_CARD' | 'OTHER';
+export type AssetCondition = 'NEW' | 'GOOD' | 'FAIR' | 'REPAIR';
+export type AssetStatus = 'AVAILABLE' | 'ASSIGNED' | 'MAINTENANCE' | 'RETIRED';
+
+export interface CompanyAssetDTO {
+  id: string;
+  companyId: string;
+  assetTag: string;
+  name: string;
+  category: AssetCategory;
+  serialNumber: string;
+  condition: AssetCondition;
+  status: AssetStatus;
+  assignedMembershipId: string | null;
+  assignedMemberName: string | null;
+  assignedAt: string | null;
+  notes: string;
+  createdAt: string;
+}
+
+export interface ChecklistItemDTO {
+  id: string;
+  title: string;
+  category: string;
+  ownerRole: 'HR' | 'EMPLOYEE' | 'IT';
+  completed: boolean;
+  completedAt: string | null;
+}
+
+export interface OnboardingChecklistDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  memberName: string;
+  memberJobTitle: string;
+  type: 'ONBOARDING' | 'OFFBOARDING';
+  targetDate: string | null;
+  status: 'IN_PROGRESS' | 'COMPLETED';
+  items: ChecklistItemDTO[];
+  createdAt: string;
+}
+
+export type GoalStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'DEFERRED';
+
+export interface PerformanceGoalDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  memberName: string;
+  memberJobTitle: string;
+  cycle: string; // e.g. "2026-Q4"
+  title: string;
+  description: string;
+  targetMetric: string;
+  progressPercent: number;
+  status: GoalStatus;
+  selfReview: string;
+  managerRating: number | null; // 1..5
+  managerFeedback: string;
+  reviewedByName: string | null;
+  updatedAt: string;
+}
+
+export type HrPolicyCategory =
+  | 'GENERAL'
+  | 'LEAVE'
+  | 'ATTENDANCE'
+  | 'PAYROLL'
+  | 'CODE_OF_CONDUCT'
+  | 'REMOTE_WORK';
+
+export interface HrPolicyDocDTO {
+  id: string;
+  companyId: string;
+  title: string;
+  category: HrPolicyCategory;
+  version: string;
+  summary: string;
+  content: string;
+  effectiveDate: string;
+  updatedByName: string;
+  updatedAt: string;
+}
+
+export type HrTicketCategory =
+  | 'PAYROLL'
+  | 'LEAVE'
+  | 'ATTENDANCE'
+  | 'ASSET_IT'
+  | 'POLICY'
+  | 'GRIEVANCE'
+  | 'OTHER';
+export type HrTicketPriority = 'LOW' | 'MEDIUM' | 'HIGH';
+export type HrTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+
+export interface HrTicketDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  memberName: string;
+  memberEmail: string;
+  category: HrTicketCategory;
+  subject: string;
+  description: string;
+  priority: HrTicketPriority;
+  status: HrTicketStatus;
+  resolutionNote: string;
+  resolvedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CompanyIntegrationsSettings {
@@ -233,6 +460,7 @@ export interface AttendanceBreakDTO {
   startedAt: string;
   endedAt: string | null;
   reason: AttendanceBreakReason;
+  label?: string;
   durationMinutes: number;
 }
 
@@ -284,6 +512,7 @@ export interface CompanySettings {
   defaultChatRetentionDays: number | null;
   attendance?: AttendanceSettings;
   integrations?: CompanyIntegrationsSettings;
+  hrms?: CompanyHrmsSettings;
 }
 
 export interface RoomChatConfig {
@@ -349,6 +578,7 @@ export interface MembershipDTO {
   defaultRoomId: string | null;
   statusState: 'ACTIVE' | 'SUSPENDED';
   joinedAt: string;
+  hrProfile?: EmployeeHrProfile;
   user: UserProfileDTO;
   role?: RoleDTO;
   department?: DepartmentDTO | null;

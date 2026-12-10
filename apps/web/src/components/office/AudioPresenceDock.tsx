@@ -16,10 +16,16 @@ import {
   User,
   VolumeX,
 } from 'lucide-react';
-import type { AttendanceRecordDTO, EmployeeStatus, RoomDTO } from '@vo/shared';
+import type {
+  AttendanceRecordDTO,
+  AttendanceSettings,
+  EmployeeStatus,
+  RoomDTO,
+} from '@vo/shared';
 import type { AudioConnectionStatus, AudioDeviceOption } from '@/lib/audioEngine';
 import { cn, STATUS_META } from '@/lib/cn';
 import { formatDurationCompact } from './AttendanceModal';
+import { TakeBreakControl } from './TakeBreakControl';
 
 interface AudioPresenceDockProps {
   currentRoom: RoomDTO | null;
@@ -43,11 +49,19 @@ interface AudioPresenceDockProps {
   onLeaveRoom: () => void;
   onOpenProfile: () => void;
   attendanceToday?: AttendanceRecordDTO | null;
+  attendanceSettings?: AttendanceSettings;
   attendanceWorkMinutes?: number;
   attendanceOnBreak?: boolean;
   missedClockOutCount?: number;
   onClockIn?: () => void;
   onClockOut?: () => void;
+  onStartBreak?: (label: string) => Promise<{ ok: boolean; error?: string }>;
+  onEndBreak?: (forceEnd?: boolean) => Promise<{
+    ok: boolean;
+    error?: string;
+    code?: string;
+    remainingSeconds?: number;
+  }>;
   onOpenAttendance?: () => void;
   isSharingScreen?: boolean;
   onToggleScreenShare?: () => void;
@@ -83,11 +97,14 @@ export function AudioPresenceDock({
   onLeaveRoom,
   onOpenProfile,
   attendanceToday,
+  attendanceSettings,
   attendanceWorkMinutes = 0,
   attendanceOnBreak = false,
   missedClockOutCount = 0,
   onClockIn,
   onClockOut,
+  onStartBreak,
+  onEndBreak,
   onOpenAttendance,
   isSharingScreen = false,
   onToggleScreenShare,
@@ -292,8 +309,19 @@ export function AudioPresenceDock({
         </div>
       </div>
 
-      {/* Right: Attendance Clock In/Out, Profile & Leave Room */}
+      {/* Right: Attendance Clock In/Out, Take a Break, Profile & Leave Room */}
       <div className="flex items-center gap-2">
+        {attendanceToday?.isClockedIn && attendanceSettings && onStartBreak && onEndBreak && (
+          <TakeBreakControl
+            attendanceToday={attendanceToday}
+            settings={attendanceSettings}
+            isOnBreak={attendanceOnBreak}
+            onStartBreak={onStartBreak}
+            onEndBreak={onEndBreak}
+            placement="bottom"
+          />
+        )}
+
         {onOpenAttendance && onClockIn && onClockOut && (
           <div className="inline-flex items-center rounded-md border border-paper-300 bg-paper-50 overflow-hidden">
             <button

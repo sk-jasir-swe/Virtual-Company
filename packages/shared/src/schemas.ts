@@ -186,6 +186,182 @@ export const attendanceSettingsSchema = z.object({
   timezone: z.string().trim().min(2).max(64).optional(),
   promptOnFirstRoomJoin: z.boolean().optional(),
   weekOffDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  minBreakMinutes: z.number().int().min(0).max(60).optional(),
+  maxBreakMinutes: z.number().int().min(5).max(180).optional(),
+  maxDailyBreakMinutes: z.number().int().min(10).max(240).optional(),
+  maxBreaksPerDay: z.number().int().min(1).max(12).optional(),
+  paidBreakMinutes: z.number().int().min(0).max(120).optional(),
+});
+
+export const companyHrmsSettingsSchema = z.object({
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
+  payCycleDay: z.number().int().min(1).max(31).optional(),
+  workingDaysPerMonth: z.number().int().min(15).max(31).optional(),
+  defaultPfPercent: z.number().min(0).max(30).optional(),
+  defaultProfessionalTax: z.number().min(0).max(10000).optional(),
+  leaveQuotas: z
+    .object({
+      CASUAL: z.number().int().min(0).max(60).optional(),
+      SICK: z.number().int().min(0).max(60).optional(),
+      EARNED: z.number().int().min(0).max(90).optional(),
+      WFH: z.number().int().min(0).max(365).optional(),
+      UNPAID: z.number().int().min(0).max(365).optional(),
+    })
+    .optional(),
+});
+
+export const takeBreakSchema = z.object({
+  action: z.enum(['START', 'END']),
+  label: z.string().trim().max(40).optional(),
+  forceEnd: z.boolean().optional(),
+});
+
+export const updateEmployeeHrProfileSchema = z.object({
+  membershipId: z.string().min(1),
+  jobTitle: z.string().trim().min(2).max(80).optional(),
+  departmentId: z.string().nullable().optional(),
+  employeeCode: z.string().trim().max(32).nullable().optional(),
+  managerMembershipId: z.string().nullable().optional(),
+  joiningDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Joining date must be YYYY-MM-DD')
+    .nullable()
+    .optional(),
+  employmentType: z.enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN']).optional(),
+  workLocation: z.string().trim().max(80).optional(),
+  phone: z.string().trim().max(32).optional(),
+  emergencyContact: z.string().trim().max(120).optional(),
+  salaryStructure: z
+    .object({
+      basicMonthly: z.number().min(0).max(50_000_000).optional(),
+      hraMonthly: z.number().min(0).max(50_000_000).optional(),
+      specialAllowanceMonthly: z.number().min(0).max(50_000_000).optional(),
+      pfDeductionMonthly: z.number().min(0).max(5_000_000).optional(),
+      taxDeductionMonthly: z.number().min(0).max(20_000_000).optional(),
+      otherDeductionsMonthly: z.number().min(0).max(5_000_000).optional(),
+      bankAccountMasked: z.string().trim().max(40).optional(),
+      panMasked: z.string().trim().max(40).optional(),
+    })
+    .optional(),
+});
+
+export const generatePayrollSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Month must be YYYY-MM'),
+});
+
+export const updatePayrollRecordSchema = z.object({
+  id: z.string().min(1),
+  bonus: z.number().min(0).max(50_000_000).optional(),
+  otherDeductions: z.number().min(0).max(50_000_000).optional(),
+  status: z.enum(['DRAFT', 'APPROVED', 'PAID']).optional(),
+  notes: z.string().trim().max(300).optional(),
+});
+
+export const createExpenseClaimSchema = z.object({
+  category: z.enum(['TRAVEL', 'FOOD', 'EQUIPMENT', 'INTERNET', 'SOFTWARE', 'OTHER']),
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(400).optional().default(''),
+  amount: z.number().positive().max(10_000_000),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  receiptRef: z.string().trim().max(200).optional().default(''),
+});
+
+export const reviewExpenseClaimSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(['APPROVED', 'REJECTED', 'REIMBURSED']),
+  reviewNote: z.string().trim().max(240).optional().default(''),
+});
+
+export const createAssetSchema = z.object({
+  assetTag: z.string().trim().min(2).max(40),
+  name: z.string().trim().min(2).max(100),
+  category: z.enum(['LAPTOP', 'MONITOR', 'PHONE', 'ACCESSORY', 'ID_CARD', 'OTHER']),
+  serialNumber: z.string().trim().max(80).optional().default(''),
+  condition: z.enum(['NEW', 'GOOD', 'FAIR', 'REPAIR']).optional().default('GOOD'),
+  assignedMembershipId: z.string().nullable().optional(),
+  notes: z.string().trim().max(240).optional().default(''),
+});
+
+export const updateAssetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(2).max(100).optional(),
+  condition: z.enum(['NEW', 'GOOD', 'FAIR', 'REPAIR']).optional(),
+  status: z.enum(['AVAILABLE', 'ASSIGNED', 'MAINTENANCE', 'RETIRED']).optional(),
+  assignedMembershipId: z.string().nullable().optional(),
+  notes: z.string().trim().max(240).optional(),
+});
+
+export const createChecklistSchema = z.object({
+  membershipId: z.string().min(1),
+  type: z.enum(['ONBOARDING', 'OFFBOARDING']),
+  targetDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  items: z
+    .array(
+      z.object({
+        title: z.string().trim().min(2).max(160),
+        category: z.string().trim().max(40).default('General'),
+        ownerRole: z.enum(['HR', 'EMPLOYEE', 'IT']).default('HR'),
+      }),
+    )
+    .min(1)
+    .max(30)
+    .optional(),
+});
+
+export const updateChecklistSchema = z.object({
+  id: z.string().min(1),
+  toggleItemId: z.string().optional(),
+  addItem: z
+    .object({
+      title: z.string().trim().min(2).max(160),
+      category: z.string().trim().max(40).default('General'),
+      ownerRole: z.enum(['HR', 'EMPLOYEE', 'IT']).default('HR'),
+    })
+    .optional(),
+});
+
+export const createGoalSchema = z.object({
+  membershipId: z.string().min(1),
+  cycle: z.string().trim().min(2).max(32),
+  title: z.string().trim().min(2).max(140),
+  description: z.string().trim().max(500).optional().default(''),
+  targetMetric: z.string().trim().max(120).optional().default(''),
+});
+
+export const updateGoalSchema = z.object({
+  id: z.string().min(1),
+  progressPercent: z.number().int().min(0).max(100).optional(),
+  status: z.enum(['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'DEFERRED']).optional(),
+  selfReview: z.string().trim().max(600).optional(),
+  managerRating: z.number().int().min(1).max(5).nullable().optional(),
+  managerFeedback: z.string().trim().max(600).optional(),
+});
+
+export const upsertHrPolicySchema = z.object({
+  id: z.string().optional(),
+  title: z.string().trim().min(2).max(140),
+  category: z.enum(['GENERAL', 'LEAVE', 'ATTENDANCE', 'PAYROLL', 'CODE_OF_CONDUCT', 'REMOTE_WORK']),
+  version: z.string().trim().min(1).max(24).default('1.0'),
+  summary: z.string().trim().min(2).max(240),
+  content: z.string().trim().min(5).max(8000),
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Effective date must be YYYY-MM-DD'),
+});
+
+export const createHrTicketSchema = z.object({
+  category: z.enum(['PAYROLL', 'LEAVE', 'ATTENDANCE', 'ASSET_IT', 'POLICY', 'GRIEVANCE', 'OTHER']),
+  subject: z.string().trim().min(3).max(140),
+  description: z.string().trim().min(5).max(1500),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional().default('MEDIUM'),
+});
+
+export const updateHrTicketSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']),
+  resolutionNote: z.string().trim().max(600).optional().default(''),
 });
 
 export const companyIntegrationsSchema = z.object({
@@ -289,6 +465,7 @@ export const updateCompanySettingsSchema = z.object({
       defaultChatRetentionDays: z.number().int().min(1).max(365).nullable().optional(),
       attendance: attendanceSettingsSchema.optional(),
       integrations: companyIntegrationsSchema.optional(),
+      hrms: companyHrmsSettingsSchema.optional(),
     })
     .optional(),
 });

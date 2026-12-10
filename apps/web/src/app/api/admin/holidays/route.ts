@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuditLogModel, CompanyHolidayModel } from '@vo/db';
 import { createHolidaySchema } from '@vo/shared';
-import { getAuthContext, requirePermissionOr403 } from '@/lib/auth';
+import { getAuthContext } from '@/lib/auth';
+import { isHrmsManager } from '@/lib/hrms';
 import { publishCompanyEvent } from '@/lib/redisClient';
 import { serializeCompanyHoliday } from '@/lib/serializers';
 
@@ -21,8 +22,9 @@ export async function POST(request: NextRequest) {
     const [auth, body] = await Promise.all([getAuthContext(), request.json()]);
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const forbidden = requirePermissionOr403(auth, 'manageEmployees');
-    if (forbidden) return forbidden;
+    if (!isHrmsManager(auth)) {
+      return NextResponse.json({ error: 'HR, Manager, or CEO role required' }, { status: 403 });
+    }
 
     const parsed = createHolidaySchema.safeParse(body);
     if (!parsed.success) {
@@ -65,8 +67,9 @@ export async function DELETE(request: NextRequest) {
   const auth = await getAuthContext();
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const forbidden = requirePermissionOr403(auth, 'manageEmployees');
-  if (forbidden) return forbidden;
+  if (!isHrmsManager(auth)) {
+    return NextResponse.json({ error: 'HR, Manager, or CEO role required' }, { status: 403 });
+  }
 
   const holidayId = request.nextUrl.searchParams.get('id');
   if (!holidayId) return NextResponse.json({ error: 'Holiday id is required' }, { status: 400 });

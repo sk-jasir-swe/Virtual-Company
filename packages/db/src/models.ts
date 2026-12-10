@@ -1,12 +1,24 @@
 import mongoose, { Schema, type Document, type Model, type Types } from 'mongoose';
 import type {
+  AssetCategory,
+  AssetCondition,
+  AssetStatus,
   AttendanceBreakReason,
   AttendanceStatus,
   CompanySettings,
+  EmployeeHrProfile,
   EmployeeStatus,
+  ExpenseCategory,
+  ExpenseStatus,
+  GoalStatus,
+  HrPolicyCategory,
+  HrTicketCategory,
+  HrTicketPriority,
+  HrTicketStatus,
   HumanAvatarConfig,
   LeaveStatus,
   LeaveType,
+  PayrollStatus,
   PermissionTargetType,
   RoomAccessType,
   RoomChatConfig,
@@ -19,6 +31,8 @@ import type {
 import {
   DEFAULT_ATTENDANCE_SETTINGS,
   DEFAULT_COMPANY_SETTINGS,
+  DEFAULT_EMPLOYEE_HR_PROFILE,
+  DEFAULT_HRMS_SETTINGS,
   DEFAULT_INTEGRATIONS_SETTINGS,
 } from '@vo/shared';
 import { tenantIsolationPlugin } from './tenantPlugin.js';
@@ -96,6 +110,26 @@ const companySchema = new Schema<CompanyDoc>(
           type: [Number],
           default: () => [...(DEFAULT_ATTENDANCE_SETTINGS.weekOffDays ?? [0, 6])],
         },
+        minBreakMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.minBreakMinutes,
+        },
+        maxBreakMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.maxBreakMinutes,
+        },
+        maxDailyBreakMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.maxDailyBreakMinutes,
+        },
+        maxBreaksPerDay: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.maxBreaksPerDay,
+        },
+        paidBreakMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.paidBreakMinutes,
+        },
       },
       integrations: {
         slackWebhookUrl: {
@@ -121,6 +155,36 @@ const companySchema = new Schema<CompanyDoc>(
         allowScreenShare: {
           type: Boolean,
           default: DEFAULT_INTEGRATIONS_SETTINGS.allowScreenShare,
+        },
+      },
+      hrms: {
+        currency: {
+          type: String,
+          enum: ['INR', 'USD', 'EUR', 'GBP'],
+          default: DEFAULT_HRMS_SETTINGS.currency,
+        },
+        payCycleDay: {
+          type: Number,
+          default: DEFAULT_HRMS_SETTINGS.payCycleDay,
+        },
+        workingDaysPerMonth: {
+          type: Number,
+          default: DEFAULT_HRMS_SETTINGS.workingDaysPerMonth,
+        },
+        defaultPfPercent: {
+          type: Number,
+          default: DEFAULT_HRMS_SETTINGS.defaultPfPercent,
+        },
+        defaultProfessionalTax: {
+          type: Number,
+          default: DEFAULT_HRMS_SETTINGS.defaultProfessionalTax,
+        },
+        leaveQuotas: {
+          CASUAL: { type: Number, default: DEFAULT_HRMS_SETTINGS.leaveQuotas.CASUAL },
+          SICK: { type: Number, default: DEFAULT_HRMS_SETTINGS.leaveQuotas.SICK },
+          EARNED: { type: Number, default: DEFAULT_HRMS_SETTINGS.leaveQuotas.EARNED },
+          WFH: { type: Number, default: DEFAULT_HRMS_SETTINGS.leaveQuotas.WFH },
+          UNPAID: { type: Number, default: DEFAULT_HRMS_SETTINGS.leaveQuotas.UNPAID },
         },
       },
     },
@@ -249,6 +313,7 @@ export interface MembershipDoc extends Document {
   defaultRoomId: Types.ObjectId | null;
   statusState: 'ACTIVE' | 'SUSPENDED';
   joinedAt: Date;
+  hrProfile?: Partial<EmployeeHrProfile>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -264,6 +329,29 @@ const membershipSchema = new Schema<MembershipDoc>(
     defaultRoomId: { type: Schema.Types.ObjectId, ref: 'Room', default: null },
     statusState: { type: String, enum: ['ACTIVE', 'SUSPENDED'], default: 'ACTIVE' },
     joinedAt: { type: Date, default: () => new Date() },
+    hrProfile: {
+      employeeCode: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.employeeCode, trim: true },
+      managerMembershipId: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.managerMembershipId },
+      joiningDate: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.joiningDate },
+      employmentType: {
+        type: String,
+        enum: ['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN'],
+        default: DEFAULT_EMPLOYEE_HR_PROFILE.employmentType,
+      },
+      workLocation: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.workLocation, trim: true },
+      phone: { type: String, default: '', trim: true },
+      emergencyContact: { type: String, default: '', trim: true },
+      salaryStructure: {
+        basicMonthly: { type: Number, default: 0 },
+        hraMonthly: { type: Number, default: 0 },
+        specialAllowanceMonthly: { type: Number, default: 0 },
+        pfDeductionMonthly: { type: Number, default: 0 },
+        taxDeductionMonthly: { type: Number, default: 0 },
+        otherDeductionsMonthly: { type: Number, default: 0 },
+        bankAccountMasked: { type: String, default: '', trim: true },
+        panMasked: { type: String, default: '', trim: true },
+      },
+    },
   },
   { timestamps: true, collection: 'memberships' },
 );
@@ -529,6 +617,7 @@ export interface AttendanceBreakSubdoc {
   startedAt: Date;
   endedAt: Date | null;
   reason: AttendanceBreakReason;
+  label?: string;
   durationMinutes: number;
 }
 
@@ -589,6 +678,7 @@ const attendanceRecordSchema = new Schema<AttendanceRecordDoc>(
           enum: ['VERANDA', 'CANTEEN', 'MANUAL_BREAK'],
           default: 'MANUAL_BREAK',
         },
+        label: { type: String, default: '' },
         durationMinutes: { type: Number, default: 0 },
       },
     ],
@@ -877,6 +967,343 @@ guestPassSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 guestPassSchema.index({ companyId: 1, roomId: 1, createdAt: -1 });
 guestPassSchema.plugin(tenantIsolationPlugin);
 
+// ---------------------------------------------------------------------------
+// 19. PayrollRecord (HRMS Monthly Payroll, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface PayrollRecordDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  month: string; // YYYY-MM
+  currency: string;
+  basicPay: number;
+  hraPay: number;
+  specialAllowance: number;
+  bonus: number;
+  grossPay: number;
+  pfDeduction: number;
+  taxDeduction: number;
+  otherDeductions: number;
+  lopDays: number;
+  lopDeduction: number;
+  totalDeductions: number;
+  netPay: number;
+  presentDays: number;
+  halfDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  workingDays: number;
+  status: PayrollStatus;
+  paidAt: Date | null;
+  notes: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const payrollRecordSchema = new Schema<PayrollRecordDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    month: { type: String, required: true, trim: true },
+    currency: { type: String, default: 'INR' },
+    basicPay: { type: Number, default: 0 },
+    hraPay: { type: Number, default: 0 },
+    specialAllowance: { type: Number, default: 0 },
+    bonus: { type: Number, default: 0 },
+    grossPay: { type: Number, default: 0 },
+    pfDeduction: { type: Number, default: 0 },
+    taxDeduction: { type: Number, default: 0 },
+    otherDeductions: { type: Number, default: 0 },
+    lopDays: { type: Number, default: 0 },
+    lopDeduction: { type: Number, default: 0 },
+    totalDeductions: { type: Number, default: 0 },
+    netPay: { type: Number, default: 0 },
+    presentDays: { type: Number, default: 0 },
+    halfDays: { type: Number, default: 0 },
+    unpaidLeaveDays: { type: Number, default: 0 },
+    absentDays: { type: Number, default: 0 },
+    workingDays: { type: Number, default: 22 },
+    status: { type: String, enum: ['DRAFT', 'APPROVED', 'PAID'], default: 'DRAFT' },
+    paidAt: { type: Date, default: null },
+    notes: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'payroll_records' },
+);
+payrollRecordSchema.index({ companyId: 1, membershipId: 1, month: 1 }, { unique: true });
+payrollRecordSchema.index({ companyId: 1, month: 1 });
+payrollRecordSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 20. ExpenseClaim (HRMS Reimbursements, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface ExpenseClaimDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  category: ExpenseCategory;
+  title: string;
+  description: string;
+  amount: number;
+  currency: string;
+  expenseDate: string;
+  receiptRef: string;
+  status: ExpenseStatus;
+  reviewedByMembershipId: Types.ObjectId | null;
+  reviewedByName: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const expenseClaimSchema = new Schema<ExpenseClaimDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    category: {
+      type: String,
+      enum: ['TRAVEL', 'FOOD', 'EQUIPMENT', 'INTERNET', 'SOFTWARE', 'OTHER'],
+      required: true,
+    },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: '', trim: true },
+    amount: { type: Number, required: true },
+    currency: { type: String, default: 'INR' },
+    expenseDate: { type: String, required: true, trim: true },
+    receiptRef: { type: String, default: '', trim: true },
+    status: {
+      type: String,
+      enum: ['PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED'],
+      default: 'PENDING',
+    },
+    reviewedByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    reviewedByName: { type: String, default: null },
+    reviewedAt: { type: Date, default: null },
+    reviewNote: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'expense_claims' },
+);
+expenseClaimSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+expenseClaimSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 21. CompanyAsset (HRMS IT & Office Assets, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface CompanyAssetDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  assetTag: string;
+  name: string;
+  category: AssetCategory;
+  serialNumber: string;
+  condition: AssetCondition;
+  status: AssetStatus;
+  assignedMembershipId: Types.ObjectId | null;
+  assignedAt: Date | null;
+  notes: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const companyAssetSchema = new Schema<CompanyAssetDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    assetTag: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    category: {
+      type: String,
+      enum: ['LAPTOP', 'MONITOR', 'PHONE', 'ACCESSORY', 'ID_CARD', 'OTHER'],
+      required: true,
+    },
+    serialNumber: { type: String, default: '', trim: true },
+    condition: { type: String, enum: ['NEW', 'GOOD', 'FAIR', 'REPAIR'], default: 'GOOD' },
+    status: {
+      type: String,
+      enum: ['AVAILABLE', 'ASSIGNED', 'MAINTENANCE', 'RETIRED'],
+      default: 'AVAILABLE',
+    },
+    assignedMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    assignedAt: { type: Date, default: null },
+    notes: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'company_assets' },
+);
+companyAssetSchema.index({ companyId: 1, assetTag: 1 }, { unique: true });
+companyAssetSchema.index({ companyId: 1, assignedMembershipId: 1 });
+companyAssetSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 22. OnboardingChecklist (HRMS Onboarding & Exit, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface ChecklistItemSubdoc {
+  id: string;
+  title: string;
+  category: string;
+  ownerRole: 'HR' | 'EMPLOYEE' | 'IT';
+  completed: boolean;
+  completedAt: Date | null;
+}
+
+export interface OnboardingChecklistDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  type: 'ONBOARDING' | 'OFFBOARDING';
+  targetDate: string | null;
+  status: 'IN_PROGRESS' | 'COMPLETED';
+  items: ChecklistItemSubdoc[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const onboardingChecklistSchema = new Schema<OnboardingChecklistDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    type: { type: String, enum: ['ONBOARDING', 'OFFBOARDING'], required: true },
+    targetDate: { type: String, default: null },
+    status: { type: String, enum: ['IN_PROGRESS', 'COMPLETED'], default: 'IN_PROGRESS' },
+    items: [
+      {
+        id: { type: String, required: true },
+        title: { type: String, required: true, trim: true },
+        category: { type: String, default: 'General', trim: true },
+        ownerRole: { type: String, enum: ['HR', 'EMPLOYEE', 'IT'], default: 'HR' },
+        completed: { type: Boolean, default: false },
+        completedAt: { type: Date, default: null },
+      },
+    ],
+  },
+  { timestamps: true, collection: 'onboarding_checklists' },
+);
+onboardingChecklistSchema.index({ companyId: 1, membershipId: 1, type: 1 });
+onboardingChecklistSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 23. PerformanceGoal (HRMS OKRs & Appraisals, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface PerformanceGoalDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  cycle: string;
+  title: string;
+  description: string;
+  targetMetric: string;
+  progressPercent: number;
+  status: GoalStatus;
+  selfReview: string;
+  managerRating: number | null;
+  managerFeedback: string;
+  reviewedByName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const performanceGoalSchema = new Schema<PerformanceGoalDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    cycle: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: '', trim: true },
+    targetMetric: { type: String, default: '', trim: true },
+    progressPercent: { type: Number, default: 0, min: 0, max: 100 },
+    status: {
+      type: String,
+      enum: ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'DEFERRED'],
+      default: 'IN_PROGRESS',
+    },
+    selfReview: { type: String, default: '', trim: true },
+    managerRating: { type: Number, default: null },
+    managerFeedback: { type: String, default: '', trim: true },
+    reviewedByName: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'performance_goals' },
+);
+performanceGoalSchema.index({ companyId: 1, membershipId: 1, cycle: 1 });
+performanceGoalSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 24. HrPolicyDoc (Company HR Handbook, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface HrPolicyDocModelDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  title: string;
+  category: HrPolicyCategory;
+  version: string;
+  summary: string;
+  content: string;
+  effectiveDate: string;
+  updatedByName: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const hrPolicyDocSchema = new Schema<HrPolicyDocModelDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    category: {
+      type: String,
+      enum: ['GENERAL', 'LEAVE', 'ATTENDANCE', 'PAYROLL', 'CODE_OF_CONDUCT', 'REMOTE_WORK'],
+      default: 'GENERAL',
+    },
+    version: { type: String, default: '1.0', trim: true },
+    summary: { type: String, required: true, trim: true },
+    content: { type: String, required: true },
+    effectiveDate: { type: String, required: true, trim: true },
+    updatedByName: { type: String, required: true, trim: true },
+  },
+  { timestamps: true, collection: 'hr_policy_docs' },
+);
+hrPolicyDocSchema.index({ companyId: 1, category: 1, updatedAt: -1 });
+hrPolicyDocSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 25. HrTicket (Employee HR Helpdesk, Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface HrTicketDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  category: HrTicketCategory;
+  subject: string;
+  description: string;
+  priority: HrTicketPriority;
+  status: HrTicketStatus;
+  resolutionNote: string;
+  resolvedByName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const hrTicketSchema = new Schema<HrTicketDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    category: {
+      type: String,
+      enum: ['PAYROLL', 'LEAVE', 'ATTENDANCE', 'ASSET_IT', 'POLICY', 'GRIEVANCE', 'OTHER'],
+      required: true,
+    },
+    subject: { type: String, required: true, trim: true },
+    description: { type: String, required: true, trim: true },
+    priority: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'], default: 'MEDIUM' },
+    status: {
+      type: String,
+      enum: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
+      default: 'OPEN',
+    },
+    resolutionNote: { type: String, default: '', trim: true },
+    resolvedByName: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'hr_tickets' },
+);
+hrTicketSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+hrTicketSchema.plugin(tenantIsolationPlugin);
+
 // Helper to prevent Next.js HMR OverwriteModelError
 function getOrCreateModel<T>(name: string, schema: Schema<T>): Model<T> {
   return (mongoose.models[name] as Model<T> | undefined) ?? mongoose.model<T>(name, schema);
@@ -924,3 +1351,28 @@ export const RoomBookingModel = getOrCreateModel<RoomBookingDoc>(
   roomBookingSchema,
 );
 export const GuestPassModel = getOrCreateModel<GuestPassDoc>('GuestPass', guestPassSchema);
+export const PayrollRecordModel = getOrCreateModel<PayrollRecordDoc>(
+  'PayrollRecord',
+  payrollRecordSchema,
+);
+export const ExpenseClaimModel = getOrCreateModel<ExpenseClaimDoc>(
+  'ExpenseClaim',
+  expenseClaimSchema,
+);
+export const CompanyAssetModel = getOrCreateModel<CompanyAssetDoc>(
+  'CompanyAsset',
+  companyAssetSchema,
+);
+export const OnboardingChecklistModel = getOrCreateModel<OnboardingChecklistDoc>(
+  'OnboardingChecklist',
+  onboardingChecklistSchema,
+);
+export const PerformanceGoalModel = getOrCreateModel<PerformanceGoalDoc>(
+  'PerformanceGoal',
+  performanceGoalSchema,
+);
+export const HrPolicyDocModel = getOrCreateModel<HrPolicyDocModelDoc>(
+  'HrPolicyDoc',
+  hrPolicyDocSchema,
+);
+export const HrTicketModel = getOrCreateModel<HrTicketDoc>('HrTicket', hrTicketSchema);

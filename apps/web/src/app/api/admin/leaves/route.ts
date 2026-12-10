@@ -9,7 +9,8 @@ import {
 } from '@vo/db';
 import { hasWorkspacePermission } from '@vo/rbac';
 import { reviewLeaveRequestSchema } from '@vo/shared';
-import { getAuthContext, requirePermissionOr403 } from '@/lib/auth';
+import { getAuthContext } from '@/lib/auth';
+import { isHrmsManager } from '@/lib/hrms';
 import { publishCompanyEvent } from '@/lib/redisClient';
 import { serializeLeaveRequest } from '@/lib/serializers';
 
@@ -27,6 +28,7 @@ export async function GET() {
       workspacePermissions: auth.role.workspacePermissions,
     };
     if (
+      !isHrmsManager(auth) &&
       !hasWorkspacePermission(rbacCtx, 'manageEmployees') &&
       !hasWorkspacePermission(rbacCtx, 'viewLiveDashboard')
     ) {
@@ -80,8 +82,9 @@ export async function PATCH(request: NextRequest) {
     const [auth, body] = await Promise.all([getAuthContext(), request.json()]);
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const forbidden = requirePermissionOr403(auth, 'manageEmployees');
-    if (forbidden) return forbidden;
+    if (!isHrmsManager(auth)) {
+      return NextResponse.json({ error: 'HR, Manager, or CEO role required' }, { status: 403 });
+    }
 
     const leaveId = typeof body?.leaveId === 'string' ? body.leaveId : '';
     const parsed = reviewLeaveRequestSchema.safeParse(body);

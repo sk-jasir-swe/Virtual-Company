@@ -2,14 +2,21 @@ import type {
   AnnouncementDoc,
   AttendanceRecordDoc,
   AuditLogDoc,
+  CompanyAssetDoc,
   CompanyDoc,
   CompanyHolidayDoc,
   DepartmentDoc,
   DirectMessageDoc,
+  ExpenseClaimDoc,
   GuestPassDoc,
+  HrPolicyDocModelDoc,
+  HrTicketDoc,
   InvitationDoc,
   LeaveRequestDoc,
   MembershipDoc,
+  OnboardingChecklistDoc,
+  PayrollRecordDoc,
+  PerformanceGoalDoc,
   RoleDoc,
   RoomBookingDoc,
   RoomDoc,
@@ -20,21 +27,32 @@ import type {
 } from '@vo/db';
 import {
   DEFAULT_ATTENDANCE_SETTINGS,
+  DEFAULT_EMPLOYEE_HR_PROFILE,
+  DEFAULT_HRMS_SETTINGS,
   DEFAULT_INTEGRATIONS_SETTINGS,
   getDefaultSeatCountForRoomType,
   type AnnouncementDTO,
   type AttendanceRecordDTO,
   type AttendanceSettings,
   type AuditLogDTO,
+  type CompanyAssetDTO,
   type CompanyDTO,
   type CompanyHolidayDTO,
+  type CompanyHrmsSettings,
   type CompanyIntegrationsSettings,
   type DepartmentDTO,
   type DirectMessageDTO,
+  type EmployeeHrProfile,
+  type ExpenseClaimDTO,
   type GuestPassDTO,
+  type HrPolicyDocDTO,
+  type HrTicketDTO,
   type InvitationDTO,
   type LeaveRequestDTO,
   type MembershipDTO,
+  type OnboardingChecklistDTO,
+  type PayrollRecordDTO,
+  type PerformanceGoalDTO,
   type RoleDTO,
   type RoomBookingDTO,
   type RoomDTO,
@@ -70,6 +88,94 @@ export function resolveAttendanceSettings(
     weekOffDays: Array.isArray(raw?.weekOffDays)
       ? raw.weekOffDays
       : [...(DEFAULT_ATTENDANCE_SETTINGS.weekOffDays ?? [0, 6])],
+    minBreakMinutes:
+      typeof raw?.minBreakMinutes === 'number'
+        ? raw.minBreakMinutes
+        : (DEFAULT_ATTENDANCE_SETTINGS.minBreakMinutes ?? 5),
+    maxBreakMinutes:
+      typeof raw?.maxBreakMinutes === 'number'
+        ? raw.maxBreakMinutes
+        : (DEFAULT_ATTENDANCE_SETTINGS.maxBreakMinutes ?? 30),
+    maxDailyBreakMinutes:
+      typeof raw?.maxDailyBreakMinutes === 'number'
+        ? raw.maxDailyBreakMinutes
+        : (DEFAULT_ATTENDANCE_SETTINGS.maxDailyBreakMinutes ?? 60),
+    maxBreaksPerDay:
+      typeof raw?.maxBreaksPerDay === 'number'
+        ? raw.maxBreaksPerDay
+        : (DEFAULT_ATTENDANCE_SETTINGS.maxBreaksPerDay ?? 4),
+    paidBreakMinutes:
+      typeof raw?.paidBreakMinutes === 'number'
+        ? raw.paidBreakMinutes
+        : (DEFAULT_ATTENDANCE_SETTINGS.paidBreakMinutes ?? 30),
+  };
+}
+
+export function resolveHrmsSettings(
+  raw?: Partial<CompanyHrmsSettings> | null,
+): CompanyHrmsSettings {
+  return {
+    currency: raw?.currency ?? DEFAULT_HRMS_SETTINGS.currency,
+    payCycleDay:
+      typeof raw?.payCycleDay === 'number' ? raw.payCycleDay : DEFAULT_HRMS_SETTINGS.payCycleDay,
+    workingDaysPerMonth:
+      typeof raw?.workingDaysPerMonth === 'number'
+        ? raw.workingDaysPerMonth
+        : DEFAULT_HRMS_SETTINGS.workingDaysPerMonth,
+    defaultPfPercent:
+      typeof raw?.defaultPfPercent === 'number'
+        ? raw.defaultPfPercent
+        : DEFAULT_HRMS_SETTINGS.defaultPfPercent,
+    defaultProfessionalTax:
+      typeof raw?.defaultProfessionalTax === 'number'
+        ? raw.defaultProfessionalTax
+        : DEFAULT_HRMS_SETTINGS.defaultProfessionalTax,
+    leaveQuotas: {
+      CASUAL:
+        typeof raw?.leaveQuotas?.CASUAL === 'number'
+          ? raw.leaveQuotas.CASUAL
+          : DEFAULT_HRMS_SETTINGS.leaveQuotas.CASUAL,
+      SICK:
+        typeof raw?.leaveQuotas?.SICK === 'number'
+          ? raw.leaveQuotas.SICK
+          : DEFAULT_HRMS_SETTINGS.leaveQuotas.SICK,
+      EARNED:
+        typeof raw?.leaveQuotas?.EARNED === 'number'
+          ? raw.leaveQuotas.EARNED
+          : DEFAULT_HRMS_SETTINGS.leaveQuotas.EARNED,
+      WFH:
+        typeof raw?.leaveQuotas?.WFH === 'number'
+          ? raw.leaveQuotas.WFH
+          : DEFAULT_HRMS_SETTINGS.leaveQuotas.WFH,
+      UNPAID:
+        typeof raw?.leaveQuotas?.UNPAID === 'number'
+          ? raw.leaveQuotas.UNPAID
+          : DEFAULT_HRMS_SETTINGS.leaveQuotas.UNPAID,
+    },
+  };
+}
+
+export function resolveEmployeeHrProfile(
+  raw?: Partial<EmployeeHrProfile> | null,
+): EmployeeHrProfile {
+  return {
+    employeeCode: raw?.employeeCode ?? null,
+    managerMembershipId: raw?.managerMembershipId ?? null,
+    joiningDate: raw?.joiningDate ?? null,
+    employmentType: raw?.employmentType ?? DEFAULT_EMPLOYEE_HR_PROFILE.employmentType,
+    workLocation: raw?.workLocation ?? DEFAULT_EMPLOYEE_HR_PROFILE.workLocation,
+    phone: raw?.phone ?? '',
+    emergencyContact: raw?.emergencyContact ?? '',
+    salaryStructure: {
+      basicMonthly: Number(raw?.salaryStructure?.basicMonthly ?? 0),
+      hraMonthly: Number(raw?.salaryStructure?.hraMonthly ?? 0),
+      specialAllowanceMonthly: Number(raw?.salaryStructure?.specialAllowanceMonthly ?? 0),
+      pfDeductionMonthly: Number(raw?.salaryStructure?.pfDeductionMonthly ?? 0),
+      taxDeductionMonthly: Number(raw?.salaryStructure?.taxDeductionMonthly ?? 0),
+      otherDeductionsMonthly: Number(raw?.salaryStructure?.otherDeductionsMonthly ?? 0),
+      bankAccountMasked: raw?.salaryStructure?.bankAccountMasked ?? '',
+      panMasked: raw?.salaryStructure?.panMasked ?? '',
+    },
   };
 }
 
@@ -110,6 +216,7 @@ export function serializeCompany(doc: CompanyDoc): CompanyDTO {
       defaultChatRetentionDays: doc.settings.defaultChatRetentionDays ?? null,
       attendance: resolveAttendanceSettings(doc.settings.attendance),
       integrations: resolveIntegrationsSettings(doc.settings.integrations),
+      hrms: resolveHrmsSettings(doc.settings.hrms),
     },
     plan: doc.plan,
     createdAt: doc.createdAt.toISOString(),
@@ -167,6 +274,7 @@ export function serializeMembership(
     defaultRoomId: doc.defaultRoomId ? doc.defaultRoomId.toString() : null,
     statusState: doc.statusState,
     joinedAt: doc.joinedAt.toISOString(),
+    hrProfile: resolveEmployeeHrProfile(doc.hrProfile),
     user: serializeUser(user),
     role: role ? serializeRole(role) : undefined,
     department: department ? serializeDepartment(department) : null,
@@ -280,6 +388,7 @@ export function serializeAttendanceRecord(
       startedAt: b.startedAt.toISOString(),
       endedAt: b.endedAt ? b.endedAt.toISOString() : null,
       reason: b.reason,
+      label: b.label || undefined,
       durationMinutes: Math.round(ms / 60_000),
     };
   });
@@ -478,5 +587,177 @@ export function serializeAuditLog(
     targetId: doc.targetId,
     metadata: doc.metadata ?? {},
     createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function serializePayrollRecord(
+  doc: PayrollRecordDoc,
+  member?: PayrollRecordDTO['member'],
+): PayrollRecordDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    month: doc.month,
+    currency: doc.currency || 'INR',
+    basicPay: doc.basicPay,
+    hraPay: doc.hraPay,
+    specialAllowance: doc.specialAllowance,
+    bonus: doc.bonus,
+    grossPay: doc.grossPay,
+    pfDeduction: doc.pfDeduction,
+    taxDeduction: doc.taxDeduction,
+    otherDeductions: doc.otherDeductions,
+    lopDays: doc.lopDays,
+    lopDeduction: doc.lopDeduction,
+    totalDeductions: doc.totalDeductions,
+    netPay: doc.netPay,
+    presentDays: doc.presentDays,
+    halfDays: doc.halfDays,
+    unpaidLeaveDays: doc.unpaidLeaveDays,
+    absentDays: doc.absentDays,
+    workingDays: doc.workingDays,
+    status: doc.status,
+    paidAt: doc.paidAt ? doc.paidAt.toISOString() : null,
+    notes: doc.notes ?? '',
+    createdAt: doc.createdAt.toISOString(),
+    ...(member ? { member } : {}),
+  };
+}
+
+export function serializeExpenseClaim(
+  doc: ExpenseClaimDoc,
+  member?: ExpenseClaimDTO['member'],
+): ExpenseClaimDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    category: doc.category,
+    title: doc.title,
+    description: doc.description ?? '',
+    amount: doc.amount,
+    currency: doc.currency || 'INR',
+    expenseDate: doc.expenseDate,
+    receiptRef: doc.receiptRef ?? '',
+    status: doc.status,
+    reviewedByMembershipId: doc.reviewedByMembershipId
+      ? doc.reviewedByMembershipId.toString()
+      : null,
+    reviewedByName: doc.reviewedByName ?? null,
+    reviewedAt: doc.reviewedAt ? doc.reviewedAt.toISOString() : null,
+    reviewNote: doc.reviewNote ?? null,
+    createdAt: doc.createdAt.toISOString(),
+    ...(member ? { member } : {}),
+  };
+}
+
+export function serializeCompanyAsset(
+  doc: CompanyAssetDoc,
+  assignedMemberName: string | null = null,
+): CompanyAssetDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    assetTag: doc.assetTag,
+    name: doc.name,
+    category: doc.category,
+    serialNumber: doc.serialNumber ?? '',
+    condition: doc.condition,
+    status: doc.status,
+    assignedMembershipId: doc.assignedMembershipId ? doc.assignedMembershipId.toString() : null,
+    assignedMemberName,
+    assignedAt: doc.assignedAt ? doc.assignedAt.toISOString() : null,
+    notes: doc.notes ?? '',
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function serializeOnboardingChecklist(
+  doc: OnboardingChecklistDoc,
+  memberName = 'Employee',
+  memberJobTitle = 'Team Member',
+): OnboardingChecklistDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    memberName,
+    memberJobTitle,
+    type: doc.type,
+    targetDate: doc.targetDate ?? null,
+    status: doc.status,
+    items: (doc.items ?? []).map((it) => ({
+      id: it.id,
+      title: it.title,
+      category: it.category,
+      ownerRole: it.ownerRole,
+      completed: Boolean(it.completed),
+      completedAt: it.completedAt ? it.completedAt.toISOString() : null,
+    })),
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function serializePerformanceGoal(
+  doc: PerformanceGoalDoc,
+  memberName = 'Employee',
+  memberJobTitle = 'Team Member',
+): PerformanceGoalDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    memberName,
+    memberJobTitle,
+    cycle: doc.cycle,
+    title: doc.title,
+    description: doc.description ?? '',
+    targetMetric: doc.targetMetric ?? '',
+    progressPercent: doc.progressPercent,
+    status: doc.status,
+    selfReview: doc.selfReview ?? '',
+    managerRating: doc.managerRating ?? null,
+    managerFeedback: doc.managerFeedback ?? '',
+    reviewedByName: doc.reviewedByName ?? null,
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function serializeHrPolicyDoc(doc: HrPolicyDocModelDoc): HrPolicyDocDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    title: doc.title,
+    category: doc.category,
+    version: doc.version,
+    summary: doc.summary,
+    content: doc.content,
+    effectiveDate: doc.effectiveDate,
+    updatedByName: doc.updatedByName,
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function serializeHrTicket(
+  doc: HrTicketDoc,
+  memberName = 'Employee',
+  memberEmail = '',
+): HrTicketDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    memberName,
+    memberEmail,
+    category: doc.category,
+    subject: doc.subject,
+    description: doc.description,
+    priority: doc.priority,
+    status: doc.status,
+    resolutionNote: doc.resolutionNote ?? '',
+    resolvedByName: doc.resolvedByName ?? null,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
   };
 }

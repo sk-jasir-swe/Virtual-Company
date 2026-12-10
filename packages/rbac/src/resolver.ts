@@ -201,6 +201,32 @@ export function hasAnyAdminPermission(
   );
 }
 
+const HRMS_LEADERSHIP_ROLE_REGEX =
+  /\b(ceo|founder|owner|hr|human\s*resource|people|manager|director|vp|chief|head|admin|cto|coo|cfo)\b/i;
+
+/**
+ * Determines whether a member has full HRMS Management access (HR, Managers, CEO, System Admins).
+ * Regular employees still have Self-Service ("My HR") access to their own payslips, leaves, goals, etc.
+ */
+export function canManageHrms(
+  membership: Pick<RbacMembershipContext, 'statusState' | 'isSystemAdmin' | 'workspacePermissions'> & {
+    roleName?: string | null;
+    roleSlug?: string | null;
+    hierarchyLevel?: number | null;
+  },
+): boolean {
+  if (membership.statusState !== 'ACTIVE') return false;
+  if (membership.isSystemAdmin) return true;
+  if (membership.workspacePermissions.manageCompany || membership.workspacePermissions.manageEmployees) {
+    return true;
+  }
+  if (typeof membership.hierarchyLevel === 'number' && membership.hierarchyLevel >= 60) {
+    return true;
+  }
+  const combinedRole = `${membership.roleName ?? ''} ${membership.roleSlug ?? ''}`;
+  return HRMS_LEADERSHIP_ROLE_REGEX.test(combinedRole);
+}
+
 /**
  * Computes the lower-bound timestamp for room chat visibility.
  * For temporary knock guests in private cabins, history before joinedAt is hidden at the DB query layer.

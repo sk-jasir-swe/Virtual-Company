@@ -12,6 +12,7 @@ import {
 import { hasWorkspacePermission } from '@vo/rbac';
 import type { AttendanceRecordDTO, AttendanceStatus } from '@vo/shared';
 import { getAuthContext } from '@/lib/auth';
+import { isHrmsManager } from '@/lib/hrms';
 import {
   autoCloseStaleAttendanceRecords,
   formatDateInTimezone,
@@ -63,6 +64,7 @@ export async function GET(request: NextRequest) {
       workspacePermissions: auth.role.workspacePermissions,
     };
     const allowed =
+      isHrmsManager(auth) ||
       hasWorkspacePermission(rbacCtx, 'viewLiveDashboard') ||
       hasWorkspacePermission(rbacCtx, 'manageEmployees');
     if (!allowed) {

@@ -561,11 +561,19 @@ export function AttendanceModal({
               </div>
             </div>
 
+            {/* Configured Break Policy Strip */}
+            <div className="mt-3 pt-2.5 border-t border-paper-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-ink-500">
+              <span className="inline-flex items-center gap-1 font-medium text-ink-700">
+                <Coffee className="h-3 w-3 text-[#7F5225]" />
+                Break Policy: Min {settings.minBreakMinutes ?? 5}m · Max {settings.maxBreakMinutes ?? 30}m/break · Daily cap {settings.maxDailyBreakMinutes ?? 60}m ({settings.maxBreaksPerDay ?? 4} breaks/day)
+              </span>
+            </div>
+
             {/* Today's Auto-Tracked Breaks */}
             {today && today.breaks.length > 0 && (
-              <div className="mt-3 pt-3 border-t border-paper-200">
+              <div className="mt-2.5 pt-2.5 border-t border-paper-200">
                 <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-400 mb-1.5">
-                  Auto-Tracked Breaks Today
+                  Breaks Logged Today ({today.breaks.length}/{settings.maxBreaksPerDay ?? 4})
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {today.breaks.map((b, i) => (
@@ -579,11 +587,13 @@ export function AttendanceModal({
                         <Coffee className="h-3 w-3 text-studio-amber" />
                       )}
                       <span>
-                        {b.reason === 'VERANDA'
-                          ? 'Veranda'
-                          : b.reason === 'CANTEEN'
-                            ? 'Canteen'
-                            : 'Break'}
+                        {b.label
+                          ? b.label
+                          : b.reason === 'VERANDA'
+                            ? 'Veranda'
+                            : b.reason === 'CANTEEN'
+                              ? 'Canteen'
+                              : 'Break'}
                       </span>
                       <span className="font-mono text-ink-400">
                         {formatTimeDisplay(b.startedAt)}–

@@ -1,0 +1,677 @@
+'use client';
+
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import {
+  ArrowLeft,
+  BookOpen,
+  Briefcase,
+  CalendarDays,
+  CheckSquare,
+  Clock,
+  Coffee,
+  Laptop,
+  LayoutDashboard,
+  Plus,
+  Receipt,
+  Shield,
+  Target,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  DEFAULT_ATTENDANCE_SETTINGS,
+  DEFAULT_HRMS_SETTINGS,
+  type CompanyDTO,
+  type CompanyHolidayDTO,
+  type DepartmentDTO,
+  type LeaveBalanceDTO,
+  type LeaveRequestDTO,
+  type LeaveType,
+  type MembershipDTO,
+  type RoleDTO,
+} from '@vo/shared';
+import { hasAnyAdminPermission } from '@vo/rbac';
+import { AdminAttendancePanel } from '@/components/admin/AdminAttendancePanel';
+import { cn } from '@/lib/cn';
+import { HrmsOrgChart, HrmsPeoplePanel } from './HrmsPeopleOrgPanel';
+import { HrmsPayrollPanel } from './HrmsPayrollPanel';
+import {
+  HrmsAssetsPanel,
+  HrmsChecklistsPanel,
+  HrmsExpensesPanel,
+  HrmsPerformancePanel,
+  HrmsPoliciesHelpdeskPanel,
+} from './HrmsOperationsPanels';
+
+type HrmsTab =
+  | 'overview'
+  | 'people'
+  | 'attendance'
+  | 'leaves'
+  | 'payroll'
+  | 'expenses'
+  | 'assets'
+  | 'checklists'
+  | 'performance'
+  | 'policies';
+
+interface HrmsOverviewStats {
+  headcount: number;
+  departmentsCount: number;
+  clockedInToday: number;
+  onBreakToday: number;
+  pendingLeavesCount: number;
+  pendingExpensesCount: number;
+  pendingRegularizations: number;
+  openTicketsCount: number;
+  activeChecklistsCount: number;
+  assignedAssetsCount: number;
+  totalAssetsCount: number;
+  activeGoalsCount: number;
+  currentMonth: string;
+  currentMonthPayrollCount: number;
+}
+
+interface HrmsConsoleClientProps {
+  companySlug: string;
+}
+
+export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
+  const [tab, setTab] = useState<HrmsTab>('overview');
+  const [loading, setLoading] = useState(true);
+  const [canManageHrms, setCanManageHrms] = useState(false);
+  const [company, setCompany] = useState<CompanyDTO | null>(null);
+  const [selfMembership, setSelfMembership] = useState<MembershipDTO | null>(null);
+  const [directory, setDirectory] = useState<MembershipDTO[]>([]);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
+  const [roles, setRoles] = useState<RoleDTO[]>([]);
+  const [myLeaveBalances, setMyLeaveBalances] = useState<LeaveBalanceDTO[]>([]);
+  const [overview, setOverview] = useState<HrmsOverviewStats | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  // Self-service leave state for the Leaves & Balances tab
+  const [myLeaves, setMyLeaves] = useState<LeaveRequestDTO[]>([]);
+  const [holidays, setHolidays] = useState<CompanyHolidayDTO[]>([]);
+  const [leaveType, setLeaveType] = useState<LeaveType>('CASUAL');
+  const [leaveStart, setLeaveStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveEnd, setLeaveEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveReason, setLeaveReason] = useState('');
+  const [applyingLeave, setApplyingLeave] = useState(false);
+
+  const flash = useCallback((tone: 'ok' | 'err', text: string) => {
+    setNotice({ tone, text });
+    setTimeout(() => setNotice(null), 4000);
+  }, []);
+
+  const loadBootstrap = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hrms/bootstrap', { cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      setCanManageHrms(Boolean(d.canManageHrms));
+      setCompany(d.company as CompanyDTO);
+      setSelfMembership(d.selfMembership as MembershipDTO);
+      setDirectory((d.directory ?? []) as MembershipDTO[]);
+      setDepartments((d.departments ?? []) as DepartmentDTO[]);
+      setRoles((d.roles ?? []) as RoleDTO[]);
+      setMyLeaveBalances((d.myLeaveBalances ?? []) as LeaveBalanceDTO[]);
+      setOverview((d.overview ?? null) as HrmsOverviewStats | null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadMyLeaves = useCallback(async () => {
+    const res = await fetch('/api/leaves', { cache: 'no-store' });
+    if (res.ok) {
+      const d = await res.json();
+      setMyLeaves((d.leaves ?? []) as LeaveRequestDTO[]);
+      setHolidays((d.holidays ?? []) as CompanyHolidayDTO[]);
+      if (Array.isArray(d.balances)) {
+        setMyLeaveBalances(d.balances as LeaveBalanceDTO[]);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBootstrap();
+    void loadMyLeaves();
+  }, [loadBootstrap, loadMyLeaves]);
+
+  async function handleApplyLeave(e: FormEvent) {
+    e.preventDefault();
+    if (applyingLeave) return;
+    setApplyingLeave(true);
+    try {
+      const res = await fetch('/api/leaves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: leaveType,
+          startDate: leaveStart,
+          endDate: leaveEnd,
+          reason: leaveReason.trim(),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        flash('err', d.error ?? 'Failed to apply for leave');
+        return;
+      }
+      setLeaveReason('');
+      flash('ok', 'Leave request submitted for HR / Manager approval');
+      void loadMyLeaves();
+      void loadBootstrap();
+    } finally {
+      setApplyingLeave(false);
+    }
+  }
+
+  const canAccessAdmin = Boolean(
+    selfMembership?.role &&
+      hasAnyAdminPermission({
+        statusState: selfMembership.statusState,
+        isSystemAdmin: selfMembership.role.isSystemAdmin,
+        workspacePermissions: selfMembership.role.workspacePermissions,
+      }),
+  );
+
+  const attPolicy = company?.settings?.attendance ?? DEFAULT_ATTENDANCE_SETTINGS;
+  const hrmsSettings = company?.settings?.hrms ?? DEFAULT_HRMS_SETTINGS;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
+        Loading HRMS suite...
+      </div>
+    );
+  }
+
+  const navItems: Array<{
+    id: HrmsTab;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+    managerOnly?: boolean;
+  }> = [
+    { id: 'overview', label: 'Overview & Org Chart', icon: LayoutDashboard },
+    { id: 'people', label: 'People & HR Master', icon: Users, managerOnly: true },
+    {
+      id: 'attendance',
+      label: 'Attendance & Break Policy',
+      icon: Clock,
+      badge: overview?.pendingRegularizations,
+      managerOnly: true,
+    },
+    {
+      id: 'leaves',
+      label: 'Leaves & Balances',
+      icon: CalendarDays,
+      badge: overview?.pendingLeavesCount,
+    },
+    { id: 'payroll', label: 'Payroll & Payslips', icon: Wallet },
+    {
+      id: 'expenses',
+      label: 'Expenses & Claims',
+      icon: Receipt,
+      badge: overview?.pendingExpensesCount,
+    },
+    { id: 'assets', label: 'Company Assets', icon: Laptop },
+    {
+      id: 'checklists',
+      label: 'Onboarding & Exit',
+      icon: CheckSquare,
+      badge: overview?.activeChecklistsCount,
+    },
+    { id: 'performance', label: 'Goals & Appraisals', icon: Target },
+    {
+      id: 'policies',
+      label: 'Policies & Helpdesk',
+      icon: BookOpen,
+      badge: overview?.openTicketsCount,
+    },
+  ];
+
+  const visibleNav = navItems.filter((item) => !item.managerOnly || canManageHrms);
+
+  return (
+    <div className="min-h-screen bg-paper-100 flex flex-col">
+      {/* Top Bar */}
+      <header className="h-14 border-b border-paper-300 bg-white px-5 flex items-center justify-between gap-3 sticky top-0 z-30 print:hidden">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href={`/w/${companySlug}/office`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Floor Plan
+          </Link>
+          <div className="h-4 w-[1px] bg-paper-300" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-7 w-7 rounded-md bg-studio-emerald text-white flex items-center justify-center shrink-0">
+              <Briefcase className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-ink-900 truncate">
+                  {company?.name ?? companySlug}
+                </span>
+                <span className="rounded border border-[#C1DFCE] bg-[#ECF6F0] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-studio-emerald">
+                  {canManageHrms ? 'HRMS SUITE' : 'MY HR PORTAL'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {notice && (
+            <div
+              className={cn(
+                'rounded-md border px-3 py-1 text-xs font-medium',
+                notice.tone === 'ok'
+                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                  : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
+              )}
+            >
+              {notice.text}
+            </div>
+          )}
+
+          <span className="hidden md:inline-flex items-center rounded border border-paper-300 bg-paper-50 px-2 py-1 font-mono text-[10px] text-ink-600">
+            {selfMembership?.role?.name ?? 'Member'} · {roles.length} Roles
+          </span>
+
+          {canAccessAdmin && (
+            <Link
+              href={`/w/${companySlug}/admin`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100"
+            >
+              <Shield className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Admin Console</span>
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <div className="flex-1 mx-auto w-full max-w-6xl px-5 py-6 grid md:grid-cols-12 gap-6">
+        {/* Left Navigation Rail */}
+        <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 print:hidden">
+          <nav className="space-y-1 sticky top-20">
+            <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+              {canManageHrms ? 'HRMS Modules' : 'Self-Service HR'}
+            </p>
+            {visibleNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-medium text-left transition-colors',
+                    tab === item.id
+                      ? 'bg-ink-900 text-paper-50'
+                      : 'text-ink-700 hover:bg-paper-200',
+                  )}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold',
+                        tab === item.id
+                          ? 'bg-paper-50/20 text-paper-50'
+                          : 'bg-[#FDF5E8] text-studio-amber',
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Main Content Column */}
+        <main className="md:col-span-9 lg:col-span-9 xl:col-span-10 space-y-5 min-w-0">
+          {/* TAB 1: OVERVIEW & ORG CHART */}
+          {tab === 'overview' && (
+            <div className="space-y-5">
+              {/* Top KPI Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase text-ink-400">Active Headcount</p>
+                  <p className="mt-1 font-mono text-2xl font-semibold text-ink-900">
+                    {overview?.headcount ?? directory.length}
+                  </p>
+                  <p className="text-[11px] text-ink-500 mt-0.5">
+                    {overview?.departmentsCount ?? departments.length} departments
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase text-ink-400">Clocked In / Break</p>
+                  <p className="mt-1 font-mono text-2xl font-semibold text-studio-emerald">
+                    {overview?.clockedInToday ?? 0}
+                    <span className="text-sm font-normal text-studio-amber ml-1.5">
+                      ({overview?.onBreakToday ?? 0} break)
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-ink-500 mt-0.5">
+                    Shift {attPolicy.shiftStartTime}–{attPolicy.shiftEndTime}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase text-ink-400">Pending Approvals</p>
+                  <p className="mt-1 font-mono text-2xl font-semibold text-studio-amber">
+                    {(overview?.pendingLeavesCount ?? 0) +
+                      (overview?.pendingExpensesCount ?? 0) +
+                      (overview?.pendingRegularizations ?? 0)}
+                  </p>
+                  <p className="text-[11px] text-ink-500 mt-0.5">
+                    {overview?.pendingLeavesCount ?? 0} leaves · {overview?.pendingExpensesCount ?? 0}{' '}
+                    claims
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase text-ink-400">
+                    Payroll ({overview?.currentMonth ?? 'Month'})
+                  </p>
+                  <p className="mt-1 font-mono text-2xl font-semibold text-ink-900">
+                    {overview?.currentMonthPayrollCount ?? 0}
+                  </p>
+                  <p className="text-[11px] text-ink-500 mt-0.5">
+                    Payday: Day {hrmsSettings.payCycleDay} · {hrmsSettings.currency}
+                  </p>
+                </div>
+              </div>
+
+              {/* Active Break Policy Highlight Banner */}
+              <div className="rounded-lg border border-[#DFCEBC] bg-[#FAF4ED] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Coffee className="h-4 w-4 text-[#7F5225] mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-semibold text-[#5E3A17]">
+                      Company Break Time Policy (Live in Employee Office)
+                    </p>
+                    <p className="text-[11px] text-[#7F5225] mt-0.5">
+                      Min break: <strong>{attPolicy.minBreakMinutes ?? 5} min</strong> · Max single
+                      break: <strong>{attPolicy.maxBreakMinutes ?? 30} min</strong> · Daily cap:{' '}
+                      <strong>{attPolicy.maxDailyBreakMinutes ?? 60} min</strong> · Max{' '}
+                      <strong>{attPolicy.maxBreaksPerDay ?? 4} breaks/day</strong> (Paid allowance:{' '}
+                      {attPolicy.paidBreakMinutes ?? 30}m)
+                    </p>
+                  </div>
+                </div>
+                {canManageHrms && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('attendance')}
+                    className="rounded-md border border-[#C9AF94] bg-white px-3 py-1.5 text-xs font-medium text-[#5E3A17] hover:bg-[#F3E7DA]"
+                  >
+                    Configure Break Rules
+                  </button>
+                )}
+              </div>
+
+              {/* Quick My Leave Balances Strip */}
+              <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-ink-900">
+                    Your Annual Leave Balances ({new Date().getFullYear()})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setTab('leaves')}
+                    className="text-[11px] font-medium text-studio-emerald hover:underline"
+                  >
+                    Apply / Manage Leaves →
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  {myLeaveBalances.map((b) => (
+                    <div
+                      key={b.type}
+                      className="rounded-md border border-paper-200 bg-paper-50 px-3 py-2"
+                    >
+                      <p className="font-mono text-[10px] text-ink-500">{b.type}</p>
+                      <p className="mt-0.5 font-mono text-base font-semibold text-ink-900">
+                        {b.remaining}
+                        <span className="text-[11px] font-normal text-ink-400"> / {b.quota}d</span>
+                      </p>
+                      <p className="text-[10px] text-ink-400">
+                        Used {b.used}d{b.pending > 0 ? ` · ${b.pending}d pending` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Visual Org Chart */}
+              <HrmsOrgChart directory={directory} />
+            </div>
+          )}
+
+          {/* TAB 2: PEOPLE & HR MASTER (HR / MANAGER / CEO) */}
+          {tab === 'people' && canManageHrms && (
+            <HrmsPeoplePanel
+              directory={directory}
+              departments={departments}
+              currency={hrmsSettings.currency}
+              onMemberUpdated={(updated) => {
+                setDirectory((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+              }}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 3: ATTENDANCE, SHIFT & BREAK POLICY (HR / MANAGER / CEO) */}
+          {tab === 'attendance' && canManageHrms && (
+            <AdminAttendancePanel
+              company={company}
+              refreshSignal={0}
+              onCompanyUpdated={(updated) => setCompany(updated)}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 4: LEAVES & BALANCES */}
+          {tab === 'leaves' && (
+            <div className="space-y-5">
+              {/* Annual Balances */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {myLeaveBalances.map((b) => (
+                  <div
+                    key={b.type}
+                    className="rounded-lg border border-paper-300 bg-white p-3.5"
+                  >
+                    <p className="font-mono text-[10px] uppercase text-ink-400">{b.type} Leave</p>
+                    <p className="mt-1 font-mono text-xl font-semibold text-ink-900">
+                      {b.remaining}d
+                    </p>
+                    <p className="text-[10.5px] text-ink-500">
+                      Quota {b.quota}d · Used {b.used}d
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Self-Service Apply Leave Form */}
+              <form
+                onSubmit={handleApplyLeave}
+                className="rounded-lg border border-paper-300 bg-white p-4 space-y-3"
+              >
+                <h2 className="text-xs font-semibold text-ink-900">Apply for Leave / WFH</h2>
+                <div className="grid sm:grid-cols-4 gap-2.5">
+                  <select
+                    value={leaveType}
+                    onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                    className="rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="CASUAL">Casual Leave (CL)</option>
+                    <option value="SICK">Sick Leave (SL)</option>
+                    <option value="EARNED">Earned / Paid Leave (EL)</option>
+                    <option value="WFH">Work From Home (WFH)</option>
+                    <option value="UNPAID">Unpaid Leave (LOP)</option>
+                  </select>
+                  <input
+                    type="date"
+                    required
+                    value={leaveStart}
+                    onChange={(e) => setLeaveStart(e.target.value)}
+                    className="rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="date"
+                    required
+                    value={leaveEnd}
+                    onChange={(e) => setLeaveEnd(e.target.value)}
+                    className="rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={applyingLeave}
+                    className="inline-flex items-center justify-center gap-1 rounded bg-ink-900 px-3 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {applyingLeave ? 'Submitting...' : 'Submit Leave'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  value={leaveReason}
+                  onChange={(e) => setLeaveReason(e.target.value)}
+                  placeholder="Reason for leave..."
+                  className="w-full rounded border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs"
+                />
+              </form>
+
+              {/* My Leave History + Holidays */}
+              <div className="grid lg:grid-cols-2 gap-4">
+                <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-2.5">
+                  <h3 className="text-xs font-semibold text-ink-900">Your Leave Requests</h3>
+                  {myLeaves.length === 0 ? (
+                    <p className="text-xs text-ink-400 py-4 text-center">No leave requests yet.</p>
+                  ) : (
+                    myLeaves.map((l) => (
+                      <div
+                        key={l.id}
+                        className="rounded border border-paper-200 bg-paper-50 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-medium text-ink-900">
+                            {l.type} · {l.startDate} → {l.endDate} ({l.daysCount}d)
+                          </p>
+                          <p className="text-[11px] text-ink-500">{l.reason}</p>
+                        </div>
+                        <span
+                          className={cn(
+                            'rounded border px-1.5 py-0.5 font-mono text-[10px]',
+                            l.status === 'APPROVED'
+                              ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                              : l.status === 'REJECTED'
+                                ? 'border-[#E5C5C1] bg-[#FBEFED] text-studio-brick'
+                                : 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber',
+                          )}
+                        >
+                          {l.status}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-ink-900">Company Holidays</h3>
+                    {canManageHrms && (
+                      <button
+                        type="button"
+                        onClick={() => setTab('attendance')}
+                        className="text-[11px] text-studio-emerald hover:underline"
+                      >
+                        Manage Holidays &amp; Approvals →
+                      </button>
+                    )}
+                  </div>
+                  {holidays.length === 0 ? (
+                    <p className="text-xs text-ink-400 py-4 text-center">No public holidays set.</p>
+                  ) : (
+                    holidays.map((h) => (
+                      <div
+                        key={h.id}
+                        className="rounded border border-paper-200 bg-paper-50 px-3 py-2 flex items-center justify-between text-xs"
+                      >
+                        <span className="font-medium text-ink-900">{h.name}</span>
+                        <span className="font-mono text-[11px] text-ink-500">{h.date}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: PAYROLL & PAYSLIPS */}
+          {tab === 'payroll' && (
+            <HrmsPayrollPanel
+              company={company}
+              canManageHrms={canManageHrms}
+              onCompanyUpdated={(updated) => setCompany(updated)}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 6: EXPENSES & REIMBURSEMENTS */}
+          {tab === 'expenses' && (
+            <HrmsExpensesPanel
+              canManageHrms={canManageHrms}
+              currency={hrmsSettings.currency}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 7: COMPANY ASSETS */}
+          {tab === 'assets' && (
+            <HrmsAssetsPanel
+              canManageHrms={canManageHrms}
+              directory={directory}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 8: ONBOARDING & EXIT CHECKLISTS */}
+          {tab === 'checklists' && (
+            <HrmsChecklistsPanel
+              canManageHrms={canManageHrms}
+              directory={directory}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 9: GOALS & APPRAISALS */}
+          {tab === 'performance' && (
+            <HrmsPerformancePanel
+              canManageHrms={canManageHrms}
+              directory={directory}
+              selfMembershipId={selfMembership?.id ?? ''}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 10: POLICIES & HELPDESK */}
+          {tab === 'policies' && (
+            <HrmsPoliciesHelpdeskPanel canManageHrms={canManageHrms} onFlash={flash} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
