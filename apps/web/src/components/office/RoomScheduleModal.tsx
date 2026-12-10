@@ -50,8 +50,11 @@ export function RoomScheduleModal({
 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
 
   if (!open) return null;
+
+  const visibleBookings = bookings.filter((b) => !deletedIds.includes(b.id));
 
   const activeRoomId = roomId || defaultRoomId;
 
@@ -111,10 +114,16 @@ export function RoomScheduleModal({
   }
 
   async function handleDelete(id: string) {
-    await fetch(`/api/calendar/bookings?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(
-      () => {},
-    );
-    await onRefresh();
+    setDeletedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    const res = await fetch(`/api/calendar/bookings?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }).catch(() => null);
+    if (!res || !res.ok) {
+      setDeletedIds((prev) => prev.filter((x) => x !== id));
+      setError('Failed to cancel booking');
+      return;
+    }
+    void onRefresh();
   }
 
   const nowMs = Date.now();
@@ -262,12 +271,12 @@ export function RoomScheduleModal({
             <h3 className="text-xs font-semibold text-ink-900">
               Upcoming Room Bookings ({bookings.length})
             </h3>
-            {bookings.length === 0 ? (
+            {visibleBookings.length === 0 ? (
               <p className="text-xs text-ink-400 py-4 text-center">
                 No rooms booked for the next 7 days.
               </p>
             ) : (
-              bookings.map((b) => {
+              visibleBookings.map((b) => {
                 const isLive =
                   new Date(b.startsAt).getTime() <= nowMs && new Date(b.endsAt).getTime() >= nowMs;
                 return (

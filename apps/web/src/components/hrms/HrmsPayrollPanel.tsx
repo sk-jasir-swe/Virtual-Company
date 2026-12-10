@@ -102,14 +102,27 @@ export function HrmsPayrollPanel({
   }
 
   async function handleStatusChange(rec: PayrollRecordDTO, nextStatus: PayrollStatus) {
+    const prev = records;
+    setRecords((curr) =>
+      curr.map((r) =>
+        r.id === rec.id
+          ? {
+              ...r,
+              status: nextStatus,
+              paidAt: nextStatus === 'PAID' ? new Date().toISOString() : r.paidAt,
+            }
+          : r,
+      ),
+    );
+    onFlash('ok', `Payroll marked ${nextStatus}`);
     const res = await fetch('/api/hrms/payroll', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: rec.id, status: nextStatus }),
     });
-    if (res.ok) {
-      onFlash('ok', `Payroll marked ${nextStatus}`);
-      void loadPayroll(month);
+    if (!res.ok) {
+      setRecords(prev);
+      onFlash('err', 'Failed to update payroll status');
     }
   }
 

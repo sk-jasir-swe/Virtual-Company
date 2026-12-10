@@ -405,9 +405,12 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     if (!res.ok) {
       throw new Error(data.error ?? 'Failed to load virtual office');
     }
+    if (data.company?.slug && data.company.slug !== companySlug) {
+      router.replace(`/w/${data.company.slug}/office`);
+    }
     useOfficeStore.getState().setBootstrap(data);
     return data;
-  }, [router]);
+  }, [companySlug, router]);
 
   const sendPresencePatch = useCallback(
     async (patch: {

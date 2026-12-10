@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import {
   AuditLogModel,
   DepartmentModel,
@@ -59,30 +59,37 @@ export async function PATCH(
     );
     if (!updated) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
 
-    const [, , user, role, dept] = await Promise.all([
-      AuditLogModel.create({
-        companyId,
-        actorMembershipId: auth.membership._id,
-        action: 'MEMBER_UPDATED',
-        targetType: 'Membership',
-        targetId: membershipId,
-        metadata: parsed.data,
-      }),
-      parsed.data.statusState === 'SUSPENDED'
-        ? notifyRealtime('/internal/revoke-member', {
-            companyId: companyId.toString(),
-            membershipId,
-            reason: 'Your workspace access has been suspended by an administrator.',
-          })
-        : notifyRealtime('/internal/permissions-updated', {
-            companyId: companyId.toString(),
-          }),
-      UserModel.findById(updated.userId),
+    const [user, role, dept] = await Promise.all([
+      UserModel.findById(updated.userId).select('-passwordHash -refreshTokenHashes'),
       RoleModel.findOne({ _id: updated.roleId, companyId }),
       updated.departmentId
         ? DepartmentModel.findOne({ _id: updated.departmentId, companyId })
         : Promise.resolve(null),
     ]);
+
+    const actorMembershipId = auth.membership._id;
+    const isSuspended = parsed.data.statusState === 'SUSPENDED';
+    after(async () => {
+      await Promise.all([
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'MEMBER_UPDATED',
+          targetType: 'Membership',
+          targetId: membershipId,
+          metadata: parsed.data,
+        }).catch(() => {}),
+        isSuspended
+          ? notifyRealtime('/internal/revoke-member', {
+              companyId: companyId.toString(),
+              membershipId,
+              reason: 'Your workspace access has been suspended by an administrator.',
+            })
+          : notifyRealtime('/internal/permissions-updated', {
+              companyId: companyId.toString(),
+            }),
+      ]);
+    });
 
     return NextResponse.json({
       member: user ? serializeMembership(updated, user, role, dept) : null,
@@ -113,19 +120,22 @@ export async function DELETE(
       return NextResponse.json({ error: 'Workspace owner cannot be removed' }, { status: 400 });
     }
 
-    await Promise.all([
-      RoomPermissionModel.deleteMany({
-        companyId,
-        targetType: 'MEMBERSHIP',
-        targetId: target._id,
-      }),
-      MembershipModel.deleteOne({ _id: target._id, companyId }),
-      notifyRealtime('/internal/revoke-member', {
-        companyId: companyId.toString(),
-        membershipId,
-        reason: 'You have been removed from this workspace.',
-      }),
-    ]);
+    await MembershipModel.deleteOne({ _id: target._id, companyId });
+
+    after(async () => {
+      await Promise.all([
+        RoomPermissionModel.deleteMany({
+          companyId,
+          targetType: 'MEMBERSHIP',
+          targetId: target._id,
+        }).catch(() => {}),
+        notifyRealtime('/internal/revoke-member', {
+          companyId: companyId.toString(),
+          membershipId,
+          reason: 'You have been removed from this workspace.',
+        }),
+      ]);
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

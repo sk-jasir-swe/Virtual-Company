@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   AuditLogModel,
@@ -71,20 +71,24 @@ export async function PUT(request: NextRequest) {
       { upsert: true, new: true },
     );
 
-    await Promise.all([
-      AuditLogModel.create({
-        companyId,
-        actorMembershipId: auth.membership._id,
-        action: 'ROOM_PERMISSION_UPSERTED',
-        targetType: 'RoomPermission',
-        targetId: permission._id.toString(),
-        metadata: { roomId, targetType, targetId, accessType, canApproveKnocks },
-      }),
-      notifyRealtime('/internal/permissions-updated', {
-        companyId: companyId.toString(),
-        roomId,
-      }),
-    ]);
+    const actorMembershipId = auth.membership._id;
+    const permId = permission._id.toString();
+    after(async () => {
+      await Promise.all([
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'ROOM_PERMISSION_UPSERTED',
+          targetType: 'RoomPermission',
+          targetId: permId,
+          metadata: { roomId, targetType, targetId, accessType, canApproveKnocks },
+        }).catch(() => {}),
+        notifyRealtime('/internal/permissions-updated', {
+          companyId: companyId.toString(),
+          roomId,
+        }),
+      ]);
+    });
 
     return NextResponse.json({ permission: serializeRoomPermission(permission) });
   } catch (err) {
@@ -120,9 +124,13 @@ export async function DELETE(request: NextRequest) {
       targetId: parsed.data.targetId,
     });
 
-    await notifyRealtime('/internal/permissions-updated', {
-      companyId: auth.company._id.toString(),
-      roomId: parsed.data.roomId,
+    const companyIdStr = auth.company._id.toString();
+    const deletedRoomId = parsed.data.roomId;
+    after(async () => {
+      await notifyRealtime('/internal/permissions-updated', {
+        companyId: companyIdStr,
+        roomId: deletedRoomId,
+      });
     });
 
     return NextResponse.json({ ok: true });

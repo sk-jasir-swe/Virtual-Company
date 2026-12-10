@@ -241,7 +241,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   const [user, company, membership] = await Promise.all([
-    UserModel.findById(claims.userId),
+    UserModel.findById(claims.userId).select('-passwordHash -refreshTokenHashes'),
     CompanyModel.findById(claims.companyId),
     MembershipModel.findOne({
       _id: claims.membershipId,

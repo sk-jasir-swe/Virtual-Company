@@ -6,6 +6,11 @@ import {
   RoomModel,
   RoomPermissionModel,
   UserModel,
+  type DepartmentDoc,
+  type MembershipDoc,
+  type RoleDoc,
+  type RoomDoc,
+  type UserDoc,
 } from '@vo/db';
 import { resolveRoomAccess } from '@vo/rbac';
 import { getAuthContext } from '@/lib/auth';
@@ -27,21 +32,27 @@ export async function GET() {
     const companyId = auth.company._id;
 
     const [rooms, permissions, departments, roles, memberships] = await Promise.all([
-      RoomModel.find({ companyId, isArchived: false }).sort({
-        'layout.gridY': 1,
-        'layout.gridX': 1,
-      }),
-      RoomPermissionModel.find({ companyId }),
-      DepartmentModel.find({ companyId }).sort({ name: 1 }),
-      RoleModel.find({ companyId }).sort({ hierarchyLevel: -1 }),
-      MembershipModel.find({ companyId, statusState: 'ACTIVE' }),
+      RoomModel.find({ companyId, isArchived: false })
+        .sort({ 'layout.gridY': 1, 'layout.gridX': 1 })
+        .lean(),
+      RoomPermissionModel.find({ companyId }).lean(),
+      DepartmentModel.find({ companyId }).sort({ name: 1 }).lean(),
+      RoleModel.find({ companyId }).sort({ hierarchyLevel: -1 }).lean(),
+      MembershipModel.find({ companyId, statusState: 'ACTIVE' }).lean(),
     ]);
 
     const userIds = memberships.map((m) => m.userId);
-    const users = await UserModel.find({ _id: { $in: userIds } });
-    const usersById = new Map(users.map((u) => [u._id.toString(), u]));
-    const rolesById = new Map(roles.map((r) => [r._id.toString(), r]));
-    const deptsById = new Map(departments.map((d) => [d._id.toString(), d]));
+    const users =
+      userIds.length > 0
+        ? await UserModel.find({ _id: { $in: userIds } })
+            .select('-passwordHash -refreshTokenHashes')
+            .lean()
+        : [];
+    const usersById = new Map(users.map((u) => [u._id.toString(), u as unknown as UserDoc]));
+    const rolesById = new Map(roles.map((r) => [r._id.toString(), r as unknown as RoleDoc]));
+    const deptsById = new Map(
+      departments.map((d) => [d._id.toString(), d as unknown as DepartmentDoc]),
+    );
 
     const rbacRules = permissions.map((p) => ({
       companyId: p.companyId.toString(),
@@ -78,7 +89,7 @@ export async function GET() {
       });
 
       return {
-        ...serializeRoom(room),
+        ...serializeRoom(room as unknown as RoomDoc),
         effectiveAccess: decision.effectiveAccess,
         baseAccess: decision.baseAccess,
         canApproveKnocks: decision.canApproveKnocks,
@@ -90,7 +101,7 @@ export async function GET() {
         const u = usersById.get(m.userId.toString());
         if (!u) return null;
         return serializeMembership(
-          m,
+          m as unknown as MembershipDoc,
           u,
           rolesById.get(m.roleId.toString()) ?? null,
           m.departmentId ? (deptsById.get(m.departmentId.toString()) ?? null) : null,
@@ -102,8 +113,8 @@ export async function GET() {
       company: serializeCompany(auth.company),
       membership: serializeMembership(auth.membership, auth.user, auth.role, auth.department),
       rooms: serializedRooms,
-      departments: departments.map(serializeDepartment),
-      roles: roles.map(serializeRole),
+      departments: departments.map((d) => serializeDepartment(d as unknown as DepartmentDoc)),
+      roles: roles.map((r) => serializeRole(r as unknown as RoleDoc)),
       directory,
       realtimeToken: auth.realtimeToken,
     });

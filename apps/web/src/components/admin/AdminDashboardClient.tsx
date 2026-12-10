@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Armchair,
   ArrowLeft,
@@ -64,6 +65,7 @@ const ACCESS_OPTIONS: Array<{ value: RoomAccessType; label: string; style: strin
 ];
 
 export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps) {
+  const router = useRouter();
   const [tab, setTab] = useState<AdminTab>('employees');
   const [loading, setLoading] = useState(true);
   const [busyForm, setBusyForm] = useState<
@@ -139,20 +141,30 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
 
   const loadAll = useCallback(async () => {
     try {
-      const [bootRes, membersRes, invitesRes, permsRes] = await Promise.all([
-        fetch('/api/office/bootstrap', { cache: 'no-store' }),
-        fetch('/api/admin/members', { cache: 'no-store' }),
-        fetch('/api/admin/invitations', { cache: 'no-store' }),
-        fetch('/api/admin/permissions', { cache: 'no-store' }),
-      ]);
+      const res = await fetch('/api/admin/bootstrap', { cache: 'no-store' });
+      if (res.status === 401) {
+        router.replace('/login');
+        return;
+      }
+      if (res.status === 403) {
+        router.replace(`/w/${companySlug}/office`);
+        return;
+      }
+      if (!res.ok) return;
 
-      if (!bootRes.ok) return;
-      const boot = await bootRes.json();
+      const boot = await res.json();
+      if (boot.company?.slug && boot.company.slug !== companySlug) {
+        router.replace(`/w/${boot.company.slug}/admin`);
+        return;
+      }
 
       setCompany(boot.company);
       setRooms(boot.rooms ?? []);
       setRoles(boot.roles ?? []);
       setDepartments(boot.departments ?? []);
+      setMembers(boot.members ?? []);
+      setInvitations(boot.invitations ?? []);
+      setPermissions(boot.permissions ?? []);
 
       setSettingsName(boot.company.name);
       setSettingsLogoUrl(boot.company.logoUrl ?? '');
@@ -174,30 +186,13 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       if (boot.rooms?.length) {
         setOverrideRoomId((prev) => prev || boot.rooms[0].id);
       }
-
-      if (membersRes.ok) {
-        const m = await membersRes.json();
-        setMembers(m.members ?? []);
-        if (m.members?.length) {
-          setOverrideMemberId((prev) => prev || m.members[0].id);
-        }
-      } else {
-        setMembers(boot.directory ?? []);
-      }
-
-      if (invitesRes.ok) {
-        const inv = await invitesRes.json();
-        setInvitations(inv.invitations ?? []);
-      }
-
-      if (permsRes.ok) {
-        const p = await permsRes.json();
-        setPermissions(p.permissions ?? []);
+      if (boot.members?.length) {
+        setOverrideMemberId((prev) => prev || boot.members[0].id);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [companySlug, router]);
 
   useEffect(() => {
     void loadAll();
@@ -322,16 +317,15 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     setPermissions((prev) =>
       prev.filter((p) => !(p.targetType === 'MEMBERSHIP' && p.targetId === membershipId)),
     );
+    flash('ok', 'Employee removed from workspace');
 
     const res = await fetch(`/api/admin/members/${membershipId}`, { method: 'DELETE' });
-    const data = await res.json();
     if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
       setMembers(prevMembers);
       setPermissions(prevPerms);
       flash('err', data.error ?? 'Failed to remove employee');
-      return;
     }
-    flash('ok', 'Employee removed from workspace');
   }
 
   async function handleCreateRoom(e: FormEvent) {
@@ -429,16 +423,15 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     const prevPerms = permissions;
     setRooms((prev) => prev.filter((r) => r.id !== roomId));
     setPermissions((prev) => prev.filter((p) => p.roomId !== roomId));
+    flash('ok', `Room "${name}" removed`);
 
     const res = await fetch(`/api/admin/rooms/${roomId}`, { method: 'DELETE' });
     if (!res.ok) {
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setRooms(prevRooms);
       setPermissions(prevPerms);
       flash('err', data.error ?? 'Failed to delete room');
-      return;
     }
-    flash('ok', `Room "${name}" removed`);
   }
 
   async function handleUpsertPermission(params: {
@@ -510,6 +503,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         (p) => !(p.roomId === roomId && p.targetType === targetType && p.targetId === targetId),
       ),
     );
+    flash('ok', 'Override cleared (reverted to default)');
 
     const res = await fetch('/api/admin/permissions', {
       method: 'DELETE',
@@ -519,9 +513,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     if (!res.ok) {
       setPermissions(prevPerms);
       flash('err', 'Failed to clear override');
-      return;
     }
-    flash('ok', 'Override cleared (reverted to default)');
   }
 
   async function handleCreateRole(e: FormEvent) {
@@ -599,14 +591,13 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   async function handleDeleteDepartment(departmentId: string) {
     const prevDepts = departments;
     setDepartments((prev) => prev.filter((d) => d.id !== departmentId));
+    flash('ok', 'Department removed');
 
     const res = await fetch(`/api/admin/departments/${departmentId}`, { method: 'DELETE' });
     if (!res.ok) {
       setDepartments(prevDepts);
       flash('err', 'Failed to remove department');
-      return;
     }
-    flash('ok', 'Department removed');
   }
 
   async function handleSaveSettings(e: FormEvent) {

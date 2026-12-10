@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { AuditLogModel, CompanyModel } from '@vo/db';
 import { updateCompanySettingsSchema } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
@@ -81,17 +81,21 @@ export async function PATCH(request: NextRequest) {
     );
     if (!updated) return NextResponse.json({ error: 'Company not found' }, { status: 404 });
 
-    await Promise.all([
-      AuditLogModel.create({
-        companyId: auth.company._id,
-        actorMembershipId: auth.membership._id,
-        action: 'COMPANY_SETTINGS_UPDATED',
-        targetType: 'Company',
-        targetId: auth.company._id.toString(),
-        metadata: parsed.data,
-      }),
-      notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() }),
-    ]);
+    const companyId = auth.company._id;
+    const actorMembershipId = auth.membership._id;
+    after(async () => {
+      await Promise.all([
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'COMPANY_SETTINGS_UPDATED',
+          targetType: 'Company',
+          targetId: companyId.toString(),
+          metadata: parsed.data,
+        }).catch(() => {}),
+        notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
+      ]);
+    });
 
     return NextResponse.json({ company: serializeCompany(updated) });
   } catch (err) {

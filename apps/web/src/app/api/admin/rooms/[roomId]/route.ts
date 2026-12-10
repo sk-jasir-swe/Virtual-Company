@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { AuditLogModel, RoomModel, RoomPermissionModel } from '@vo/db';
 import { updateRoomSchema } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
@@ -53,20 +53,24 @@ export async function PATCH(
       return NextResponse.json({ error: 'Room not found' }, { status: 404 });
     }
 
-    await Promise.all([
-      AuditLogModel.create({
-        companyId: auth.company._id,
-        actorMembershipId: auth.membership._id,
-        action: 'ROOM_UPDATED',
-        targetType: 'Room',
-        targetId: roomId,
-        metadata: parsed.data,
-      }),
-      notifyRealtime('/internal/permissions-updated', {
-        companyId: auth.company._id.toString(),
-        roomId,
-      }),
-    ]);
+    const companyId = auth.company._id;
+    const actorMembershipId = auth.membership._id;
+    after(async () => {
+      await Promise.all([
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'ROOM_UPDATED',
+          targetType: 'Room',
+          targetId: roomId,
+          metadata: parsed.data,
+        }).catch(() => {}),
+        notifyRealtime('/internal/permissions-updated', {
+          companyId: companyId.toString(),
+          roomId,
+        }),
+      ]);
+    });
 
     return NextResponse.json({ room: serializeRoom(updated) });
   } catch (err) {
@@ -97,21 +101,25 @@ export async function DELETE(
       return NextResponse.json({ error: 'Room not found' }, { status: 404 });
     }
 
-    await Promise.all([
-      RoomPermissionModel.deleteMany({ companyId: auth.company._id, roomId }),
-      AuditLogModel.create({
-        companyId: auth.company._id,
-        actorMembershipId: auth.membership._id,
-        action: 'ROOM_ARCHIVED',
-        targetType: 'Room',
-        targetId: roomId,
-        metadata: { name: archived.name },
-      }),
-      notifyRealtime('/internal/permissions-updated', {
-        companyId: auth.company._id.toString(),
-        roomId,
-      }),
-    ]);
+    const companyId = auth.company._id;
+    const actorMembershipId = auth.membership._id;
+    after(async () => {
+      await Promise.all([
+        RoomPermissionModel.deleteMany({ companyId, roomId }).catch(() => {}),
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'ROOM_ARCHIVED',
+          targetType: 'Room',
+          targetId: roomId,
+          metadata: { name: archived.name },
+        }).catch(() => {}),
+        notifyRealtime('/internal/permissions-updated', {
+          companyId: companyId.toString(),
+          roomId,
+        }),
+      ]);
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

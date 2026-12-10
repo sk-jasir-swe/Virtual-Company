@@ -106,14 +106,17 @@ export function HrmsExpensesPanel({
   }
 
   async function handleReview(id: string, status: 'APPROVED' | 'REJECTED' | 'REIMBURSED') {
+    const prev = expenses;
+    setExpenses((curr) => curr.map((item) => (item.id === id ? { ...item, status } : item)));
+    onFlash('ok', `Expense marked ${status}`);
     const res = await fetch('/api/hrms/expenses', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
     });
-    if (res.ok) {
-      onFlash('ok', `Expense marked ${status}`);
-      void load();
+    if (!res.ok) {
+      setExpenses(prev);
+      onFlash('err', 'Failed to update expense status');
     }
   }
 
@@ -341,22 +344,40 @@ export function HrmsAssetsPanel({
   }
 
   async function handleReassign(id: string, nextMemberId: string) {
+    const prev = assets;
+    const member = directory.find((m) => m.id === nextMemberId) ?? null;
+    setAssets((curr) =>
+      curr.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              assignedMembershipId: nextMemberId || null,
+              assignedToName: member?.user.fullName ?? null,
+              status: nextMemberId ? 'ASSIGNED' : 'AVAILABLE',
+            }
+          : a,
+      ),
+    );
+    onFlash('ok', nextMemberId ? 'Asset assigned' : 'Asset returned to inventory');
     const res = await fetch('/api/hrms/assets', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, assignedMembershipId: nextMemberId || null }),
     });
-    if (res.ok) {
-      onFlash('ok', nextMemberId ? 'Asset assigned' : 'Asset returned to inventory');
-      void load();
+    if (!res.ok) {
+      setAssets(prev);
+      onFlash('err', 'Failed to update asset assignment');
     }
   }
 
   async function handleDelete(id: string) {
+    const prev = assets;
+    setAssets((curr) => curr.filter((a) => a.id !== id));
+    onFlash('ok', 'Asset removed');
     const res = await fetch(`/api/hrms/assets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (res.ok) {
-      setAssets((prev) => prev.filter((a) => a.id !== id));
-      onFlash('ok', 'Asset removed');
+    if (!res.ok) {
+      setAssets(prev);
+      onFlash('err', 'Failed to remove asset');
     }
   }
 
@@ -578,12 +599,15 @@ export function HrmsChecklistsPanel({
   }
 
   async function handleDelete(id: string) {
+    const prev = checklists;
+    setChecklists((curr) => curr.filter((c) => c.id !== id));
+    onFlash('ok', 'Checklist removed');
     const res = await fetch(`/api/hrms/checklists?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
-    if (res.ok) {
-      setChecklists((prev) => prev.filter((c) => c.id !== id));
-      onFlash('ok', 'Checklist removed');
+    if (!res.ok) {
+      setChecklists(prev);
+      onFlash('err', 'Failed to remove checklist');
     }
   }
 
@@ -812,14 +836,21 @@ export function HrmsPerformancePanel({
       goal.managerFeedback || '',
     );
     if (feedback === null) return;
+    const prev = goals;
+    setGoals((curr) =>
+      curr.map((g) =>
+        g.id === goal.id ? { ...g, managerRating: rating, managerFeedback: feedback } : g,
+      ),
+    );
+    onFlash('ok', `Saved ${rating}/5 appraisal rating`);
     const res = await fetch('/api/hrms/performance', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: goal.id, managerRating: rating, managerFeedback: feedback }),
     });
-    if (res.ok) {
-      onFlash('ok', `Saved ${rating}/5 appraisal rating`);
-      void load();
+    if (!res.ok) {
+      setGoals(prev);
+      onFlash('err', 'Failed to save appraisal rating');
     }
   }
 
@@ -1052,14 +1083,21 @@ export function HrmsPoliciesHelpdeskPanel({
       status === 'RESOLVED'
         ? (window.prompt('Resolution note for the employee:', 'Resolved by HR team') ?? '')
         : '';
+    const prev = tickets;
+    setTickets((curr) =>
+      curr.map((t) =>
+        t.id === id ? { ...t, status, resolutionNote: resolutionNote || t.resolutionNote } : t,
+      ),
+    );
+    onFlash('ok', `Ticket marked ${status}`);
     const res = await fetch('/api/hrms/tickets', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status, resolutionNote }),
     });
-    if (res.ok) {
-      onFlash('ok', `Ticket marked ${status}`);
-      void load();
+    if (!res.ok) {
+      setTickets(prev);
+      onFlash('err', 'Failed to update ticket status');
     }
   }
 

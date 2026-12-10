@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Activity,
   ArrowLeft,
@@ -83,6 +84,7 @@ interface HrmsConsoleClientProps {
 }
 
 export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
+  const router = useRouter();
   const [tab, setTab] = useState<HrmsTab>('overview');
   const [loading, setLoading] = useState(true);
   const [canManageHrms, setCanManageHrms] = useState(false);
@@ -115,8 +117,16 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const loadBootstrap = useCallback(async () => {
     try {
       const res = await fetch('/api/hrms/bootstrap', { cache: 'no-store' });
+      if (res.status === 401) {
+        router.replace('/login');
+        return;
+      }
       if (!res.ok) return;
       const d = await res.json();
+      if (d.company?.slug && d.company.slug !== companySlug) {
+        router.replace(`/w/${d.company.slug}/hrms`);
+        return;
+      }
       setCanManageHrms(Boolean(d.canManageHrms));
       setCompany(d.company as CompanyDTO);
       setSelfMembership(d.selfMembership as MembershipDTO);
@@ -129,7 +139,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [companySlug, router]);
 
   const loadMyLeaves = useCallback(async () => {
     const res = await fetch('/api/leaves', { cache: 'no-store' });
@@ -145,8 +155,14 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
 
   useEffect(() => {
     void loadBootstrap();
-    void loadMyLeaves();
-  }, [loadBootstrap, loadMyLeaves]);
+  }, [loadBootstrap]);
+
+  // Load leaves & holidays lazily only when user opens the Leaves tab (saves 1 full API + DB round-trip on initial load!)
+  useEffect(() => {
+    if (tab === 'leaves') {
+      void loadMyLeaves();
+    }
+  }, [tab, loadMyLeaves]);
 
   // Live Occupancy & Attendance SSE stream for HRMS leaders (HR / Manager / CEO)
   useEffect(() => {

@@ -13,6 +13,12 @@ import {
   RoleModel,
   RoomModel,
   UserModel,
+  type DepartmentDoc,
+  type LeaveRequestDoc,
+  type MembershipDoc,
+  type RoleDoc,
+  type RoomDoc,
+  type UserDoc,
 } from '@vo/db';
 import { getAuthContext } from '@/lib/auth';
 import { formatDateInTimezone, getCompanyAttendanceSettings } from '@/lib/attendance';
@@ -59,15 +65,16 @@ export async function GET() {
       activeGoalsCount,
       currentMonthPayrollCount,
     ] = await Promise.all([
-      MembershipModel.find({ companyId, statusState: 'ACTIVE' }).sort({ joinedAt: 1 }),
-      RoleModel.find({ companyId }).sort({ hierarchyLevel: -1 }),
-      DepartmentModel.find({ companyId }).sort({ name: 1 }),
-      RoomModel.find({ companyId, isArchived: false }).sort({
-        'layout.gridY': 1,
-        'layout.gridX': 1,
-      }),
-      LeaveRequestModel.find({ companyId, membershipId: auth.membership._id }),
-      AttendanceRecordModel.find({ companyId, date: todayDate }),
+      MembershipModel.find({ companyId, statusState: 'ACTIVE' }).sort({ joinedAt: 1 }).lean(),
+      RoleModel.find({ companyId }).sort({ hierarchyLevel: -1 }).lean(),
+      DepartmentModel.find({ companyId }).sort({ name: 1 }).lean(),
+      RoomModel.find({ companyId, isArchived: false })
+        .sort({ 'layout.gridY': 1, 'layout.gridX': 1 })
+        .lean(),
+      LeaveRequestModel.find({ companyId, membershipId: auth.membership._id }).lean(),
+      AttendanceRecordModel.find({ companyId, date: todayDate })
+        .select('checkInAt checkOutAt breaks regularization')
+        .lean(),
       canManage
         ? LeaveRequestModel.countDocuments({ companyId, status: 'PENDING' })
         : LeaveRequestModel.countDocuments({
@@ -114,17 +121,24 @@ export async function GET() {
     ]);
 
     const userIds = memberships.map((m) => m.userId);
-    const users = userIds.length > 0 ? await UserModel.find({ _id: { $in: userIds } }) : [];
-    const userById = new Map(users.map((u) => [u._id.toString(), u]));
-    const roleById = new Map(roles.map((r) => [r._id.toString(), r]));
-    const deptById = new Map(departments.map((d) => [d._id.toString(), d]));
+    const users =
+      userIds.length > 0
+        ? await UserModel.find({ _id: { $in: userIds } })
+            .select('-passwordHash -refreshTokenHashes')
+            .lean()
+        : [];
+    const userById = new Map(users.map((u) => [u._id.toString(), u as unknown as UserDoc]));
+    const roleById = new Map(roles.map((r) => [r._id.toString(), r as unknown as RoleDoc]));
+    const deptById = new Map(
+      departments.map((d) => [d._id.toString(), d as unknown as DepartmentDoc]),
+    );
 
     const directory = memberships
       .map((m) => {
         const u = userById.get(m.userId.toString());
         if (!u) return null;
         const serialized = serializeMembership(
-          m,
+          m as unknown as MembershipDoc,
           u,
           roleById.get(m.roleId.toString()) ?? null,
           m.departmentId ? (deptById.get(m.departmentId.toString()) ?? null) : null,
@@ -162,16 +176,20 @@ export async function GET() {
       (r) => r.regularization?.status === 'PENDING',
     ).length;
 
-    const myLeaveBalances = computeLeaveBalances(myLeaves, hrmsSettings.leaveQuotas, currentYear);
+    const myLeaveBalances = computeLeaveBalances(
+      myLeaves as unknown as LeaveRequestDoc[],
+      hrmsSettings.leaveQuotas,
+      currentYear,
+    );
 
     return NextResponse.json({
       canManageHrms: canManage,
       company: serializeCompany(auth.company),
       selfMembership: serializeMembership(auth.membership, auth.user, auth.role, auth.department),
       directory,
-      departments: departments.map(serializeDepartment),
-      roles: roles.map(serializeRole),
-      rooms: rooms.map(serializeRoom),
+      departments: departments.map((d) => serializeDepartment(d as unknown as DepartmentDoc)),
+      roles: roles.map((r) => serializeRole(r as unknown as RoleDoc)),
+      rooms: rooms.map((r) => serializeRoom(r as unknown as RoomDoc)),
       myLeaveBalances,
       overview: {
         headcount: directory.length,

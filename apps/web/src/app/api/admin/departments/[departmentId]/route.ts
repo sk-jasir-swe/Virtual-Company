@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { DepartmentModel, MembershipModel } from '@vo/db';
 import { createDepartmentSchema } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
@@ -32,7 +32,10 @@ export async function PATCH(
     );
     if (!updated) return NextResponse.json({ error: 'Department not found' }, { status: 404 });
 
-    await notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() });
+    const companyIdStr = auth.company._id.toString();
+    after(async () => {
+      await notifyRealtime('/internal/rooms-updated', { companyId: companyIdStr });
+    });
 
     return NextResponse.json({ department: serializeDepartment(updated) });
   } catch (err) {
@@ -53,13 +56,18 @@ export async function DELETE(
     if (forbidden) return forbidden;
 
     const { departmentId } = await context.params;
-    await MembershipModel.updateMany(
-      { companyId: auth.company._id, departmentId },
-      { $set: { departmentId: null } },
-    );
-    await DepartmentModel.deleteOne({ _id: departmentId, companyId: auth.company._id });
+    const companyId = auth.company._id;
+    await DepartmentModel.deleteOne({ _id: departmentId, companyId });
 
-    await notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() });
+    after(async () => {
+      await Promise.all([
+        MembershipModel.updateMany(
+          { companyId, departmentId },
+          { $set: { departmentId: null } },
+        ).catch(() => {}),
+        notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
+      ]);
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

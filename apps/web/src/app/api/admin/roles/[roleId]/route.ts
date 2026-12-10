@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { MembershipModel, RoleModel, RoomPermissionModel } from '@vo/db';
 import { createRoleSchema } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
@@ -39,7 +39,10 @@ export async function PATCH(
     );
     if (!updated) return NextResponse.json({ error: 'Role not found' }, { status: 404 });
 
-    await notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() });
+    const companyIdStr = auth.company._id.toString();
+    after(async () => {
+      await notifyRealtime('/internal/rooms-updated', { companyId: companyIdStr });
+    });
 
     return NextResponse.json({ role: serializeRole(updated) });
   } catch (err) {
@@ -77,14 +80,19 @@ export async function DELETE(
       );
     }
 
-    await RoomPermissionModel.deleteMany({
-      companyId: auth.company._id,
-      targetType: 'ROLE',
-      targetId: role._id,
-    });
-    await RoleModel.deleteOne({ _id: role._id, companyId: auth.company._id });
+    const companyId = auth.company._id;
+    await RoleModel.deleteOne({ _id: role._id, companyId });
 
-    await notifyRealtime('/internal/rooms-updated', { companyId: auth.company._id.toString() });
+    after(async () => {
+      await Promise.all([
+        RoomPermissionModel.deleteMany({
+          companyId,
+          targetType: 'ROLE',
+          targetId: role._id,
+        }).catch(() => {}),
+        notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
+      ]);
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

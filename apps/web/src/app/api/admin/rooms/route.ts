@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { AuditLogModel, RoomModel } from '@vo/db';
 import { createRoomSchema, getDefaultSeatCountForRoomType, slugify } from '@vo/shared';
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
@@ -77,17 +77,22 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    await Promise.all([
-      AuditLogModel.create({
-        companyId,
-        actorMembershipId: auth.membership._id,
-        action: 'ROOM_CREATED',
-        targetType: 'Room',
-        targetId: room._id.toString(),
-        metadata: { name: room.name, type: room.type, seatCount: room.seatCount },
-      }),
-      notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
-    ]);
+    const actorMembershipId = auth.membership._id;
+    const createdRoomId = room._id.toString();
+    const createdMeta = { name: room.name, type: room.type, seatCount: room.seatCount };
+    after(async () => {
+      await Promise.all([
+        AuditLogModel.create({
+          companyId,
+          actorMembershipId,
+          action: 'ROOM_CREATED',
+          targetType: 'Room',
+          targetId: createdRoomId,
+          metadata: createdMeta,
+        }).catch(() => {}),
+        notifyRealtime('/internal/rooms-updated', { companyId: companyId.toString() }),
+      ]);
+    });
 
     return NextResponse.json({ room: serializeRoom(room) }, { status: 201 });
   } catch (err) {
