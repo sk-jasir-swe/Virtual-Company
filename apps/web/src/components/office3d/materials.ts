@@ -18,8 +18,8 @@ interface MaterialBank {
   darkSteel: THREE.MeshStandardMaterial;
   brushedChrome: THREE.MeshStandardMaterial;
   brassAccent: THREE.MeshStandardMaterial;
-  glassPartition: THREE.MeshPhysicalMaterial;
-  frostedGlass: THREE.MeshPhysicalMaterial;
+  glassPartition: THREE.MeshStandardMaterial;
+  frostedGlass: THREE.MeshStandardMaterial;
   leatherDark: THREE.MeshStandardMaterial;
   leatherCognac: THREE.MeshStandardMaterial;
   chairMeshFabric: THREE.MeshStandardMaterial;
@@ -725,16 +725,15 @@ export function getMaterialBank(): MaterialBank {
       roughness: 0.28,
       metalness: 0.82,
     }),
-    glassPartition: new THREE.MeshPhysicalMaterial({
+    glassPartition: new THREE.MeshStandardMaterial({
       color: '#DCEBF2',
       transparent: true,
       opacity: 0.26,
-      roughness: 0.08,
-      metalness: 0.08,
-      reflectivity: 0.85,
+      roughness: 0.1,
+      metalness: 0.12,
       depthWrite: false,
     }),
-    frostedGlass: new THREE.MeshPhysicalMaterial({
+    frostedGlass: new THREE.MeshStandardMaterial({
       color: '#E7EEF2',
       transparent: true,
       opacity: 0.46,
@@ -823,6 +822,57 @@ export function getMaterialBank(): MaterialBank {
   };
 
   return cachedBank;
+}
+
+export function disposeMaterialBank(): void {
+  if (!cachedBank) return;
+  const bank = cachedBank;
+  cachedBank = null;
+
+  const disposeMat = (mat: THREE.Material) => {
+    const std = mat as THREE.MeshStandardMaterial;
+    std.map?.dispose();
+    std.emissiveMap?.dispose();
+    mat.dispose();
+  };
+
+  disposeMat(bank.oakFloor);
+  disposeMat(bank.studioFloor);
+  disposeMat(bank.carpetFloor);
+  disposeMat(bank.terrazzoFloor);
+  disposeMat(bank.terraceDeck);
+  disposeMat(bank.walnutWood);
+  disposeMat(bank.lightOakWood);
+  disposeMat(bank.slatWall);
+  disposeMat(bank.plasterWall);
+  disposeMat(bank.warmAccentWall);
+  disposeMat(bank.ceilingPlaster);
+  disposeMat(bank.darkSteel);
+  disposeMat(bank.brushedChrome);
+  disposeMat(bank.brassAccent);
+  disposeMat(bank.glassPartition);
+  disposeMat(bank.frostedGlass);
+  disposeMat(bank.leatherDark);
+  disposeMat(bank.leatherCognac);
+  disposeMat(bank.chairMeshFabric);
+  disposeMat(bank.sofaFabric);
+  disposeMat(bank.ceramicWhite);
+  disposeMat(bank.foliageDark);
+  disposeMat(bank.foliageLight);
+  bank.contactShadowTexture.dispose();
+
+  for (const m of Object.values(bank.monitorMaterials)) {
+    disposeMat(m);
+  }
+  for (const m of bank.fabricCache.values()) {
+    disposeMat(m);
+  }
+  for (const t of bank.faceTextureCache.values()) {
+    t.dispose();
+  }
+  for (const m of bank.hairMaterialCache.values()) {
+    disposeMat(m);
+  }
 }
 
 export function getFloorMaterialForRoom(type: RoomType): THREE.MeshStandardMaterial {

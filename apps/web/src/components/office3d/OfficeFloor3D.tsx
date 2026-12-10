@@ -23,7 +23,7 @@ import { cn } from '@/lib/cn';
 import { createPottedPlant } from './furnitureBuilder';
 import { animateHumanRig, buildRealisticHuman, type HumanRigHandle } from './humanBuilder';
 import { buildOfficeFloor3DLayout } from './layout3d';
-import { getMaterialBank } from './materials';
+import { disposeMaterialBank, getMaterialBank } from './materials';
 import { buildExteriorCityBackdrop, buildRoom3D, type BuiltRoom3D } from './roomBuilder';
 
 interface OfficeFloor3DProps {
@@ -157,26 +157,43 @@ export function OfficeFloor3D({
     const container = containerRef.current;
     if (!container) return;
 
+    // Ensure no stale textures from a previous WebGL context remain in the material bank
+    disposeMaterialBank();
+
+    const isMobileGpu =
+      window.innerWidth < 768 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        powerPreference: 'high-performance',
+        antialias: !isMobileGpu,
+        powerPreference: isMobileGpu ? 'default' : 'high-performance',
       });
     } catch {
-      setWebglError('WebGL 3D context is unavailable on this browser.');
-      return;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
+      } catch {
+        setWebglError('WebGL 3D context is unavailable on this browser.');
+        return;
+      }
     }
 
     let viewW = container.clientWidth || 960;
     let viewH = container.clientHeight || 620;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.25 : 1.5));
     renderer.setSize(viewW, viewH);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobileGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.touchAction = 'none';
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -186,9 +203,10 @@ export function OfficeFloor3D({
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
+    const initialAspect = viewW / Math.max(1, viewH);
     const camera = new THREE.PerspectiveCamera(
-      40,
-      (container.clientWidth || 960) / Math.max(1, container.clientHeight || 620),
+      initialAspect < 0.9 ? 48 : 40,
+      initialAspect,
       0.2,
       220,
     );
@@ -286,7 +304,7 @@ export function OfficeFloor3D({
     const sun = new THREE.DirectionalLight('#FFF5E3', 1.45);
     sun.position.set(16, 26, -14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(isMobileGpu ? 512 : 1024, isMobileGpu ? 512 : 1024);
     const extent = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 0.72;
     sun.shadow.camera.left = -extent;
     sun.shadow.camera.right = extent;
@@ -342,6 +360,23 @@ export function OfficeFloor3D({
         selfMembershipId: selfId,
       } = stateRef.current;
 
+      const addPresenceRing = (rigRoot: THREE.Group, isSelfMember: boolean) => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.32, 0.44, 24),
+          new THREE.MeshBasicMaterial({
+            color: isSelfMember ? '#2F8F5B' : '#3B82F6',
+            transparent: true,
+            opacity: isSelfMember ? 0.78 : 0.48,
+            side: THREE.DoubleSide,
+          }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.025;
+        rigRoot.add(ring);
+      };
+
+      const overviewHumanScale = isMobileGpu ? 1.24 : 1.12;
+
       for (const pr of floorLayout.placedRooms) {
         const occs = byRoom.get(pr.room.id) ?? [];
         if (occs.length === 0) continue;
@@ -350,13 +385,16 @@ export function OfficeFloor3D({
         for (const seat of pr.plan.seats) {
           const person = assign.occupantBySeatId[seat.id];
           if (!person) continue;
+          const isSelfMember = person.membershipId === selfId;
           const rig = buildRealisticHuman({
             person,
             seatKind: seat.kind,
             seatHeight: seat.seatHeight,
             seatId: seat.id,
-            isSelf: person.membershipId === selfId,
+            isSelf: isSelfMember,
           });
+          rig.root.scale.setScalar(overviewHumanScale);
+          addPresenceRing(rig.root, isSelfMember);
           rig.root.position.set(pr.worldX + seat.x, 0, pr.worldZ + seat.z);
           rig.root.rotation.y = seat.rotationY;
           peopleGroup.add(rig.root);
@@ -366,11 +404,14 @@ export function OfficeFloor3D({
 
       // Corridor walkers (online employees currently in the main reception hallway)
       hallway.slice(0, 12).forEach((person, idx) => {
+        const isSelfMember = person.membershipId === selfId;
         const rig = buildRealisticHuman({
           person,
           seatKind: 'standing',
-          isSelf: person.membershipId === selfId,
+          isSelf: isSelfMember,
         });
+        rig.root.scale.setScalar(overviewHumanScale);
+        addPresenceRing(rig.root, isSelfMember);
         const spread = Math.min(floorLayout.buildingWidth * 0.55, hallway.length * 1.15);
         const hx =
           hallway.length === 1
@@ -511,7 +552,7 @@ export function OfficeFloor3D({
 
     const onPointerUp = (e: PointerEvent) => {
       if (!stateRef.current.isVisible) return;
-      if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 6) return;
+      if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 12) return;
       const room = getRoomUnderPointer(e.clientX, e.clientY);
       if (!room) return;
 
@@ -548,7 +589,9 @@ export function OfficeFloor3D({
       if (w <= 0 || h <= 0) return;
       viewW = w;
       viewH = h;
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.fov = aspect < 0.9 ? 48 : 40;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (!userManuallyOrbited && !isCameraGliding) {
@@ -689,11 +732,13 @@ export function OfficeFloor3D({
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('pointerup', onPointerUp);
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
       envTex.dispose();
       pmrem.dispose();
+      disposeMaterialBank();
       renderer.dispose();
       controllerRef.current = null;
     };

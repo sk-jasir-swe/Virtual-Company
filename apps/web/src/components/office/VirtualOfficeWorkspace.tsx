@@ -2132,47 +2132,42 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             />
           )}
 
-          {floorDimension === '3d' ? (
-            <div
-              className={
-                viewMode === 'room' && currentRoom
-                  ? 'hidden'
-                  : 'flex-1 min-h-0 w-full flex flex-col'
-              }
-            >
-              <OfficeFloor3D
-                companyName={store.company.name}
-                rooms={store.rooms}
-                occupantsByRoom={occupantsByRoom}
-                corridorMembers={corridorMembers}
-                selfMembershipId={store.membership.id}
-                activeRoomId={store.activeRoomId}
-                outgoingKnock={store.outgoingKnock}
-                incomingKnocks={store.incomingKnocks}
-                highlightedRoomId={highlightedRoomId}
-                zoneFilter={zoneFilter}
-                seatOverridesByRoom={seatOverridesByRoom}
-                recentActivity={recentActivity}
-                isVisible={!(viewMode === 'room' && Boolean(currentRoom))}
-                onEnterRoom={(id) => void enterRoom(id, true)}
-                onZoomIntoRoom={(id) => {
-                  if (store.activeRoomId === id) {
-                    setViewMode('room');
-                  }
-                }}
-                onKnockRoom={(id, note) => void sendKnock(id, note)}
-                onCancelKnock={() => {
-                  if (store.outgoingKnock) {
-                    void handleCancelKnock(
-                      store.outgoingKnock.knockId,
-                      store.outgoingKnock.roomId,
-                    );
-                  }
-                }}
-              />
-            </div>
-          ) : (
-            !(viewMode === 'room' && currentRoom) && (
+          {/* Mount strictly ONE WebGL 3D context at a time so mobile GPUs never hit OOM or stale cross-context textures */}
+          {!(viewMode === 'room' && currentRoom) &&
+            (floorDimension === '3d' ? (
+              <div className="flex-1 min-h-0 w-full flex flex-col">
+                <OfficeFloor3D
+                  companyName={store.company.name}
+                  rooms={store.rooms}
+                  occupantsByRoom={occupantsByRoom}
+                  corridorMembers={corridorMembers}
+                  selfMembershipId={store.membership.id}
+                  activeRoomId={store.activeRoomId}
+                  outgoingKnock={store.outgoingKnock}
+                  incomingKnocks={store.incomingKnocks}
+                  highlightedRoomId={highlightedRoomId}
+                  zoneFilter={zoneFilter}
+                  seatOverridesByRoom={seatOverridesByRoom}
+                  recentActivity={recentActivity}
+                  isVisible={true}
+                  onEnterRoom={(id) => void enterRoom(id, true)}
+                  onZoomIntoRoom={(id) => {
+                    if (store.activeRoomId === id) {
+                      setViewMode('room');
+                    }
+                  }}
+                  onKnockRoom={(id, note) => void sendKnock(id, note)}
+                  onCancelKnock={() => {
+                    if (store.outgoingKnock) {
+                      void handleCancelKnock(
+                        store.outgoingKnock.knockId,
+                        store.outgoingKnock.roomId,
+                      );
+                    }
+                  }}
+                />
+              </div>
+            ) : (
               <OfficeFloorPlan
                 companyName={store.company.name}
                 rooms={store.rooms}
@@ -2202,8 +2197,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   }
                 }}
               />
-            )
-          )}
+            ))}
         </main>
 
         {/* Desktop Right Room Inspector — ONLY renders when inside a room (gives 100% width to Floor Plan!) */}

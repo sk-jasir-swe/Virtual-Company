@@ -135,14 +135,44 @@ export const useOfficeStore = create<OfficeStoreState>((set) => ({
   toasts: [],
 
   setBootstrap: (data) =>
-    set({
-      company: data.company,
-      membership: data.membership,
-      rooms: data.rooms,
-      departments: data.departments,
-      roles: data.roles,
-      directory: data.directory,
-      realtimeToken: data.realtimeToken,
+    set((state) => {
+      const nextPresence = { ...state.presenceByMemberId };
+      const selfId = data.membership.id;
+      // Seed self presence immediately so the 3D human renders at 0ms even before mobile SSE finishes handshaking
+      if (!nextPresence[selfId]) {
+        nextPresence[selfId] = {
+          membershipId: selfId,
+          userId: data.membership.userId,
+          fullName: data.membership.user.fullName,
+          avatarUrl: data.membership.user.avatarUrl ?? null,
+          avatarConfig: data.membership.user.avatarConfig ?? null,
+          jobTitle: data.membership.jobTitle,
+          roleName: data.membership.role?.name ?? 'Member',
+          departmentName: data.membership.department?.name ?? null,
+          roomId: state.activeRoomId ?? null,
+          lastWorkRoomId: state.lastWorkRoomId ?? null,
+          seatId: null,
+          entryMode: state.activeEntryMode ?? null,
+          joinedAt: null,
+          status: 'AVAILABLE',
+          manualStatus: false,
+          statusMessage: '',
+          isMuted: state.isMuted,
+          isDeafened: state.isDeafened,
+          isSpeaking: false,
+          online: true,
+        };
+      }
+      return {
+        company: data.company,
+        membership: data.membership,
+        rooms: data.rooms,
+        departments: data.departments,
+        roles: data.roles,
+        directory: data.directory,
+        realtimeToken: data.realtimeToken,
+        presenceByMemberId: nextPresence,
+      };
     }),
 
   setSocketConnected: (connected) => set({ socketConnected: connected }),

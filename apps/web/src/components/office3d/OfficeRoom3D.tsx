@@ -24,6 +24,7 @@ import { assignOccupantsToSeats } from '@/components/office/roomGeometry';
 import { cn, STATUS_META } from '@/lib/cn';
 import { animateHumanRig, buildRealisticHuman, type HumanRigHandle } from './humanBuilder';
 import { buildRoom3DPlan } from './layout3d';
+import { disposeMaterialBank } from './materials';
 import { buildExteriorCityBackdrop, buildRoom3D, type SeatVisualHandle } from './roomBuilder';
 
 export type RoomCameraMode = 'orbit' | 'seat-pov';
@@ -118,26 +119,43 @@ export function OfficeRoom3D({
     const container = containerRef.current;
     if (!container) return;
 
+    // Dispose any prior context's textures so this room renderer binds fresh WebGL textures on mobile & desktop
+    disposeMaterialBank();
+
+    const isMobileGpu =
+      window.innerWidth < 768 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        powerPreference: 'high-performance',
+        antialias: !isMobileGpu,
+        powerPreference: isMobileGpu ? 'default' : 'high-performance',
       });
     } catch {
-      setWebglError('WebGL 3D context is unavailable on this browser.');
-      return;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
+      } catch {
+        setWebglError('WebGL 3D context is unavailable on this browser.');
+        return;
+      }
     }
 
     let viewW = container.clientWidth || 800;
     let viewH = container.clientHeight || 520;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.25 : 1.5));
     renderer.setSize(viewW, viewH);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobileGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.touchAction = 'none';
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -149,9 +167,10 @@ export function OfficeRoom3D({
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
+    const initialAspect = viewW / Math.max(1, viewH);
     const camera = new THREE.PerspectiveCamera(
-      46,
-      (container.clientWidth || 800) / Math.max(1, container.clientHeight || 520),
+      initialAspect < 0.9 ? 54 : 46,
+      initialAspect,
       0.1,
       140,
     );
@@ -188,7 +207,7 @@ export function OfficeRoom3D({
     const sunLight = new THREE.DirectionalLight('#FFF6E6', 1.45);
     sunLight.position.set(6.5, 11.5, -7.5);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(isMobileGpu ? 512 : 1024, isMobileGpu ? 512 : 1024);
     sunLight.shadow.camera.near = 1;
     sunLight.shadow.camera.far = 34;
     const shadowExtent = Math.max(plan.width, plan.depth) * 0.85;
@@ -307,16 +326,16 @@ export function OfficeRoom3D({
       }
 
       // Default warm architectural 3D Orbit view framing the full room & seated team
-      // Automatically pulls back on narrow portrait phone screens so all seats stay visible
+      // Uses a wider FOV + closer framing on portrait phones so seated 3D humans stay large & clear
       const span = Math.max(plan.width, plan.depth);
       const aspect = (container.clientWidth || 800) / Math.max(1, container.clientHeight || 560);
-      const portraitPull = aspect < 1.0 ? Math.min(1.55, 1.05 / Math.max(0.55, aspect)) : 1;
+      const portraitPull = aspect < 1.0 ? Math.min(1.38, 1.02 / Math.max(0.6, aspect)) : 1;
       desiredCamPos.set(
-        span * 0.56 * portraitPull,
-        Math.max(4.4, span * 0.58 * portraitPull),
-        span * 0.88 * portraitPull,
+        span * (aspect < 0.9 ? 0.42 : 0.56) * portraitPull,
+        Math.max(4.0, span * 0.54 * portraitPull),
+        span * (aspect < 0.9 ? 0.78 : 0.88) * portraitPull,
       );
-      desiredTarget.set(0, 0.72, 0);
+      desiredTarget.set(0, 0.78, 0);
     };
 
     const resetCamera = (mode: RoomCameraMode) => {
@@ -447,7 +466,7 @@ export function OfficeRoom3D({
     const onPointerUp = (e: PointerEvent) => {
       isDraggingFpv = false;
       const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (moved > 6) return; // was an orbit/look drag, not a click
+      if (moved > 12) return; // was an orbit/look drag, not a tap/click
 
       const res = getPointerHit(e.clientX, e.clientY);
       if (!res) {
@@ -486,7 +505,9 @@ export function OfficeRoom3D({
       if (w <= 0 || h <= 0) return;
       viewW = w;
       viewH = h;
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.fov = aspect < 0.9 ? 54 : 46;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
@@ -609,10 +630,12 @@ export function OfficeRoom3D({
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       window.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       envTex.dispose();
       pmrem.dispose();
+      disposeMaterialBank();
       renderer.dispose();
       sceneControlRef.current = null;
     };
