@@ -10,6 +10,7 @@ interface KnockNotificationStackProps {
   outgoingKnock: KnockRequestDTO | null;
   onRespond: (knockId: string, roomId: string, decision: 'ACCEPT' | 'REJECT') => void;
   onCancelOutgoing: (knockId: string, roomId: string) => void;
+  topOffsetClass?: string;
 }
 
 function CountdownLabel({ expiresAt }: { expiresAt: string }) {
@@ -32,11 +33,12 @@ export function KnockNotificationStack({
   outgoingKnock,
   onRespond,
   onCancelOutgoing,
+  topOffsetClass = 'top-16',
 }: KnockNotificationStackProps) {
   if (incomingKnocks.length === 0 && !outgoingKnock) return null;
 
   return (
-    <div className="fixed top-16 right-4 z-50 w-[330px] max-w-[calc(100vw-2rem)] space-y-2.5">
+    <div className={`fixed ${topOffsetClass} right-4 z-50 w-[330px] max-w-[calc(100vw-2rem)] space-y-2.5`}>
       {/* Incoming Knocks on Your Current Room */}
       {incomingKnocks.map((knock) => (
         <div

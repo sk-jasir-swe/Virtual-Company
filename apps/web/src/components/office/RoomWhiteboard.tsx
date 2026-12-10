@@ -10,6 +10,10 @@ interface RoomWhiteboardProps {
   roomName: string;
   incomingStroke: WhiteboardStrokeDTO | null;
   clearSignal: number;
+  demoMode?: boolean;
+  initialDemoStrokes?: WhiteboardStrokeDTO[];
+  onDemoStrokeAdded?: (roomId: string, stroke: WhiteboardStrokeDTO) => void;
+  onDemoCleared?: (roomId: string) => void;
 }
 
 const COLORS = ['#1A1917', '#2B5B84', '#2F8F5B', '#B8423A', '#C9822B', '#6D547E'];
@@ -19,6 +23,10 @@ export function RoomWhiteboard({
   roomName,
   incomingStroke,
   clearSignal,
+  demoMode = false,
+  initialDemoStrokes,
+  onDemoStrokeAdded,
+  onDemoCleared,
 }: RoomWhiteboardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<WhiteboardStrokeDTO[]>([]);
@@ -86,8 +94,14 @@ export function RoomWhiteboard({
 
   useEffect(() => {
     let active = true;
-    strokesRef.current = [];
+    strokesRef.current = demoMode ? [...(initialDemoStrokes ?? [])] : [];
     redrawAll();
+
+    if (demoMode) {
+      return () => {
+        active = false;
+      };
+    }
 
     fetch(`/api/realtime/whiteboard?roomId=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -101,7 +115,7 @@ export function RoomWhiteboard({
     return () => {
       active = false;
     };
-  }, [roomId, redrawAll]);
+  }, [roomId, redrawAll, demoMode, initialDemoStrokes]);
 
   useEffect(() => {
     if (!incomingStroke || incomingStroke.roomId !== roomId) return;
@@ -182,6 +196,11 @@ export function RoomWhiteboard({
     };
     strokesRef.current.push(localStroke);
 
+    if (demoMode) {
+      onDemoStrokeAdded?.(roomId, localStroke);
+      return;
+    }
+
     try {
       const res = await fetch('/api/realtime/whiteboard', {
         method: 'POST',
@@ -204,6 +223,10 @@ export function RoomWhiteboard({
   async function handleClear() {
     strokesRef.current = [];
     redrawAll();
+    if (demoMode) {
+      onDemoCleared?.(roomId);
+      return;
+    }
     await fetch(`/api/realtime/whiteboard?roomId=${encodeURIComponent(roomId)}`, {
       method: 'DELETE',
     }).catch(() => {});

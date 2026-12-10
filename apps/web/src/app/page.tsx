@@ -1,7 +1,20 @@
 import Link from 'next/link';
-import { ArrowRight, Building2, DoorClosed, Headphones, Lock, MessageSquare, Trees } from 'lucide-react';
+import {
+  ArrowRight,
+  Compass,
+  DoorClosed,
+  Headphones,
+  Lock,
+  MessageSquare,
+  Play,
+  Shield,
+  Trees,
+} from 'lucide-react';
 import { CompanyModel, connectDB } from '@vo/db';
 import { getAuthContext, getFastAuthClaims } from '@/lib/auth';
+import { BrandMark } from '@/components/landing/BrandMark';
+import { LandingInteractiveFloor } from '@/components/landing/LandingInteractiveFloor';
+import { LandingShowcase } from '@/components/landing/LandingShowcase';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,31 +39,128 @@ async function getHomeCompany(): Promise<{ name: string; slug: string } | null> 
   }
 }
 
+const ARCHITECTURE_PILLARS = [
+  {
+    num: '01',
+    icon: Headphones,
+    title: 'Ephemeral Room Audio',
+    tag: 'LIVEKIT OPUS · ZERO RECORDING',
+    body: 'Every room runs an isolated audio-only WebRTC channel with Opus speech tuning and silence suppression. Walk in to talk, switch rooms to disconnect cleanly—no scheduled links, no camera fatigue, zero media storage.',
+  },
+  {
+    num: '02',
+    icon: Lock,
+    title: 'Backend RBAC & Door Knocking',
+    tag: 'SERVER-ENFORCED ACCESS',
+    body: 'Configure Direct Entry, Knock Required, or Restricted access per role or individual. Private cabins ring occupants in real time to admit or decline knocks, with atomic single-use passes and cooldowns.',
+  },
+  {
+    num: '03',
+    icon: Compass,
+    title: '3D Headquarters & 2D Blueprint',
+    tag: 'THREE.JS + DRAFTING PLAN',
+    body: 'Orbit a spatial 3D company floor with seated colleagues in daylight or evening light, or switch to the 2D drafting blueprint for instant overview. Sit at any empty desk and toggle subtle room acoustics.',
+  },
+  {
+    num: '04',
+    icon: MessageSquare,
+    title: 'Room-Scoped Chat, Board & Polls',
+    tag: 'CONTEXT THAT STAYS PUT',
+    body: 'Share links, draw together on the room whiteboard, track shared meeting notes, and run quick polls inside the room you occupy. Temporary knock guests never see prior private cabin chat history.',
+  },
+  {
+    num: '05',
+    icon: Trees,
+    title: 'Veranda, Canteen & Break Rhythm',
+    tag: 'HUMAN REMOTE CULTURE',
+    body: 'Dedicated outdoor terrace and canteen rooms keep spontaneous tea breaks alive without interrupting focused work bays—complete with automatic On Break status and one-click return to your desk.',
+  },
+  {
+    num: '06',
+    icon: Shield,
+    title: 'Multi-Tenant Isolation & HRMS',
+    tag: 'COMPANY WORKPLACE OS',
+    body: 'Strict per-company MongoDB tenancy and Redis namespaces paired with shift attendance, Pomodoro focus timers, standup logs, leave requests, payroll structures, and full admin audit trails.',
+  },
+];
+
+const DAILY_RHYTHM = [
+  {
+    time: '09:30',
+    room: 'DEV-01 · Developer Room',
+    title: 'Step onto the floor',
+    detail:
+      'Clock in automatically as you sit at your engineering desk. Hear Rohan and Elena pairing on open mic without booking a single calendar invite.',
+  },
+  {
+    time: '11:15',
+    room: 'CAB-02 · CTO Cabin',
+    title: 'Knock before entering',
+    detail:
+      'Tap the walnut door of Maya’s cabin with a one-line note. She accepts in real time—you enter as a temporary guest with prior cabin history sealed.',
+  },
+  {
+    time: '13:00',
+    room: 'CNT-01 · Canteen',
+    title: 'Take a real lunch break',
+    detail:
+      'Step out to the Canteen or Veranda. Your status switches to On Break automatically; when coffee is done, one click returns you to your work bay.',
+  },
+  {
+    time: '15:40',
+    room: 'MTG-01 · Meeting Suite',
+    title: 'Sketch, poll, and ship',
+    detail:
+      'Pull colleagues together with ⌘K, sketch the release architecture on the shared room whiteboard, capture action items in Notes, and send a guest pass to a client.',
+  },
+];
+
 export default async function HomePage() {
   const company = await getHomeCompany();
 
   return (
     <div className="min-h-[100dvh] bg-paper-100 text-ink-900 flex flex-col">
-      {/* Top Bar */}
-      <header className="border-b border-paper-300 bg-paper-50/90 sticky top-0 z-20">
-        <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
-          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
-              <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </span>
-            <span className="font-semibold tracking-[-0.02em] text-[14px] sm:text-[15px] truncate">
+      {/* Sticky Architectural Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-paper-300 bg-paper-50/95 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2.5 min-w-0 group">
+            <BrandMark className="h-7 w-7 transition-transform group-hover:scale-[1.03]" />
+            <span className="font-semibold tracking-[-0.025em] text-[15px] text-ink-900 truncate">
               Commonfloor
             </span>
-            <span className="hidden sm:inline font-mono text-[11px] text-ink-400 border-l border-paper-300 pl-2.5">
+            <span className="hidden md:inline font-mono text-[10.5px] tracking-[0.08em] text-ink-400 border-l border-paper-300 pl-2.5">
               VIRTUAL OFFICE
             </span>
           </Link>
 
-          <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <nav
+            aria-label="Primary"
+            className="hidden lg:flex items-center gap-6 text-xs font-medium text-ink-500"
+          >
+            <a href="#studio-showcase" className="hover:text-ink-900 transition-colors">
+              Inside the Building
+            </a>
+            <a href="#architecture" className="hover:text-ink-900 transition-colors">
+              Architecture
+            </a>
+            <a href="#rhythm" className="hover:text-ink-900 transition-colors">
+              Daily Rhythm
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/demo"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ink-900/20 bg-paper-100 px-3 py-1.5 sm:py-2 text-xs font-semibold text-ink-900 hover:border-ink-900 hover:bg-paper-200 transition-colors whitespace-nowrap"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-studio-brick" />
+              <span>Demo</span>
+            </Link>
+
             {company ? (
               <Link
                 href={`/w/${company.slug}/office`}
-                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors max-w-[180px] sm:max-w-none"
+                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors max-w-[175px] sm:max-w-none"
               >
                 <span className="truncate">Enter {company.name}</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -59,13 +169,13 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-md px-2.5 sm:px-3.5 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap"
+                  className="hidden xs:inline-flex rounded-md px-2.5 sm:px-3 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors whitespace-nowrap"
                 >
                   <span className="sm:hidden">Create office</span>
                   <span className="hidden sm:inline">Create company office</span>
@@ -73,222 +183,279 @@ export default async function HomePage() {
                 </Link>
               </>
             )}
-          </nav>
+          </div>
         </div>
       </header>
 
-      {/* Main Split Editorial Hero + Live Architectural Floor Plan Preview */}
       <main className="flex-1">
-        <section className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20 3xl:py-24">
-          <div className="grid lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-start">
-            {/* Left Copy */}
-            <div className="lg:col-span-5 pt-0 sm:pt-2">
-              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-500 mb-3 sm:mb-4">
-                Persistent Remote Workplace
-              </p>
-              <h1 className="text-[28px] sm:text-[38px] lg:text-[42px] leading-[1.08] font-semibold tracking-[-0.03em] text-ink-900">
-                Work under the same roof, from anywhere.
-              </h1>
-              <p className="mt-4 sm:mt-5 text-[14px] sm:text-[15px] leading-relaxed text-ink-500">
-                A dedicated digital floor plan for remote companies. Walk into department rooms for
-                continuous low-latency voice, knock on executive cabins before entering, chat inside
-                each room, and step out to the veranda or canteen during breaks.
-              </p>
+        {/* HERO — Architectural Split Editorial + Live Interactive Floor Plan */}
+        <section className="editorial-grid border-b border-paper-300">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-10 sm:py-16 lg:py-20">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-start">
+              {/* Left Editorial Copy */}
+              <div className="lg:col-span-5 min-w-0 pt-0 lg:pt-3">
+                <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-500">
+                  <span className="h-[1px] w-5 bg-ink-900" />
+                  <span>Persistent Spatial Workplace</span>
+                </div>
 
-              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
-                <Link
-                  href={company ? `/w/${company.slug}/office` : '/register'}
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-ink-900 px-4 py-2.5 text-sm font-medium text-paper-50 hover:bg-ink-700 transition-colors"
-                >
-                  {company ? 'Open your floor plan' : 'Set up your office'}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex items-center justify-center gap-2 rounded-md border border-paper-400 bg-paper-50 px-4 py-2.5 text-sm font-medium text-ink-900 hover:bg-paper-200 transition-colors"
-                >
-                  Sign in to workspace
-                </Link>
+                <h1 className="mt-4 sm:mt-5 font-serif text-[44px] xs:text-[52px] sm:text-[62px] lg:text-[64px] leading-[0.98] tracking-[-0.02em] text-ink-900">
+                  Work under the{' '}
+                  <span className="italic text-studio-walnut">same roof,</span>{' '}
+                  from anywhere.
+                </h1>
+
+                <p className="mt-5 sm:mt-6 text-[14.5px] sm:text-[15.5px] leading-[1.68] text-ink-500 max-w-[46ch]">
+                  A dedicated architectural floor plan for remote companies. Walk into department
+                  bays for continuous low-latency voice, knock on executive cabins before entering,
+                  sketch on room whiteboards, and step out to the veranda or canteen during breaks.
+                </p>
+
+                {/* Primary + Interactive Demo + Sign-in Action Row */}
+                <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+                  <Link
+                    href={company ? `/w/${company.slug}/office` : '/register'}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-ink-900 px-4 py-2.5 text-[13px] font-medium text-paper-50 hover:bg-ink-800 transition-colors shadow-[0_1px_2px_rgba(23,22,20,0.12)] whitespace-nowrap"
+                  >
+                    {company ? 'Open floor plan' : 'Set up office'}
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  </Link>
+
+                  <Link
+                    href="/demo"
+                    className="group inline-flex items-center justify-center gap-1.5 rounded-md border-[1.5px] border-studio-brick bg-[#FAF5F2] px-3.5 py-2.5 text-[13px] font-semibold text-ink-900 hover:bg-studio-brick hover:text-paper-50 transition-colors whitespace-nowrap"
+                  >
+                    <Play className="h-3 w-3 fill-current text-studio-brick group-hover:text-paper-50 transition-colors shrink-0" />
+                    <span>Live Demo</span>
+                    <span className="font-mono text-[9.5px] font-normal uppercase tracking-[0.05em] opacity-75">
+                      · Free
+                    </span>
+                  </Link>
+
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-paper-400 bg-paper-50 px-3.5 py-2.5 text-[13px] font-medium text-ink-700 hover:border-ink-900/40 hover:bg-paper-200 hover:text-ink-900 transition-colors whitespace-nowrap"
+                  >
+                    Sign in
+                  </Link>
+                </div>
+
+                {/* Architectural Specification Strip */}
+                <div className="mt-9 sm:mt-11 pt-6 border-t border-paper-300 grid grid-cols-1 xs:grid-cols-3 gap-4 sm:gap-5">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
+                      01 / Audio
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-ink-900">
+                      Audio-only WebRTC
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-500">Zero video · Zero recording</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
+                      02 / Spatial
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-ink-900">
+                      3D HQ &amp; 2D Plan
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-500">11 rooms · Live seats</p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
+                      03 / Access
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-ink-900">
+                      Backend RBAC
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-500">Knocks · Tenant isolation</p>
+                  </div>
+                </div>
               </div>
 
-              <div className="mt-8 sm:mt-10 pt-5 sm:pt-6 border-t border-paper-300 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Audio Architecture
-                  </p>
-                  <p className="mt-1 text-ink-700 font-medium">
-                    Audio-only WebRTC · Zero recording
-                  </p>
-                </div>
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Isolation Model
-                  </p>
-                  <p className="mt-1 text-ink-700 font-medium">
-                    Backend RBAC · Per-company tenancy
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Architectural Floor Plan Schematic (Static Preview) */}
-            <div className="lg:col-span-7">
-              <div className="rounded-lg border border-paper-400 bg-paper-50 overflow-hidden shadow-room">
-                <div className="h-9 px-4 border-b border-paper-300 bg-paper-50 flex items-center justify-between text-[11px] font-mono text-ink-500">
-                  <span>FLOOR 01 — MERIDIAN LABS</span>
-                  <span className="flex items-center gap-1.5 text-studio-emerald">
-                    <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
-                    10 ONLINE
-                  </span>
-                </div>
-
-                <div className="drafting-floor p-3 sm:p-4 grid grid-cols-12 gap-2.5">
-                  {/* Executive Row */}
-                  <div className="col-span-6 sm:col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
-                      <span>CAB-01</span>
-                      <span className="inline-flex items-center gap-1 text-studio-amber">
-                        <DoorClosed className="h-3 w-3" /> KNOCK
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs font-semibold text-ink-900">CEO Cabin</p>
-                    <div className="mt-3 flex items-center gap-1.5">
-                      <span className="h-6 w-6 rounded-full bg-[#5C4B3B] text-paper-50 text-[10px] font-medium flex items-center justify-center shrink-0">
-                        AM
-                      </span>
-                      <span className="text-[11px] text-ink-500 truncate">Aarav</span>
-                    </div>
-                  </div>
-
-                  <div className="col-span-6 sm:col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
-                      <span>CAB-02</span>
-                      <span className="inline-flex items-center gap-1 text-studio-amber">
-                        <DoorClosed className="h-3 w-3" /> KNOCK
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs font-semibold text-ink-900">CTO Cabin</p>
-                    <div className="mt-3 flex items-center gap-1.5">
-                      <span className="h-6 w-6 rounded-full bg-[#2F4858] text-paper-50 text-[10px] font-medium flex items-center justify-center ring-2 ring-studio-emerald/50 shrink-0">
-                        ML
-                      </span>
-                      <span className="text-[11px] text-ink-500 truncate">Maya · Speaking</span>
-                    </div>
-                  </div>
-
-                  <div className="col-span-12 sm:col-span-4 rounded border border-paper-300 bg-white p-3">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
-                      <span>MTG-01</span>
-                      <span className="text-ink-400">OPEN</span>
-                    </div>
-                    <p className="mt-1.5 text-xs font-semibold text-ink-900">Meeting Room</p>
-                    <p className="mt-3 text-[11px] font-mono text-ink-400">00 / 12</p>
-                  </div>
-
-                  {/* Work Bays */}
-                  <div className="col-span-12 sm:col-span-7 rounded border-2 border-ink-900 bg-white p-3.5">
-                    <div className="flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-ink-500">DEV-01 · LIVE AUDIO</span>
-                      <span className="text-studio-emerald">04 / 20</span>
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-ink-900">Developer Room</p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {['RV', 'ER', 'MC', 'VN'].map((init, i) => (
-                        <span
-                          key={init}
-                          className={`h-7 w-7 rounded-full text-[10px] font-medium flex items-center justify-center text-paper-50 ${
-                            i === 0
-                              ? 'bg-[#354F52] ring-2 ring-studio-emerald ring-offset-1'
-                              : 'bg-[#4A5D4E]'
-                          }`}
-                        >
-                          {init}
-                        </span>
-                      ))}
-                      <span className="ml-auto font-mono text-[10px] text-ink-500">
-                        Rohan speaking
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="col-span-12 sm:col-span-5 rounded border border-paper-300 bg-white p-3.5">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
-                      <span>DES-01</span>
-                      <span>02 / 14</span>
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-ink-900">Designer Room</p>
-                    <div className="mt-3 flex items-center gap-1.5">
-                      <span className="h-7 w-7 rounded-full bg-[#6B4E53] text-paper-50 text-[10px] font-medium flex items-center justify-center">
-                        SK
-                      </span>
-                      <span className="h-7 w-7 rounded-full bg-[#7A5C3E] text-paper-50 text-[10px] font-medium flex items-center justify-center">
-                        LS
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Social Wing */}
-                  <div className="col-span-12 sm:col-span-6 rounded border border-[#C6D5C4] border-b-2 border-b-dashed veranda-surface p-3">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-[#3F6248]">
-                      <span>VRD-01 · BREAK</span>
-                      <span>01 / 20</span>
-                    </div>
-                    <p className="mt-1 text-xs font-semibold text-ink-900">Veranda / Balcony</p>
-                    <p className="mt-2 text-[11px] text-ink-500">Nadia · On Break</p>
-                  </div>
-
-                  <div className="col-span-12 sm:col-span-6 rounded border border-[#DFCEBC] canteen-surface p-3">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-[#8A5A2B]">
-                      <span>CNT-01 · BREAK</span>
-                      <span>01 / 30</span>
-                    </div>
-                    <p className="mt-1 text-xs font-semibold text-ink-900">Canteen</p>
-                    <p className="mt-2 text-[11px] text-ink-500">Chloe · Tea Break</p>
-                  </div>
-                </div>
+              {/* Right Column: Live Interactive Architectural Blueprint */}
+              <div className="lg:col-span-7 min-w-0">
+                <LandingInteractiveFloor />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Architectural Pillars Grid */}
-        <section className="border-t border-paper-300 bg-paper-50">
-          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-10 sm:py-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-            <div>
-              <Headphones className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
-              <h2 className="text-sm font-semibold text-ink-900">Ambient Room Audio</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                Every room runs an independent audio-only WebRTC channel. Walk in to talk, switch
-                rooms to disconnect cleanly—no scheduled links, zero recording.
+        {/* Architectural Spec Telemetry Band */}
+        <section className="bg-paper-50 border-b border-paper-300">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 font-mono text-[10.5px] uppercase tracking-[0.09em] text-ink-500">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
+              11 Pre-Configured Architectural Rooms
+            </span>
+            <span>Opus Speech SFU · DTX Silence Suppression</span>
+            <span>Atomic Redis Knock Passes</span>
+            <Link
+              href="/demo"
+              className="inline-flex items-center gap-1 text-ink-900 font-semibold hover:text-studio-brick transition-colors"
+            >
+              Try every feature in Sandbox <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </section>
+
+        {/* Dark Studio Feature Showcase (Interactive 4-Chapter Studio) */}
+        <LandingShowcase />
+
+        {/* Architectural Index Grid (Swiss Hairline 6-Pillar Matrix) */}
+        <section id="architecture" className="bg-paper-50 border-b border-paper-300">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 sm:pb-12 border-b border-paper-300">
+              <div>
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-400">
+                  System Architecture
+                </p>
+                <h2 className="mt-2.5 font-serif text-[34px] sm:text-[46px] leading-[1.03] text-ink-900">
+                  Built for calm presence,{' '}
+                  <span className="italic text-ink-500">engineered for privacy.</span>
+                </h2>
+              </div>
+              <p className="text-xs sm:text-[13.5px] text-ink-500 max-w-sm leading-relaxed">
+                Every room boundary is backed by deterministic permissions, ephemeral audio rooms,
+                and strict tenant separation.
               </p>
             </div>
-            <div>
-              <Lock className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
-              <h2 className="text-sm font-semibold text-ink-900">Backend RBAC & Knocking</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                Configure Direct Entry, Knock Required, or Restricted per role or individual.
-                Private cabins notify occupants in real time to accept or decline knocks.
-              </p>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 border-l border-paper-300">
+              {ARCHITECTURE_PILLARS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <article
+                    key={item.num}
+                    className="border-r border-b border-paper-300 p-6 sm:p-7 lg:p-8 bg-paper-50 hover:bg-paper-100/70 transition-colors flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-semibold text-ink-400">
+                          {item.num}
+                        </span>
+                        <span className="font-mono text-[9.5px] tracking-[0.08em] text-ink-400">
+                          {item.tag}
+                        </span>
+                      </div>
+
+                      <div className="mt-5 flex items-center gap-2.5">
+                        <span className="h-8 w-8 rounded border border-paper-300 bg-white flex items-center justify-center text-ink-900">
+                          <Icon className="h-4 w-4" strokeWidth={1.65} />
+                        </span>
+                        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-ink-900">
+                          {item.title}
+                        </h3>
+                      </div>
+
+                      <p className="mt-3.5 text-[13px] leading-[1.65] text-ink-500">
+                        {item.body}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-            <div>
-              <MessageSquare className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
-              <h2 className="text-sm font-semibold text-ink-900">Room-Scoped Chat</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                Drop links, code snippets, and context inside the room you occupy. Temporary knock
-                guests never see private cabin chat history from before they entered.
+          </div>
+        </section>
+
+        {/* Daily Work Rhythm — Editorial Timeline */}
+        <section id="rhythm" className="bg-paper-100 border-b border-paper-300">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+            <div className="max-w-xl">
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-400">
+                A Day on the Floor
               </p>
+              <h2 className="mt-2.5 font-serif text-[32px] sm:text-[42px] leading-[1.05] text-ink-900">
+                Replace forty calendar links with one shared building.
+              </h2>
             </div>
-            <div>
-              <Trees className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
-              <h2 className="text-sm font-semibold text-ink-900">Veranda & Canteen</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                Dedicated break rooms keep casual conversation alive without interrupting focused
-                work bays, with automatic On Break status and one-click return.
-              </p>
+
+            <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {DAILY_RHYTHM.map((beat) => (
+                <div
+                  key={beat.time}
+                  className="border-t-2 border-ink-900 pt-4 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                      <span className="font-semibold text-ink-900">{beat.time}</span>
+                      <span className="text-ink-400 truncate">{beat.room}</span>
+                    </div>
+                    <h3 className="mt-3 text-[15px] font-semibold text-ink-900">{beat.title}</h3>
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                      {beat.detail}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Closing Architectural Invitation Band */}
+        <section className="drafting-floor">
+          <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+            <div className="rounded-lg border-2 border-ink-900 bg-paper-50 p-6 sm:p-10 lg:p-12 shadow-[0_18px_40px_-20px_rgba(23,22,20,0.22)] flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+              <div className="max-w-2xl">
+                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-studio-walnut inline-flex items-center gap-1.5">
+                  <DoorClosed className="h-3.5 w-3.5" />
+                  OPEN HOUSE · MERIDIAN LABS SANDBOX
+                </p>
+                <h2 className="mt-3 font-serif text-[34px] sm:text-[48px] leading-[1.02] text-ink-900">
+                  Walk the floor before you invite your team.
+                </h2>
+                <p className="mt-3.5 text-sm leading-relaxed text-ink-500 max-w-xl">
+                  Launch the live interactive demo to explore the 3D headquarters, switch to 2D
+                  blueprint, knock on executive cabins, draw on room whiteboards, and test RBAC
+                  roles—no account required.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <Link
+                  href="/demo"
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-studio-brick px-5 py-3 text-sm font-semibold text-paper-50 hover:bg-[#9D3D24] transition-colors"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Launch Live Demo
+                </Link>
+                <Link
+                  href={company ? `/w/${company.slug}/office` : '/register'}
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-ink-900 px-5 py-3 text-sm font-medium text-paper-50 hover:bg-ink-800 transition-colors"
+                >
+                  {company ? `Enter ${company.name}` : 'Create company office'}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
             </div>
           </div>
         </section>
       </main>
+
+      {/* Minimal Architectural Footer */}
+      <footer className="border-t border-paper-300 bg-paper-50">
+        <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ink-500">
+          <div className="flex items-center gap-2.5">
+            <BrandMark className="h-6 w-6" />
+            <span className="font-semibold text-ink-900">Commonfloor</span>
+            <span className="font-mono text-[10px] text-ink-400">
+              · AUDIO-ONLY SPATIAL VIRTUAL OFFICE
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5 font-mono text-[11px]">
+            <Link href="/demo" className="text-ink-900 font-medium hover:text-studio-brick">
+              Interactive Demo
+            </Link>
+            <Link href="/login" className="hover:text-ink-900">
+              Sign in
+            </Link>
+            <Link href="/register" className="hover:text-ink-900">
+              Create office
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

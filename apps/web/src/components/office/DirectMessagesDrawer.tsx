@@ -16,6 +16,9 @@ interface DirectMessagesDrawerProps {
   incomingDm: DirectMessageDTO | null;
   onClose: () => void;
   onUnreadChange: (next: Record<string, number>) => void;
+  demoMode?: boolean;
+  demoThreads?: Record<string, DirectMessageDTO[]>;
+  onDemoSendDm?: (peerId: string, content: string) => void;
 }
 
 export function DirectMessagesDrawer({
@@ -28,6 +31,9 @@ export function DirectMessagesDrawer({
   incomingDm,
   onClose,
   onUnreadChange,
+  demoMode = false,
+  demoThreads,
+  onDemoSendDm,
 }: DirectMessagesDrawerProps) {
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(initialPeerId);
   const [query, setQuery] = useState('');
@@ -46,6 +52,16 @@ export function DirectMessagesDrawer({
 
   useEffect(() => {
     if (!open || !selectedPeerId) return;
+    if (demoMode) {
+      setMessages(demoThreads?.[selectedPeerId] ?? []);
+      setLoadingThread(false);
+      if (unreadByPeer[selectedPeerId]) {
+        const copy = { ...unreadByPeer };
+        delete copy[selectedPeerId];
+        onUnreadChange(copy);
+      }
+      return;
+    }
     let active = true;
     setLoadingThread(true);
     fetch(`/api/dm?peerId=${encodeURIComponent(selectedPeerId)}`, { cache: 'no-store' })
@@ -63,7 +79,7 @@ export function DirectMessagesDrawer({
     return () => {
       active = false;
     };
-  }, [open, selectedPeerId, onUnreadChange]);
+  }, [open, selectedPeerId, onUnreadChange, demoMode, demoThreads, unreadByPeer]);
 
   useEffect(() => {
     if (!incomingDm || !open || !selectedPeerId) return;
@@ -76,16 +92,18 @@ export function DirectMessagesDrawer({
 
     setMessages((prev) => (prev.some((m) => m.id === incomingDm.id) ? prev : [...prev, incomingDm]));
     if (incomingDm.senderMembershipId === selectedPeerId) {
-      void fetch('/api/dm/read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ peerId: selectedPeerId }),
-      }).catch(() => {});
+      if (!demoMode) {
+        void fetch('/api/dm/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ peerId: selectedPeerId }),
+        }).catch(() => {});
+      }
       const copy = { ...unreadByPeer };
       delete copy[selectedPeerId];
       onUnreadChange(copy);
     }
-  }, [incomingDm, open, selectedPeerId, selfMembership.id, unreadByPeer, onUnreadChange]);
+  }, [incomingDm, open, selectedPeerId, selfMembership.id, unreadByPeer, onUnreadChange, demoMode]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -134,6 +152,10 @@ export function DirectMessagesDrawer({
       createdAt: new Date().toISOString(),
     };
     setDraft('');
+    if (demoMode) {
+      onDemoSendDm?.(selectedPeerId, text);
+      return;
+    }
     setMessages((prev) => [...prev, optimistic]);
 
     void fetch('/api/dm', {

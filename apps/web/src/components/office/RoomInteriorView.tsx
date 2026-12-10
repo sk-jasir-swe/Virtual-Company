@@ -69,6 +69,12 @@ interface RoomInteriorViewProps {
   raisedHandsByMember?: Record<string, boolean>;
   activeReactionsByMember?: Record<string, { id: string; emoji: string }>;
   onSendReaction?: (emoji: string, raisedHand?: boolean) => void;
+  demoMode?: boolean;
+  initialVisualMode?: '3d' | '2d' | 'whiteboard';
+  initialDemoStrokes?: WhiteboardStrokeDTO[];
+  onDemoStrokeAdded?: (roomId: string, stroke: WhiteboardStrokeDTO) => void;
+  onDemoWhiteboardCleared?: (roomId: string) => void;
+  onVisualModeChange?: (mode: '3d' | '2d' | 'whiteboard') => void;
 }
 
 export function RoomInteriorView({
@@ -94,10 +100,27 @@ export function RoomInteriorView({
   raisedHandsByMember = {},
   activeReactionsByMember = {},
   onSendReaction,
+  demoMode = false,
+  initialVisualMode = '3d',
+  initialDemoStrokes,
+  onDemoStrokeAdded,
+  onDemoWhiteboardCleared,
+  onVisualModeChange,
 }: RoomInteriorViewProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d' | 'whiteboard'>('3d');
+  const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d' | 'whiteboard'>(
+    initialVisualMode,
+  );
   const screenHostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setInteriorVisualMode(initialVisualMode);
+  }, [initialVisualMode]);
+
+  function selectVisualMode(mode: '3d' | '2d' | 'whiteboard') {
+    setInteriorVisualMode(mode);
+    onVisualModeChange?.(mode);
+  }
 
   useEffect(() => {
     const host = screenHostRef.current;
@@ -194,7 +217,7 @@ export function RoomInteriorView({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setInteriorVisualMode('3d');
+                selectVisualMode('3d');
               }}
               className={cn(
                 'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
@@ -210,7 +233,7 @@ export function RoomInteriorView({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setInteriorVisualMode('2d');
+                selectVisualMode('2d');
               }}
               className={cn(
                 'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
@@ -226,7 +249,7 @@ export function RoomInteriorView({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setInteriorVisualMode('whiteboard');
+                selectVisualMode('whiteboard');
               }}
               className={cn(
                 'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
@@ -309,6 +332,10 @@ export function RoomInteriorView({
           roomName={room.name}
           incomingStroke={incomingWhiteboardStroke}
           clearSignal={whiteboardClearSignal}
+          demoMode={demoMode}
+          initialDemoStrokes={initialDemoStrokes}
+          onDemoStrokeAdded={onDemoStrokeAdded}
+          onDemoCleared={onDemoWhiteboardCleared}
         />
       ) : interiorVisualMode === '3d' ? (
         <OfficeRoom3D

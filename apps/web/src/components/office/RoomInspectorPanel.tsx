@@ -23,6 +23,7 @@ import type {
   PresenceStateDTO,
   RoomDTO,
   RoomMessageDTO,
+  RoomNoteActionItemDTO,
   RoomNoteDTO,
   RoomPollDTO,
 } from '@vo/shared';
@@ -47,6 +48,12 @@ interface RoomInspectorPanelProps {
   onCloseDesktop?: () => void;
   liveNoteUpdate?: { roomId: string; note: RoomNoteDTO } | null;
   livePollUpdate?: { roomId: string; poll: RoomPollDTO } | null;
+  demoMode?: boolean;
+  demoNote?: RoomNoteDTO | null;
+  demoPolls?: RoomPollDTO[];
+  onDemoNoteSave?: (roomId: string, content: string, actionItems: RoomNoteActionItemDTO[]) => void;
+  onDemoPollsChange?: (roomId: string, nextPolls: RoomPollDTO[]) => void;
+  onDemoGuestLinkCreated?: (roomName: string) => void;
 }
 
 export function RoomInspectorPanel({
@@ -66,6 +73,12 @@ export function RoomInspectorPanel({
   onCloseDesktop,
   liveNoteUpdate = null,
   livePollUpdate = null,
+  demoMode = false,
+  demoNote = null,
+  demoPolls,
+  onDemoNoteSave,
+  onDemoPollsChange,
+  onDemoGuestLinkCreated,
 }: RoomInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<'chat' | 'people' | 'notes' | 'polls'>('chat');
   const [draft, setDraft] = useState('');
@@ -86,6 +99,18 @@ export function RoomInspectorPanel({
 
   async function handleCreateGuestLink() {
     if (!room || creatingGuestPass) return;
+    if (demoMode) {
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://commonfloor.app';
+      const url = `${origin}/guest/demo-${room.slug}-${Math.random().toString(36).slice(2, 6)}`;
+      setGuestPassUrl(url);
+      if (navigator.clipboard) {
+        void navigator.clipboard.writeText(url).catch(() => {});
+        setCopiedGuestUrl(true);
+        setTimeout(() => setCopiedGuestUrl(false), 2500);
+      }
+      onDemoGuestLinkCreated?.(room.name);
+      return;
+    }
     setCreatingGuestPass(true);
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/guest-passes`, {
@@ -300,12 +325,18 @@ export function RoomInspectorPanel({
           roomId={room.id}
           roomName={room.name}
           liveNoteUpdate={liveNoteUpdate}
+          demoMode={demoMode}
+          demoNote={demoNote}
+          onDemoNoteSave={onDemoNoteSave}
         />
       ) : activeTab === 'polls' ? (
         <RoomPollsPanel
           roomId={room.id}
           selfMembershipId={selfMembershipId}
           livePollUpdate={livePollUpdate}
+          demoMode={demoMode}
+          demoPolls={demoPolls}
+          onDemoPollsChange={onDemoPollsChange}
         />
       ) : activeTab === 'people' ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">

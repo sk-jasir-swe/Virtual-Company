@@ -5,8 +5,8 @@
 @layer base {
   html,
   body {
-    background-color: #f6f5f1;
-    color: #1a1917;
+    background-color: #f4f1ea;
+    color: #171614;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
@@ -220,4 +220,46 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #b8b1a3;
+}
+
+/* Dark architectural drafting plate for editorial showcase bands */
+.studio-plate {
+  background-color: #161513;
+  background-image:
+    linear-gradient(to right, rgba(250, 248, 244, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(250, 248, 244, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Subtle architectural blueprint grid for hero backdrop */
+.editorial-grid {
+  background-color: #f4f1ea;
+  background-image:
+    linear-gradient(to right, rgba(23, 22, 20, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 22, 20, 0.035) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Restrained live acoustic equalizer bars */
+@keyframes audioBar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.audio-bar-1 {
+  animation: audioBar 0.9s ease-in-out infinite;
+}
+.audio-bar-2 {
+  animation: audioBar 0.72s ease-in-out 0.18s infinite;
+}
+.audio-bar-3 {
+  animation: audioBar 1.05s ease-in-out 0.36s infinite;
+}
+.audio-bar-4 {
+  animation: audioBar 0.82s ease-in-out 0.12s infinite;
 }

@@ -19,9 +19,19 @@ interface RoomNotesPanelProps {
   roomId: string;
   roomName: string;
   liveNoteUpdate: { roomId: string; note: RoomNoteDTO } | null;
+  demoMode?: boolean;
+  demoNote?: RoomNoteDTO | null;
+  onDemoNoteSave?: (roomId: string, content: string, actionItems: RoomNoteActionItemDTO[]) => void;
 }
 
-export function RoomNotesPanel({ roomId, roomName, liveNoteUpdate }: RoomNotesPanelProps) {
+export function RoomNotesPanel({
+  roomId,
+  roomName,
+  liveNoteUpdate,
+  demoMode = false,
+  demoNote = null,
+  onDemoNoteSave,
+}: RoomNotesPanelProps) {
   const [content, setContent] = useState('');
   const [actionItems, setActionItems] = useState<RoomNoteActionItemDTO[]>([]);
   const [updatedByName, setUpdatedByName] = useState('');
@@ -34,6 +44,14 @@ export function RoomNotesPanel({ roomId, roomName, liveNoteUpdate }: RoomNotesPa
   const [newTaskAssignee, setNewTaskAssignee] = useState('');
 
   const loadNote = useCallback(async () => {
+    if (demoMode) {
+      setContent(demoNote?.content ?? '');
+      setActionItems(demoNote?.actionItems ?? []);
+      setUpdatedByName(demoNote?.updatedByName ?? 'Meridian Demo');
+      setUpdatedAt(demoNote?.updatedAt ?? new Date().toISOString());
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/notes`, {
@@ -51,7 +69,7 @@ export function RoomNotesPanel({ roomId, roomName, liveNoteUpdate }: RoomNotesPa
     } finally {
       setLoading(false);
     }
-  }, [roomId]);
+  }, [roomId, demoMode, demoNote]);
 
   useEffect(() => {
     void loadNote();
@@ -67,6 +85,14 @@ export function RoomNotesPanel({ roomId, roomName, liveNoteUpdate }: RoomNotesPa
   }, [liveNoteUpdate, roomId]);
 
   async function persist(nextContent: string, nextItems: RoomNoteActionItemDTO[]) {
+    if (demoMode) {
+      setUpdatedByName('You (Demo)');
+      setUpdatedAt(new Date().toISOString());
+      onDemoNoteSave?.(roomId, nextContent, nextItems);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 1800);
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/notes`, {
@@ -259,12 +285,18 @@ interface RoomPollsPanelProps {
   roomId: string;
   selfMembershipId: string;
   livePollUpdate: { roomId: string; poll: RoomPollDTO } | null;
+  demoMode?: boolean;
+  demoPolls?: RoomPollDTO[];
+  onDemoPollsChange?: (roomId: string, nextPolls: RoomPollDTO[]) => void;
 }
 
 export function RoomPollsPanel({
   roomId,
   selfMembershipId,
   livePollUpdate,
+  demoMode = false,
+  demoPolls,
+  onDemoPollsChange,
 }: RoomPollsPanelProps) {
   const [polls, setPolls] = useState<RoomPollDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -275,6 +307,11 @@ export function RoomPollsPanel({
   const [allowMultiple, setAllowMultiple] = useState(false);
 
   const loadPolls = useCallback(async () => {
+    if (demoMode) {
+      setPolls(demoPolls ?? []);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/polls`, {
@@ -287,7 +324,7 @@ export function RoomPollsPanel({
     } finally {
       setLoading(false);
     }
-  }, [roomId]);
+  }, [roomId, demoMode, demoPolls]);
 
   useEffect(() => {
     void loadPolls();
@@ -309,6 +346,32 @@ export function RoomPollsPanel({
     e.preventDefault();
     const cleaned = options.map((o) => o.trim()).filter(Boolean);
     if (!question.trim() || cleaned.length < 2 || creating) return;
+    if (demoMode) {
+      const created: RoomPollDTO = {
+        id: `demo-poll-${Date.now()}`,
+        companyId: 'demo-company',
+        roomId,
+        createdByMembershipId: selfMembershipId,
+        createdByName: 'You',
+        question: question.trim(),
+        allowMultiple,
+        closed: false,
+        createdAt: new Date().toISOString(),
+        options: cleaned.map((label, idx) => ({
+          id: `opt-${Date.now()}-${idx}`,
+          label,
+          voterMembershipIds: [],
+        })),
+      };
+      const next = [created, ...polls];
+      setPolls(next);
+      onDemoPollsChange?.(roomId, next);
+      setQuestion('');
+      setOptions(['Yes', 'No']);
+      setAllowMultiple(false);
+      setShowForm(false);
+      return;
+    }
     setCreating(true);
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/polls`, {
@@ -337,31 +400,34 @@ export function RoomPollsPanel({
     if (poll.closed) return;
     // 0ms Optimistic vote toggle
     const prevPolls = polls;
-    setPolls((curr) =>
-      curr.map((p) => {
-        if (p.id !== poll.id) return p;
-        return {
-          ...p,
-          options: p.options.map((opt) => {
-            const has = opt.voterMembershipIds.includes(selfMembershipId);
-            if (!p.allowMultiple) {
-              const filtered = opt.voterMembershipIds.filter((id) => id !== selfMembershipId);
-              if (opt.id === optionId && !has) {
-                return { ...opt, voterMembershipIds: [...filtered, selfMembershipId] };
-              }
-              return { ...opt, voterMembershipIds: filtered };
+    const nextPolls = polls.map((p) => {
+      if (p.id !== poll.id) return p;
+      return {
+        ...p,
+        options: p.options.map((opt) => {
+          const has = opt.voterMembershipIds.includes(selfMembershipId);
+          if (!p.allowMultiple) {
+            const filtered = opt.voterMembershipIds.filter((id) => id !== selfMembershipId);
+            if (opt.id === optionId && !has) {
+              return { ...opt, voterMembershipIds: [...filtered, selfMembershipId] };
             }
-            if (opt.id !== optionId) return opt;
-            return {
-              ...opt,
-              voterMembershipIds: has
-                ? opt.voterMembershipIds.filter((id) => id !== selfMembershipId)
-                : [...opt.voterMembershipIds, selfMembershipId],
-            };
-          }),
-        };
-      }),
-    );
+            return { ...opt, voterMembershipIds: filtered };
+          }
+          if (opt.id !== optionId) return opt;
+          return {
+            ...opt,
+            voterMembershipIds: has
+              ? opt.voterMembershipIds.filter((id) => id !== selfMembershipId)
+              : [...opt.voterMembershipIds, selfMembershipId],
+          };
+        }),
+      };
+    });
+    setPolls(nextPolls);
+    if (demoMode) {
+      onDemoPollsChange?.(roomId, nextPolls);
+      return;
+    }
 
     const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/polls`, {
       method: 'PATCH',
@@ -374,7 +440,12 @@ export function RoomPollsPanel({
   }
 
   async function handleClosePoll(pollId: string, closed: boolean) {
-    setPolls((prev) => prev.map((p) => (p.id === pollId ? { ...p, closed } : p)));
+    const next = polls.map((p) => (p.id === pollId ? { ...p, closed } : p));
+    setPolls(next);
+    if (demoMode) {
+      onDemoPollsChange?.(roomId, next);
+      return;
+    }
     await fetch(`/api/rooms/${encodeURIComponent(roomId)}/polls`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -384,7 +455,12 @@ export function RoomPollsPanel({
 
   async function handleDeletePoll(pollId: string) {
     const prev = polls;
-    setPolls((curr) => curr.filter((p) => p.id !== pollId));
+    const next = polls.filter((p) => p.id !== pollId);
+    setPolls(next);
+    if (demoMode) {
+      onDemoPollsChange?.(roomId, next);
+      return;
+    }
     const res = await fetch(
       `/api/rooms/${encodeURIComponent(roomId)}/polls?pollId=${encodeURIComponent(pollId)}`,
       { method: 'DELETE' },
