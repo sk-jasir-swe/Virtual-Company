@@ -134,6 +134,7 @@ export function HrmsPeoplePanel({
   const [departmentId, setDepartmentId] = useState('');
   const [managerMembershipId, setManagerMembershipId] = useState('');
   const [joiningDate, setJoiningDate] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('FULL_TIME');
   const [workLocation, setWorkLocation] = useState('Remote');
   const [phone, setPhone] = useState('');
@@ -160,6 +161,7 @@ export function HrmsPeoplePanel({
     setDepartmentId(m.departmentId ?? '');
     setManagerMembershipId(hr?.managerMembershipId ?? '');
     setJoiningDate(hr?.joiningDate ?? m.joinedAt.slice(0, 10));
+    setDateOfBirth(hr?.dateOfBirth ?? '');
     setEmploymentType(hr?.employmentType ?? 'FULL_TIME');
     setWorkLocation(hr?.workLocation ?? 'Remote');
     setPhone(hr?.phone ?? '');
@@ -189,6 +191,7 @@ export function HrmsPeoplePanel({
           employeeCode: employeeCode.trim() || null,
           managerMembershipId: managerMembershipId || null,
           joiningDate: joiningDate || null,
+          dateOfBirth: dateOfBirth || null,
           employmentType,
           workLocation: workLocation.trim() || 'Remote',
           phone: phone.trim(),
@@ -445,6 +448,18 @@ export function HrmsPeoplePanel({
                     <option value="CONTRACT">Contract</option>
                     <option value="INTERN">Intern</option>
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-ink-700 mb-1">
+                    Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-mono"
+                  />
                 </div>
 
                 <div>

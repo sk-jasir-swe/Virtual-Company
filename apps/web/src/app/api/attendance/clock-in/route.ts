@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { AttendanceRecordModel, CompanyModel, RoomModel, connectDB } from '@vo/db';
+import { AttendanceRecordModel, CompanyModel, RoomModel, ShiftTemplateModel, connectDB } from '@vo/db';
 import { resolveAuthClaims } from '@/lib/auth';
 import {
   autoCloseStaleAttendanceRecords,
@@ -23,13 +23,24 @@ export async function POST() {
     const { companyId, membershipId } = claims;
     await connectDB();
 
-    const [company, livePresence] = await Promise.all([
+    const [company, livePresence, assignedShift] = await Promise.all([
       CompanyModel.findById(companyId),
       getPresence(companyId, membershipId),
+      ShiftTemplateModel.findOne({ companyId, assignedMembershipIds: membershipId }).lean(),
     ]);
     if (!company) return NextResponse.json({ error: 'Company not found' }, { status: 404 });
 
-    const settings = getCompanyAttendanceSettings(company);
+    const baseSettings = getCompanyAttendanceSettings(company);
+    const settings = assignedShift
+      ? {
+          ...baseSettings,
+          shiftStartTime: assignedShift.startTime,
+          shiftEndTime: assignedShift.endTime,
+          graceMinutes: assignedShift.graceMinutes,
+          halfDayThresholdMinutes: assignedShift.halfDayThresholdMinutes,
+          weekOffDays: assignedShift.weekOffDays,
+        }
+      : baseSettings;
     const now = new Date();
     const todayDate = formatDateInTimezone(now, settings.timezone);
 

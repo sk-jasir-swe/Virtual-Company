@@ -41,6 +41,9 @@ interface OfficeRoom3DProps {
   onVolumeChange: (membershipId: string, volume: number) => void;
   onRespondKnock: (knockId: string, roomId: string, decision: 'ACCEPT' | 'REJECT') => void;
   onBackToFloor: () => void;
+  raisedHandsByMember?: Record<string, boolean>;
+  activeReactionsByMember?: Record<string, { id: string; emoji: string }>;
+  onSendReaction?: (emoji: string, raisedHand?: boolean) => void;
 }
 
 export function OfficeRoom3D({
@@ -54,6 +57,9 @@ export function OfficeRoom3D({
   onVolumeChange,
   onRespondKnock,
   onBackToFloor,
+  raisedHandsByMember = {},
+  activeReactionsByMember = {},
+  onSendReaction,
 }: OfficeRoom3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -676,12 +682,14 @@ export function OfficeRoom3D({
       {/* Live WebGL 3D Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Projected Crisp Floating Nameplates Over Every Seated 3D Human */}
+      {/* Projected Crisp Floating Nameplates + Floating Reactions / Hand Raise Over Every Seated 3D Human */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {occupants.map((person) => {
           const isSelf = person.membershipId === selfMembershipId;
           const isSpeaking = person.isSpeaking && !person.isMuted;
           const firstName = person.fullName.split(' ')[0] ?? person.fullName;
+          const isHandRaised = Boolean(raisedHandsByMember[person.membershipId]);
+          const activeReaction = activeReactionsByMember[person.membershipId];
 
           return (
             <div
@@ -697,36 +705,60 @@ export function OfficeRoom3D({
                   prev === person.membershipId ? null : person.membershipId,
                 );
               }}
-              className={cn(
-                'absolute cursor-pointer rounded-full border px-2 py-0.5 shadow-sm backdrop-blur-md transition-colors flex items-center gap-1.5',
-                isSelf
-                  ? 'bg-ink-900/90 border-white/25 text-paper-50'
-                  : isSpeaking
-                    ? 'bg-[#193B29]/90 border-[#58C48B] text-[#E6F8EE]'
-                    : 'bg-white/90 border-black/15 text-ink-900 hover:bg-white',
-              )}
+              className="absolute flex flex-col items-center gap-1"
             >
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full shrink-0',
-                  isSpeaking
-                    ? 'bg-[#58C48B] animate-pulse'
-                    : STATUS_META[person.status].dotClass,
-                )}
-              />
-              <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
-                {firstName}
-                {isSelf ? ' (you)' : ''}
-              </span>
-              {(person.isMuted || person.isDeafened) && (
-                <span className="text-[#E06C65]">
-                  {person.isDeafened ? (
-                    <VolumeX className="h-2.5 w-2.5" />
-                  ) : (
-                    <MicOff className="h-2.5 w-2.5" />
+              {(activeReaction || isHandRaised) && (
+                <div className="flex items-center gap-1 pointer-events-none">
+                  {activeReaction && (
+                    <span
+                      key={activeReaction.id}
+                      className="rounded-full bg-white/95 border border-black/10 px-2 py-0.5 text-sm shadow-dock animate-bounce leading-none"
+                    >
+                      {activeReaction.emoji}
+                    </span>
                   )}
-                </span>
+                  {isHandRaised && (
+                    <span className="rounded-full bg-[#FDF5E8] border border-[#D6A665] px-1.5 py-0.5 text-xs font-semibold text-[#8A500B] shadow-dock leading-none">
+                      ✋
+                    </span>
+                  )}
+                </div>
               )}
+
+              <div
+                className={cn(
+                  'cursor-pointer rounded-full border px-2 py-0.5 shadow-sm backdrop-blur-md transition-colors flex items-center gap-1.5',
+                  isHandRaised
+                    ? 'bg-[#FDF5E8]/95 border-[#D6A665] text-[#7A4B08]'
+                    : isSelf
+                      ? 'bg-ink-900/90 border-white/25 text-paper-50'
+                      : isSpeaking
+                        ? 'bg-[#193B29]/90 border-[#58C48B] text-[#E6F8EE]'
+                        : 'bg-white/90 border-black/15 text-ink-900 hover:bg-white',
+                )}
+              >
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full shrink-0',
+                    isSpeaking
+                      ? 'bg-[#58C48B] animate-pulse'
+                      : STATUS_META[person.status].dotClass,
+                  )}
+                />
+                <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
+                  {firstName}
+                  {isSelf ? ' (you)' : ''}
+                </span>
+                {(person.isMuted || person.isDeafened) && (
+                  <span className="text-[#E06C65]">
+                    {person.isDeafened ? (
+                      <VolumeX className="h-2.5 w-2.5" />
+                    ) : (
+                      <MicOff className="h-2.5 w-2.5" />
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
           );
         })}
@@ -812,16 +844,47 @@ export function OfficeRoom3D({
         </span>
       </div>
 
-      {/* Bottom Interactive Hint Strip */}
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      {/* Bottom Interactive Hint Strip + Quick Reactions & Hand Raise Bar */}
+      <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-3 z-20 flex flex-wrap items-center justify-between gap-2">
         <span className="rounded-md border border-white/15 bg-ink-900/85 px-2.5 py-1 font-mono text-[10px] text-paper-100 backdrop-blur-md">
-          {selfSeat ? `SEATED AT: ${selfSeat.label.toUpperCase()}` : 'CLICK ANY EMPTY CHAIR TO SIT'}
+          {selfSeat ? `SEATED AT: ${selfSeat.label.toUpperCase()}` : 'TAP ANY EMPTY CHAIR TO SIT'}
         </span>
-        <span className="hidden md:inline rounded-md border border-white/15 bg-ink-900/80 px-2.5 py-1 font-mono text-[9.5px] text-paper-300 backdrop-blur-md">
-          {cameraMode === 'seat-pov'
-            ? 'DRAG TO LOOK AROUND FROM YOUR CHAIR · CLICK ANY CHAIR TO MOVE'
-            : 'DRAG TO ORBIT 360° · SCROLL TO ZOOM · CLICK ANY CHAIR TO SIT'}
-        </span>
+
+        {onSendReaction && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/15 bg-ink-900/85 px-2 py-1 backdrop-blur-md shadow-dock"
+          >
+            <button
+              type="button"
+              onClick={() => onSendReaction('✋', !raisedHandsByMember[selfMembershipId])}
+              title={raisedHandsByMember[selfMembershipId] ? 'Lower hand' : 'Raise hand'}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+                raisedHandsByMember[selfMembershipId]
+                  ? 'bg-[#E3A64B] text-ink-900 font-semibold'
+                  : 'text-paper-100 hover:bg-white/15',
+              )}
+            >
+              <span>✋</span>
+              <span className="hidden sm:inline">
+                {raisedHandsByMember[selfMembershipId] ? 'Lower' : 'Raise'}
+              </span>
+            </button>
+            <span className="h-3.5 w-px bg-white/15" />
+            {(['👍', '👏', '🔥', '🎉', '❤️'] as const).map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => onSendReaction(emoji)}
+                title={`React ${emoji}`}
+                className="h-6 w-6 rounded-full hover:bg-white/15 active:scale-125 transition-transform flex items-center justify-center text-xs"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Selected Coworker Detail & Individual Audio Volume Popover */}

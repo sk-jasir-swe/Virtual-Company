@@ -23,6 +23,7 @@ import {
 import { getAuthContext } from '@/lib/auth';
 import { formatDateInTimezone, getCompanyAttendanceSettings } from '@/lib/attendance';
 import { computeLeaveBalances, isHrmsManager } from '@/lib/hrms';
+import type { MembershipDTO, UpcomingCelebrationDTO } from '@vo/shared';
 import {
   resolveHrmsSettings,
   serializeCompany,
@@ -31,6 +32,74 @@ import {
   serializeRole,
   serializeRoom,
 } from '@/lib/serializers';
+
+function computeUpcomingCelebrations(
+  directory: MembershipDTO[],
+  todayIso: string,
+): UpcomingCelebrationDTO[] {
+  const [yrStr, moStr, dyStr] = todayIso.split('-');
+  const todayUtc = Date.UTC(Number(yrStr), Number(moStr) - 1, Number(dyStr));
+  const currentYearNum = Number(yrStr);
+  const results: UpcomingCelebrationDTO[] = [];
+
+  const daysUntilMonthDay = (mmdd: string): number | null => {
+    const [m, d] = mmdd.split('-').map(Number);
+    if (!m || !d) return null;
+    let target = Date.UTC(currentYearNum, m - 1, d);
+    if (target < todayUtc) {
+      target = Date.UTC(currentYearNum + 1, m - 1, d);
+    }
+    return Math.round((target - todayUtc) / 86_400_000);
+  };
+
+  for (const m of directory) {
+    const dob = m.hrProfile?.dateOfBirth;
+    if (dob && /^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+      const mmdd = dob.slice(5);
+      const diff = daysUntilMonthDay(mmdd);
+      if (diff !== null && diff <= 30) {
+        results.push({
+          membershipId: m.id,
+          fullName: m.user.fullName,
+          avatarUrl: m.user.avatarUrl,
+          jobTitle: m.jobTitle,
+          departmentName: m.department?.name ?? null,
+          kind: 'BIRTHDAY',
+          date: mmdd,
+          daysUntil: diff,
+        });
+      }
+    }
+
+    const joinRaw = m.hrProfile?.joiningDate || m.joinedAt.slice(0, 10);
+    if (joinRaw && /^\d{4}-\d{2}-\d{2}$/.test(joinRaw)) {
+      const joinYear = Number(joinRaw.slice(0, 4));
+      const mmdd = joinRaw.slice(5);
+      const diff = daysUntilMonthDay(mmdd);
+      const targetYear =
+        diff !== null &&
+        Date.UTC(currentYearNum, Number(mmdd.slice(0, 2)) - 1, Number(mmdd.slice(3))) < todayUtc
+          ? currentYearNum + 1
+          : currentYearNum;
+      const years = targetYear - joinYear;
+      if (diff !== null && diff <= 30 && years >= 1) {
+        results.push({
+          membershipId: m.id,
+          fullName: m.user.fullName,
+          avatarUrl: m.user.avatarUrl,
+          jobTitle: m.jobTitle,
+          departmentName: m.department?.name ?? null,
+          kind: 'ANNIVERSARY',
+          date: mmdd,
+          daysUntil: diff,
+          years,
+        });
+      }
+    }
+  }
+
+  return results.sort((a, b) => a.daysUntil - b.daysUntil || a.fullName.localeCompare(b.fullName));
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -181,6 +250,10 @@ export async function GET() {
       hrmsSettings.leaveQuotas,
       currentYear,
     );
+    const upcomingCelebrations = computeUpcomingCelebrations(
+      directory.filter((x): x is MembershipDTO => Boolean(x)),
+      todayDate,
+    );
 
     return NextResponse.json({
       canManageHrms: canManage,
@@ -191,6 +264,7 @@ export async function GET() {
       roles: roles.map((r) => serializeRole(r as unknown as RoleDoc)),
       rooms: rooms.map((r) => serializeRoom(r as unknown as RoomDoc)),
       myLeaveBalances,
+      upcomingCelebrations,
       overview: {
         headcount: directory.length,
         departmentsCount: departments.length,

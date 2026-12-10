@@ -227,6 +227,11 @@ export const updateEmployeeHrProfileSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Joining date must be YYYY-MM-DD')
     .nullable()
     .optional(),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD')
+    .nullable()
+    .optional(),
   employmentType: z.enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN']).optional(),
   workLocation: z.string().trim().max(80).optional(),
   phone: z.string().trim().max(32).optional(),
@@ -479,6 +484,65 @@ export const sendChatMessageSchema = z.object({
 export const knockRequestSchema = z.object({
   roomId: z.string().min(1),
   note: z.string().trim().max(140).optional().default(''),
+});
+
+export const roomInviteSchema = z.object({
+  targetMembershipId: z.string().min(1),
+  roomId: z.string().min(1),
+  note: z.string().trim().max(140).optional().default(''),
+});
+
+export const roomReactionSchema = z.object({
+  roomId: z.string().min(1),
+  emoji: z.string().trim().min(1).max(16),
+  raisedHand: z.boolean().nullable().optional(),
+});
+
+export const upsertRoomNoteSchema = z.object({
+  content: z.string().max(12000).default(''),
+  actionItems: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        text: z.string().trim().min(1).max(240),
+        done: z.boolean().default(false),
+        assigneeName: z.string().trim().max(80).optional().default(''),
+      }),
+    )
+    .max(60)
+    .default([]),
+});
+
+export const createRoomPollSchema = z.object({
+  question: z.string().trim().min(2).max(240),
+  options: z.array(z.string().trim().min(1).max(120)).min(2).max(6),
+  allowMultiple: z.boolean().optional().default(false),
+});
+
+export const updateRoomPollSchema = z.object({
+  pollId: z.string().min(1),
+  optionId: z.string().min(1).optional(),
+  closed: z.boolean().optional(),
+});
+
+export const shiftTemplateSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:mm format'),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:mm format'),
+  graceMinutes: z.number().int().min(0).max(120).optional().default(15),
+  halfDayThresholdMinutes: z.number().int().min(60).max(480).optional().default(240),
+  weekOffDays: z.array(z.number().int().min(0).max(6)).max(7).optional().default([0, 6]),
+  color: z.string().trim().min(4).max(24).optional().default('#2B5B84'),
+  assignedMembershipIds: z.array(z.string().min(1)).optional().default([]),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const timesheetEntrySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format'),
+  projectName: z.string().trim().min(1).max(100),
+  taskSummary: z.string().trim().min(1).max(300),
+  hours: z.number().min(0.25).max(24),
+  billable: z.boolean().optional().default(true),
 });
 
 export function slugify(value: string): string {

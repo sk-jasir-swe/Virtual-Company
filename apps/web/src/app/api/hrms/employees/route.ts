@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import {
   AuditLogModel,
   DepartmentModel,
@@ -38,6 +38,7 @@ export async function PATCH(request: NextRequest) {
       employeeCode,
       managerMembershipId,
       joiningDate,
+      dateOfBirth,
       employmentType,
       workLocation,
       phone,
@@ -60,6 +61,7 @@ export async function PATCH(request: NextRequest) {
       update['hrProfile.managerMembershipId'] = managerMembershipId || null;
     }
     if (joiningDate !== undefined) update['hrProfile.joiningDate'] = joiningDate || null;
+    if (dateOfBirth !== undefined) update['hrProfile.dateOfBirth'] = dateOfBirth || null;
     if (employmentType !== undefined) update['hrProfile.employmentType'] = employmentType;
     if (workLocation !== undefined) update['hrProfile.workLocation'] = workLocation;
     if (phone !== undefined) update['hrProfile.phone'] = phone;
@@ -83,14 +85,20 @@ export async function PATCH(request: NextRequest) {
     }
 
     const [user, role, dept] = await Promise.all([
-      UserModel.findById(updated.userId),
+      UserModel.findById(updated.userId).select('-passwordHash -refreshTokenHashes'),
       RoleModel.findOne({ _id: updated.roleId, companyId }),
       updated.departmentId
         ? DepartmentModel.findOne({ _id: updated.departmentId, companyId })
         : Promise.resolve(null),
-      AuditLogModel.create({
+    ]);
+
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+
+    const actorMembershipId = auth.membership._id;
+    after(async () => {
+      await AuditLogModel.create({
         companyId,
-        actorMembershipId: auth.membership._id,
+        actorMembershipId,
         action: 'HR_PROFILE_UPDATED',
         targetType: 'Membership',
         targetId: membershipId,
@@ -100,10 +108,8 @@ export async function PATCH(request: NextRequest) {
           employmentType,
           salaryUpdated: Boolean(salaryStructure),
         },
-      }),
-    ]);
-
-    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      }).catch(() => {});
+    });
 
     return NextResponse.json({
       ok: true,

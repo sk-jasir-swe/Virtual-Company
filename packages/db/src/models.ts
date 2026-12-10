@@ -333,6 +333,7 @@ const membershipSchema = new Schema<MembershipDoc>(
       employeeCode: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.employeeCode, trim: true },
       managerMembershipId: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.managerMembershipId },
       joiningDate: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.joiningDate },
+      dateOfBirth: { type: String, default: DEFAULT_EMPLOYEE_HR_PROFILE.dateOfBirth },
       employmentType: {
         type: String,
         enum: ['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN'],
@@ -1304,6 +1305,166 @@ const hrTicketSchema = new Schema<HrTicketDoc>(
 hrTicketSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 hrTicketSchema.plugin(tenantIsolationPlugin);
 
+// ---------------------------------------------------------------------------
+// 26. RoomNote (Shared Meeting Minutes / MoM & Action Items — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface RoomNoteDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  roomId: Types.ObjectId;
+  content: string;
+  actionItems: Array<{
+    id: string;
+    text: string;
+    done: boolean;
+    assigneeName: string;
+  }>;
+  updatedByMembershipId: Types.ObjectId | null;
+  updatedByName: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const roomNoteSchema = new Schema<RoomNoteDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    roomId: { type: Schema.Types.ObjectId, ref: 'Room', required: true, index: true },
+    content: { type: String, default: '' },
+    actionItems: [
+      {
+        id: { type: String, required: true },
+        text: { type: String, required: true, trim: true },
+        done: { type: Boolean, default: false },
+        assigneeName: { type: String, default: '', trim: true },
+      },
+    ],
+    updatedByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    updatedByName: { type: String, default: '' },
+  },
+  { timestamps: true, collection: 'room_notes' },
+);
+roomNoteSchema.index({ companyId: 1, roomId: 1 }, { unique: true });
+roomNoteSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 27. RoomPoll (Quick Live Polls in Room Chat — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface RoomPollDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  roomId: Types.ObjectId;
+  question: string;
+  options: Array<{
+    id: string;
+    label: string;
+    voterMembershipIds: string[];
+  }>;
+  allowMultiple: boolean;
+  closed: boolean;
+  createdByMembershipId: Types.ObjectId;
+  createdByName: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const roomPollSchema = new Schema<RoomPollDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    roomId: { type: Schema.Types.ObjectId, ref: 'Room', required: true, index: true },
+    question: { type: String, required: true, trim: true },
+    options: [
+      {
+        id: { type: String, required: true },
+        label: { type: String, required: true, trim: true },
+        voterMembershipIds: { type: [String], default: [] },
+      },
+    ],
+    allowMultiple: { type: Boolean, default: false },
+    closed: { type: Boolean, default: false },
+    createdByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    createdByName: { type: String, required: true },
+  },
+  { timestamps: true, collection: 'room_polls' },
+);
+roomPollSchema.index({ companyId: 1, roomId: 1, createdAt: -1 });
+roomPollSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 28. ShiftTemplate (HRMS Multi-Shift Roster — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface ShiftTemplateDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  halfDayThresholdMinutes: number;
+  weekOffDays: number[];
+  color: string;
+  assignedMembershipIds: string[];
+  isDefault: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const shiftTemplateSchema = new Schema<ShiftTemplateDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    startTime: { type: String, required: true, default: '10:00' },
+    endTime: { type: String, required: true, default: '19:00' },
+    graceMinutes: { type: Number, default: 15, min: 0, max: 120 },
+    halfDayThresholdMinutes: { type: Number, default: 240, min: 60, max: 480 },
+    weekOffDays: { type: [Number], default: [0, 6] },
+    color: { type: String, default: '#2B5B84' },
+    assignedMembershipIds: { type: [String], default: [] },
+    isDefault: { type: Boolean, default: false },
+  },
+  { timestamps: true, collection: 'shift_templates' },
+);
+shiftTemplateSchema.index({ companyId: 1, name: 1 });
+shiftTemplateSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 29. TimesheetEntry (HRMS Project-Wise Hours — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface TimesheetEntryDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  date: string;
+  projectName: string;
+  taskSummary: string;
+  hours: number;
+  billable: boolean;
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  reviewedByName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const timesheetEntrySchema = new Schema<TimesheetEntryDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    date: { type: String, required: true, trim: true },
+    projectName: { type: String, required: true, trim: true },
+    taskSummary: { type: String, required: true, trim: true },
+    hours: { type: Number, required: true, min: 0.25, max: 24 },
+    billable: { type: Boolean, default: true },
+    status: {
+      type: String,
+      enum: ['SUBMITTED', 'APPROVED', 'REJECTED'],
+      default: 'SUBMITTED',
+    },
+    reviewedByName: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'timesheet_entries' },
+);
+timesheetEntrySchema.index({ companyId: 1, date: -1, membershipId: 1 });
+timesheetEntrySchema.plugin(tenantIsolationPlugin);
+
 // Helper to prevent Next.js HMR OverwriteModelError
 function getOrCreateModel<T>(name: string, schema: Schema<T>): Model<T> {
   return (mongoose.models[name] as Model<T> | undefined) ?? mongoose.model<T>(name, schema);
@@ -1376,3 +1537,13 @@ export const HrPolicyDocModel = getOrCreateModel<HrPolicyDocModelDoc>(
   hrPolicyDocSchema,
 );
 export const HrTicketModel = getOrCreateModel<HrTicketDoc>('HrTicket', hrTicketSchema);
+export const RoomNoteModel = getOrCreateModel<RoomNoteDoc>('RoomNote', roomNoteSchema);
+export const RoomPollModel = getOrCreateModel<RoomPollDoc>('RoomPoll', roomPollSchema);
+export const ShiftTemplateModel = getOrCreateModel<ShiftTemplateDoc>(
+  'ShiftTemplate',
+  shiftTemplateSchema,
+);
+export const TimesheetEntryModel = getOrCreateModel<TimesheetEntryDoc>(
+  'TimesheetEntry',
+  timesheetEntrySchema,
+);

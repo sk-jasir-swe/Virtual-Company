@@ -66,6 +66,9 @@ interface RoomInteriorViewProps {
   onToggleScreenShare?: () => void;
   incomingWhiteboardStroke?: WhiteboardStrokeDTO | null;
   whiteboardClearSignal?: number;
+  raisedHandsByMember?: Record<string, boolean>;
+  activeReactionsByMember?: Record<string, { id: string; emoji: string }>;
+  onSendReaction?: (emoji: string, raisedHand?: boolean) => void;
 }
 
 export function RoomInteriorView({
@@ -88,6 +91,9 @@ export function RoomInteriorView({
   onToggleScreenShare,
   incomingWhiteboardStroke = null,
   whiteboardClearSignal = 0,
+  raisedHandsByMember = {},
+  activeReactionsByMember = {},
+  onSendReaction,
 }: RoomInteriorViewProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d' | 'whiteboard'>('3d');
@@ -316,6 +322,9 @@ export function RoomInteriorView({
           onVolumeChange={onVolumeChange}
           onRespondKnock={onRespondKnock}
           onBackToFloor={onBackToFloor}
+          raisedHandsByMember={raisedHandsByMember}
+          activeReactionsByMember={activeReactionsByMember}
+          onSendReaction={onSendReaction}
         />
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto">

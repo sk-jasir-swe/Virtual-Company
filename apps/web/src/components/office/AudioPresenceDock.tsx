@@ -25,6 +25,7 @@ import type {
 import type { AudioConnectionStatus, AudioDeviceOption } from '@/lib/audioEngine';
 import { cn, STATUS_META } from '@/lib/cn';
 import { formatDurationCompact } from './AttendanceModal';
+import { FocusTimerControl } from './FocusTimerControl';
 import { TakeBreakControl } from './TakeBreakControl';
 
 interface AudioPresenceDockProps {
@@ -65,6 +66,10 @@ interface AudioPresenceDockProps {
   onOpenAttendance?: () => void;
   isSharingScreen?: boolean;
   onToggleScreenShare?: () => void;
+  focusActive?: boolean;
+  focusRemainingSeconds?: number;
+  onStartFocus?: (minutes: number) => void;
+  onStopFocus?: () => void;
 }
 
 const SELECTABLE_STATUSES: EmployeeStatus[] = [
@@ -108,6 +113,10 @@ export function AudioPresenceDock({
   onOpenAttendance,
   isSharingScreen = false,
   onToggleScreenShare,
+  focusActive = false,
+  focusRemainingSeconds = 0,
+  onStartFocus,
+  onStopFocus,
 }: AudioPresenceDockProps) {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
@@ -327,6 +336,15 @@ export function AudioPresenceDock({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {onStartFocus && onStopFocus && (
+            <FocusTimerControl
+              active={focusActive}
+              remainingSeconds={focusRemainingSeconds}
+              onStart={onStartFocus}
+              onStop={onStopFocus}
+            />
+          )}
+
           {attendanceToday?.isClockedIn && attendanceSettings && onStartBreak && onEndBreak && (
             <TakeBreakControl
               attendanceToday={attendanceToday}

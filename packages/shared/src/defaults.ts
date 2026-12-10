@@ -48,6 +48,7 @@ export const DEFAULT_EMPLOYEE_HR_PROFILE: EmployeeHrProfile = {
   employeeCode: null,
   managerMembershipId: null,
   joiningDate: null,
+  dateOfBirth: null,
   employmentType: 'FULL_TIME',
   workLocation: 'Remote',
   phone: '',

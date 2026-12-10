@@ -21,7 +21,11 @@ export interface RealtimeBusEnvelope {
     | 'standup:updated'
     | 'booking:updated'
     | 'whiteboard:stroke'
-    | 'whiteboard:clear';
+    | 'whiteboard:clear'
+    | 'office:invite'
+    | 'room:reaction'
+    | 'room:notes_updated'
+    | 'room:poll_updated';
   /** If set, SSE stream delivers this event ONLY to listed membershipIds. Otherwise whole company. */
   targetMembershipIds?: string[];
   payload: unknown;

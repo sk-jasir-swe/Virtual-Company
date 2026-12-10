@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Crosshair, DoorClosed, LogIn, MessageCircle, Mic, Search, X } from 'lucide-react';
+import { BellRing, Crosshair, DoorClosed, LogIn, MessageCircle, Mic, Search, X } from 'lucide-react';
 import type { EmployeeStatus, MembershipDTO, PresenceStateDTO, RoomDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, STATUS_META } from '@/lib/cn';
@@ -16,6 +16,7 @@ interface EmployeeDirectoryDrawerProps {
   onEnterRoom: (roomId: string) => void;
   onKnockRoom: (roomId: string) => void;
   onOpenDm?: (membershipId: string) => void;
+  onInviteMember?: (membershipId: string) => void;
   selfMembershipId?: string;
 }
 
@@ -38,6 +39,7 @@ export function EmployeeDirectoryDrawer({
   onEnterRoom,
   onKnockRoom,
   onOpenDm,
+  onInviteMember,
   selfMembershipId,
 }: EmployeeDirectoryDrawerProps) {
   const [query, setQuery] = useState('');
@@ -177,6 +179,19 @@ export function EmployeeDirectoryDrawer({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    {onInviteMember && presence?.online && member.id !== selfMembershipId && (
+                      <button
+                        type="button"
+                        title={`Invite ${member.user.fullName} to room (Tap on shoulder)`}
+                        onClick={() => {
+                          onInviteMember(member.id);
+                          onClose();
+                        }}
+                        className="rounded border border-[#C1DFCE] bg-[#ECF6F0] p-1.5 text-studio-emerald hover:bg-[#DCF0E4]"
+                      >
+                        <BellRing className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {onOpenDm && member.id !== selfMembershipId && (
                       <button
                         type="button"

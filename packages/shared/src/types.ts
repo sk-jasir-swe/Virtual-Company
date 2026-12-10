@@ -103,6 +103,7 @@ export interface EmployeeHrProfile {
   employeeCode: string | null;
   managerMembershipId: string | null;
   joiningDate: string | null; // YYYY-MM-DD
+  dateOfBirth: string | null; // YYYY-MM-DD
   employmentType: EmploymentType;
   workLocation: string;
   phone: string;
@@ -832,4 +833,115 @@ export interface ServerToClientEvents {
   }) => void;
   'webrtc:peer_joined': (payload: { roomId: string; membershipId: string }) => void;
   'webrtc:peer_left': (payload: { roomId: string; membershipId: string }) => void;
+}
+
+// ---------------------------------------------------------------------------
+// Alive Virtual Office: Room Invites, Reactions, Hand Raise, Notes, Polls
+// ---------------------------------------------------------------------------
+export interface RoomInviteDTO {
+  inviteId: string;
+  roomId: string;
+  roomName: string;
+  fromMembershipId: string;
+  fromName: string;
+  fromAvatarUrl: string | null;
+  fromJobTitle: string;
+  note: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface RoomReactionDTO {
+  id: string;
+  roomId: string;
+  membershipId: string;
+  fullName: string;
+  emoji: string;
+  raisedHand?: boolean | null;
+  createdAt: string;
+}
+
+export interface RoomNoteActionItemDTO {
+  id: string;
+  text: string;
+  done: boolean;
+  assigneeName: string;
+}
+
+export interface RoomNoteDTO {
+  id: string;
+  companyId: string;
+  roomId: string;
+  content: string;
+  actionItems: RoomNoteActionItemDTO[];
+  updatedByName: string;
+  updatedAt: string;
+}
+
+export interface RoomPollOptionDTO {
+  id: string;
+  label: string;
+  voterMembershipIds: string[];
+}
+
+export interface RoomPollDTO {
+  id: string;
+  companyId: string;
+  roomId: string;
+  question: string;
+  options: RoomPollOptionDTO[];
+  allowMultiple: boolean;
+  closed: boolean;
+  createdByMembershipId: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// HRMS Upgrades: Multi-Shift Roster, Timesheets & Celebrations
+// ---------------------------------------------------------------------------
+export interface ShiftTemplateDTO {
+  id: string;
+  companyId: string;
+  name: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  graceMinutes: number;
+  halfDayThresholdMinutes: number;
+  weekOffDays: number[]; // 0=Sun..6=Sat
+  color: string;
+  assignedMembershipIds: string[];
+  isDefault: boolean;
+  createdAt: string;
+}
+
+export type TimesheetStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+
+export interface TimesheetEntryDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  employeeName: string;
+  employeeJobTitle: string;
+  departmentName: string | null;
+  date: string; // YYYY-MM-DD
+  projectName: string;
+  taskSummary: string;
+  hours: number;
+  billable: boolean;
+  status: TimesheetStatus;
+  reviewedByName: string | null;
+  createdAt: string;
+}
+
+export interface UpcomingCelebrationDTO {
+  membershipId: string;
+  fullName: string;
+  avatarUrl: string | null;
+  jobTitle: string;
+  departmentName: string | null;
+  kind: 'BIRTHDAY' | 'ANNIVERSARY';
+  date: string; // MM-DD
+  daysUntil: number;
+  years?: number;
 }

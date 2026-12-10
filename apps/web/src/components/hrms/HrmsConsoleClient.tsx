@@ -8,16 +8,19 @@ import {
   ArrowLeft,
   BookOpen,
   Briefcase,
+  Cake,
   CalendarDays,
   CheckSquare,
   Clock,
   Coffee,
+  FileSignature,
   Laptop,
   LayoutDashboard,
   Plus,
   Receipt,
   Shield,
   Target,
+  Timer,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -34,6 +37,7 @@ import {
   type PresenceStateDTO,
   type RoleDTO,
   type RoomDTO,
+  type UpcomingCelebrationDTO,
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
 import { Avatar } from '@/components/Avatar';
@@ -48,14 +52,22 @@ import {
   HrmsPerformancePanel,
   HrmsPoliciesHelpdeskPanel,
 } from './HrmsOperationsPanels';
+import {
+  HrmsLetterGeneratorPanel,
+  HrmsShiftRosterPanel,
+  HrmsTimesheetsPanel,
+} from './HrmsGrowthPanels';
 
 type HrmsTab =
   | 'overview'
   | 'occupancy'
   | 'attendance'
+  | 'shifts'
+  | 'timesheets'
   | 'people'
   | 'leaves'
   | 'payroll'
+  | 'letters'
   | 'expenses'
   | 'assets'
   | 'checklists'
@@ -97,6 +109,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const [livePresence, setLivePresence] = useState<PresenceStateDTO[]>([]);
   const [attendanceRefreshSignal, setAttendanceRefreshSignal] = useState(0);
   const [myLeaveBalances, setMyLeaveBalances] = useState<LeaveBalanceDTO[]>([]);
+  const [upcomingCelebrations, setUpcomingCelebrations] = useState<UpcomingCelebrationDTO[]>([]);
   const [overview, setOverview] = useState<HrmsOverviewStats | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -135,6 +148,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       setRoles((d.roles ?? []) as RoleDTO[]);
       setRooms((d.rooms ?? []) as RoomDTO[]);
       setMyLeaveBalances((d.myLeaveBalances ?? []) as LeaveBalanceDTO[]);
+      setUpcomingCelebrations((d.upcomingCelebrations ?? []) as UpcomingCelebrationDTO[]);
       setOverview((d.overview ?? null) as HrmsOverviewStats | null);
     } finally {
       setLoading(false);
@@ -279,6 +293,8 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       badge: overview?.pendingRegularizations,
       managerOnly: true,
     },
+    { id: 'shifts', label: 'Shift Roster', icon: Clock },
+    { id: 'timesheets', label: 'Timesheets & Hours', icon: Timer },
     { id: 'people', label: 'People & HR Master', icon: Users, managerOnly: true },
     {
       id: 'leaves',
@@ -287,6 +303,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       badge: overview?.pendingLeavesCount,
     },
     { id: 'payroll', label: 'Payroll & Payslips', icon: Wallet },
+    { id: 'letters', label: 'Offer & HR Letters', icon: FileSignature, managerOnly: true },
     {
       id: 'expenses',
       label: 'Expenses & Claims',
@@ -465,6 +482,73 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                     Payday: Day {hrmsSettings.payCycleDay} · {hrmsSettings.currency}
                   </p>
                 </div>
+              </div>
+
+              {/* Upcoming Birthdays & Work Anniversaries Strip (Next 30 Days) */}
+              <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Cake className="h-4 w-4 text-studio-amber" />
+                    <h3 className="text-xs font-semibold text-ink-900">
+                      Upcoming Birthdays &amp; Work Anniversaries (Next 30 Days)
+                    </h3>
+                  </div>
+                  <span className="font-mono text-[10px] text-ink-400">
+                    {upcomingCelebrations.length} UPCOMING
+                  </span>
+                </div>
+                {upcomingCelebrations.length === 0 ? (
+                  <p className="text-[11px] text-ink-500">
+                    No birthdays or work anniversaries in the next 30 days.
+                    {canManageHrms && (
+                      <>
+                        {' '}
+                        Add employee Date of Birth &amp; Joining Date in{' '}
+                        <button
+                          type="button"
+                          onClick={() => setTab('people')}
+                          className="font-semibold text-studio-emerald hover:underline"
+                        >
+                          People &amp; HR Master
+                        </button>
+                        .
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {upcomingCelebrations.map((c) => (
+                      <div
+                        key={`${c.membershipId}-${c.kind}`}
+                        className="inline-flex items-center gap-2 rounded-lg border border-paper-200 bg-paper-50 px-3 py-2 text-xs"
+                      >
+                        <span className="text-base leading-none">
+                          {c.kind === 'BIRTHDAY' ? '🎂' : '🎉'}
+                        </span>
+                        <div>
+                          <p className="font-semibold text-ink-900 leading-tight">{c.fullName}</p>
+                          <p className="text-[10.5px] text-ink-500">
+                            {c.kind === 'BIRTHDAY'
+                              ? 'Birthday'
+                              : `${c.years} yr Work Anniversary`}{' '}
+                            ·{' '}
+                            <strong
+                              className={
+                                c.daysUntil === 0 ? 'text-studio-emerald' : 'text-ink-700'
+                              }
+                            >
+                              {c.daysUntil === 0
+                                ? 'Today!'
+                                : c.daysUntil === 1
+                                  ? 'Tomorrow'
+                                  : `In ${c.daysUntil}d (${c.date})`}
+                            </strong>
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Active Break Policy Highlight Banner */}
@@ -907,6 +991,34 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {/* TAB 10: POLICIES & HELPDESK */}
           {tab === 'policies' && (
             <HrmsPoliciesHelpdeskPanel canManageHrms={canManageHrms} onFlash={flash} />
+          )}
+
+          {/* TAB 11: MULTI-SHIFT ROSTER */}
+          {tab === 'shifts' && (
+            <HrmsShiftRosterPanel
+              canManageHrms={canManageHrms}
+              directory={directory}
+              selfMembershipId={selfMembership?.id ?? ''}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 12: PROJECT TIMESHEETS */}
+          {tab === 'timesheets' && (
+            <HrmsTimesheetsPanel
+              canManageHrms={canManageHrms}
+              selfMembershipId={selfMembership?.id ?? ''}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB 13: OFFER & EXPERIENCE LETTER GENERATOR */}
+          {tab === 'letters' && canManageHrms && (
+            <HrmsLetterGeneratorPanel
+              company={company}
+              directory={directory}
+              currency={hrmsSettings.currency}
+            />
           )}
         </main>
       </div>

@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  BarChart3,
   Check,
   CornerDownRight,
+  FileText,
   Link2,
   Lock,
   MessageSquare,
@@ -16,9 +18,17 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { EntryMode, PresenceStateDTO, RoomDTO, RoomMessageDTO } from '@vo/shared';
+import type {
+  EntryMode,
+  PresenceStateDTO,
+  RoomDTO,
+  RoomMessageDTO,
+  RoomNoteDTO,
+  RoomPollDTO,
+} from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, formatShortTime, STATUS_META } from '@/lib/cn';
+import { RoomNotesPanel, RoomPollsPanel } from './RoomCollabPanels';
 
 interface RoomInspectorPanelProps {
   room: RoomDTO | null;
@@ -35,6 +45,8 @@ interface RoomInspectorPanelProps {
   onLoadOlderMessages: () => Promise<boolean>;
   onCloseMobile?: () => void;
   onCloseDesktop?: () => void;
+  liveNoteUpdate?: { roomId: string; note: RoomNoteDTO } | null;
+  livePollUpdate?: { roomId: string; poll: RoomPollDTO } | null;
 }
 
 export function RoomInspectorPanel({
@@ -52,8 +64,10 @@ export function RoomInspectorPanel({
   onLoadOlderMessages,
   onCloseMobile,
   onCloseDesktop,
+  liveNoteUpdate = null,
+  livePollUpdate = null,
 }: RoomInspectorPanelProps) {
-  const [activeTab, setActiveTab] = useState<'chat' | 'people'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'people' | 'notes' | 'polls'>('chat');
   const [draft, setDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<RoomMessageDTO | null>(null);
   const [hasMore, setHasMore] = useState(true);
@@ -224,38 +238,76 @@ export function RoomInspectorPanel({
         )}
 
         {/* Sub-navigation Tabs */}
-        <div className="mt-3 grid grid-cols-2 rounded-md border border-paper-300 bg-paper-100 p-0.5 text-xs">
+        <div className="mt-3 grid grid-cols-4 rounded-md border border-paper-300 bg-paper-100 p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setActiveTab('chat')}
             className={cn(
-              'flex items-center justify-center gap-1.5 rounded py-1.5 font-medium transition-colors',
+              'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
               activeTab === 'chat'
                 ? 'bg-white text-ink-900 shadow-sm'
                 : 'text-ink-500 hover:text-ink-900',
             )}
           >
-            <MessageSquare className="h-3.5 w-3.5" />
-            Room Chat
+            <MessageSquare className="h-3 w-3 shrink-0" />
+            Chat
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('people')}
             className={cn(
-              'flex items-center justify-center gap-1.5 rounded py-1.5 font-medium transition-colors',
+              'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
               activeTab === 'people'
                 ? 'bg-white text-ink-900 shadow-sm'
                 : 'text-ink-500 hover:text-ink-900',
             )}
           >
-            <Users className="h-3.5 w-3.5" />
-            Inside ({occupants.length})
+            <Users className="h-3 w-3 shrink-0" />
+            {occupants.length}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('notes')}
+            className={cn(
+              'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
+              activeTab === 'notes'
+                ? 'bg-white text-ink-900 shadow-sm'
+                : 'text-ink-500 hover:text-ink-900',
+            )}
+          >
+            <FileText className="h-3 w-3 shrink-0" />
+            Notes
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('polls')}
+            className={cn(
+              'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
+              activeTab === 'polls'
+                ? 'bg-white text-ink-900 shadow-sm'
+                : 'text-ink-500 hover:text-ink-900',
+            )}
+          >
+            <BarChart3 className="h-3 w-3 shrink-0" />
+            Polls
           </button>
         </div>
       </div>
 
       {/* Tab Body */}
-      {activeTab === 'people' ? (
+      {activeTab === 'notes' ? (
+        <RoomNotesPanel
+          roomId={room.id}
+          roomName={room.name}
+          liveNoteUpdate={liveNoteUpdate}
+        />
+      ) : activeTab === 'polls' ? (
+        <RoomPollsPanel
+          roomId={room.id}
+          selfMembershipId={selfMembershipId}
+          livePollUpdate={livePollUpdate}
+        />
+      ) : activeTab === 'people' ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {occupants.map((person) => {
             const isSelf = person.membershipId === selfMembershipId;

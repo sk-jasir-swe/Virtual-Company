@@ -21,8 +21,12 @@ import type {
   RoomBookingDoc,
   RoomDoc,
   RoomMessageDoc,
+  RoomNoteDoc,
   RoomPermissionDoc,
+  RoomPollDoc,
+  ShiftTemplateDoc,
   StandupEntryDoc,
+  TimesheetEntryDoc,
   UserDoc,
 } from '@vo/db';
 import {
@@ -57,8 +61,12 @@ import {
   type RoomBookingDTO,
   type RoomDTO,
   type RoomMessageDTO,
+  type RoomNoteDTO,
   type RoomPermissionDTO,
+  type RoomPollDTO,
+  type ShiftTemplateDTO,
   type StandupEntryDTO,
+  type TimesheetEntryDTO,
   type UserProfileDTO,
 } from '@vo/shared';
 
@@ -162,6 +170,7 @@ export function resolveEmployeeHrProfile(
     employeeCode: raw?.employeeCode ?? null,
     managerMembershipId: raw?.managerMembershipId ?? null,
     joiningDate: raw?.joiningDate ?? null,
+    dateOfBirth: raw?.dateOfBirth ?? null,
     employmentType: raw?.employmentType ?? DEFAULT_EMPLOYEE_HR_PROFILE.employmentType,
     workLocation: raw?.workLocation ?? DEFAULT_EMPLOYEE_HR_PROFILE.workLocation,
     phone: raw?.phone ?? '',
@@ -759,5 +768,84 @@ export function serializeHrTicket(
     resolvedByName: doc.resolvedByName ?? null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export function serializeRoomNote(doc: RoomNoteDoc): RoomNoteDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    roomId: doc.roomId.toString(),
+    content: doc.content ?? '',
+    actionItems: (doc.actionItems ?? []).map((it) => ({
+      id: it.id,
+      text: it.text,
+      done: Boolean(it.done),
+      assigneeName: it.assigneeName ?? '',
+    })),
+    updatedByName: doc.updatedByName ?? '',
+    updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt),
+  };
+}
+
+export function serializeRoomPoll(doc: RoomPollDoc): RoomPollDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    roomId: doc.roomId.toString(),
+    question: doc.question,
+    options: (doc.options ?? []).map((opt) => ({
+      id: opt.id,
+      label: opt.label,
+      voterMembershipIds: Array.isArray(opt.voterMembershipIds) ? opt.voterMembershipIds : [],
+    })),
+    allowMultiple: Boolean(doc.allowMultiple),
+    closed: Boolean(doc.closed),
+    createdByMembershipId: doc.createdByMembershipId.toString(),
+    createdByName: doc.createdByName,
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
+  };
+}
+
+export function serializeShiftTemplate(doc: ShiftTemplateDoc): ShiftTemplateDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    name: doc.name,
+    startTime: doc.startTime,
+    endTime: doc.endTime,
+    graceMinutes: doc.graceMinutes,
+    halfDayThresholdMinutes: doc.halfDayThresholdMinutes,
+    weekOffDays: Array.isArray(doc.weekOffDays) ? doc.weekOffDays : [0, 6],
+    color: doc.color || '#2B5B84',
+    assignedMembershipIds: Array.isArray(doc.assignedMembershipIds)
+      ? doc.assignedMembershipIds
+      : [],
+    isDefault: Boolean(doc.isDefault),
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
+  };
+}
+
+export function serializeTimesheetEntry(
+  doc: TimesheetEntryDoc,
+  employeeName = 'Employee',
+  employeeJobTitle = '',
+  departmentName: string | null = null,
+): TimesheetEntryDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    employeeName,
+    employeeJobTitle,
+    departmentName,
+    date: doc.date,
+    projectName: doc.projectName,
+    taskSummary: doc.taskSummary,
+    hours: Number(doc.hours),
+    billable: Boolean(doc.billable),
+    status: doc.status,
+    reviewedByName: doc.reviewedByName ?? null,
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt),
   };
 }
