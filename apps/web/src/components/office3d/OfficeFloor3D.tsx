@@ -197,13 +197,14 @@ export function OfficeFloor3D({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI * 0.44;
-    controls.minPolarAngle = 0.35;
-    controls.minDistance = 9;
-    controls.maxDistance = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 2.9;
+    controls.minPolarAngle = 0.28;
+    controls.minDistance = 8;
+    controls.maxDistance = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 3.6;
 
-    // Exterior city backdrop around our company headquarters
+    // Exterior city backdrop framing the North/East/West skyline (south camera sightline kept open)
     const city = buildExteriorCityBackdrop(
-      Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 0.95,
+      Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 1.05,
+      { openSouthArc: true },
     );
     scene.add(city);
 
@@ -303,7 +304,7 @@ export function OfficeFloor3D({
     const applyLighting = (mood: 'daylight' | 'evening') => {
       if (mood === 'evening') {
         scene.background = new THREE.Color('#19202C');
-        scene.fog = new THREE.Fog('#19202C', 36, 115);
+        scene.fog = new THREE.Fog('#19202C', 58, 175);
         hemi.intensity = 0.55;
         hemi.color.set('#89A4CC');
         sun.intensity = 0.72;
@@ -311,7 +312,7 @@ export function OfficeFloor3D({
         renderer.toneMappingExposure = 1.02;
       } else {
         scene.background = new THREE.Color('#E3E6EC');
-        scene.fog = new THREE.Fog('#E3E6EC', 42, 130);
+        scene.fog = new THREE.Fog('#E3E6EC', 68, 195);
         hemi.intensity = 0.92;
         hemi.color.set('#F9FBFF');
         sun.intensity = 1.45;
@@ -384,35 +385,62 @@ export function OfficeFloor3D({
     };
     rebuildPeople();
 
-    // Smooth camera focus helper (automatically pulls back on narrow portrait mobile viewports)
-    const span = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth);
-    const getAspectZoomScale = () => {
-      const aspect = viewW / Math.max(1, viewH);
-      return aspect < 1.05 ? Math.min(1.65, 1.08 / Math.max(0.55, aspect)) : 1;
+    // Aspect-ratio-aware architectural cutaway framing: fits the whole HQ generously from 320px phones to 4K monitors
+    const computeOverviewDistance = (w: number, h: number) => {
+      const aspect = Math.max(0.45, w / Math.max(1, h));
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const tanHalfV = Math.tan(vFov / 2);
+      const tanHalfH = tanHalfV * aspect;
+      const projectedDepth = floorLayout.buildingDepth * 0.84 + 2.8;
+      const distV = projectedDepth / (2 * tanHalfV * 0.8);
+      const distH = floorLayout.buildingWidth / (2 * tanHalfH * 0.86);
+      return Math.max(16, Math.max(distV, distH) * 1.05);
     };
-    const initialZoom = getAspectZoomScale();
-    const desiredCam = new THREE.Vector3(0, span * 0.72 * initialZoom, span * 0.88 * initialZoom);
+
+    const CAM_DIR_Y = 0.8;
+    const CAM_DIR_Z = 0.6;
+    const initialDist = computeOverviewDistance(viewW, viewH);
+    const desiredCam = new THREE.Vector3(0, initialDist * CAM_DIR_Y, initialDist * CAM_DIR_Z);
     const desiredTarget = new THREE.Vector3(0, 0, 0);
     let isCameraGliding = false;
+    let userManuallyOrbited = false;
 
     camera.position.copy(desiredCam);
     controls.target.copy(desiredTarget);
     controls.update();
 
     const focusWing = (wing: WingFilter) => {
-      const zScale = getAspectZoomScale();
+      userManuallyOrbited = false;
       if (wing === 'ALL') {
-        desiredCam.set(0, span * 0.72 * zScale, span * 0.88 * zScale);
+        const d = computeOverviewDistance(viewW, viewH);
+        desiredCam.set(0, d * CAM_DIR_Y, d * CAM_DIR_Z);
         desiredTarget.set(0, 0, 0);
         isCameraGliding = true;
         return;
       }
       const subset = floorLayout.placedRooms.filter((pr) => pr.wing === wing);
       if (subset.length === 0) return;
-      const avgX = subset.reduce((s, r) => s + r.worldX, 0) / subset.length;
-      const avgZ = subset.reduce((s, r) => s + r.worldZ, 0) / subset.length;
-      desiredTarget.set(avgX, 0.2, avgZ);
-      desiredCam.set(avgX, span * 0.44 * zScale, avgZ + span * 0.52 * zScale);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const r of subset) {
+        minX = Math.min(minX, r.worldX - r.plan.width / 2);
+        maxX = Math.max(maxX, r.worldX + r.plan.width / 2);
+        minZ = Math.min(minZ, r.worldZ - r.plan.depth / 2);
+        maxZ = Math.max(maxZ, r.worldZ + r.plan.depth / 2);
+      }
+      const cx = (minX + maxX) / 2;
+      const cz = (minZ + maxZ) / 2;
+      const subW = Math.max(10, maxX - minX + 3);
+      const subD = Math.max(8, maxZ - minZ + 3);
+      const aspect = Math.max(0.45, viewW / Math.max(1, viewH));
+      const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const distV = (subD * 0.84 + 2) / (2 * tanHalfV * 0.78);
+      const distH = subW / (2 * tanHalfV * aspect * 0.84);
+      const d = Math.max(12, Math.max(distV, distH) * 1.08);
+      desiredTarget.set(cx, 0.2, cz);
+      desiredCam.set(cx, d * 0.78, cz + d * 0.62);
       isCameraGliding = true;
     };
 
@@ -420,7 +448,7 @@ export function OfficeFloor3D({
       const pr = floorLayout.placedRooms.find((r) => r.room.id === roomId);
       if (!pr) return;
       desiredTarget.set(pr.worldX, 0.4, pr.worldZ);
-      desiredCam.set(pr.worldX + 2.5, 9.2, pr.worldZ + 9.5);
+      desiredCam.set(pr.worldX + 2.5, 9.6, pr.worldZ + 8.5);
       isCameraGliding = true;
     };
 
@@ -453,6 +481,12 @@ export function OfficeFloor3D({
       pointerDown = { x: e.clientX, y: e.clientY };
       isCameraGliding = false;
     };
+
+    const onControlStart = () => {
+      userManuallyOrbited = true;
+      isCameraGliding = false;
+    };
+    controls.addEventListener('start', onControlStart);
 
     const onPointerMove = (e: PointerEvent) => {
       pendingMovePos = { x: e.clientX, y: e.clientY };
@@ -517,6 +551,12 @@ export function OfficeFloor3D({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (!userManuallyOrbited && !isCameraGliding) {
+        const d = computeOverviewDistance(w, h);
+        camera.position.set(0, d * CAM_DIR_Y, d * CAM_DIR_Z);
+        controls.target.set(0, 0, 0);
+        controls.update();
+      }
     });
     resizeObserver.observe(container);
 
@@ -586,7 +626,7 @@ export function OfficeFloor3D({
         const el = plaqueRefs.current.get(pr.room.id);
         if (!el) continue;
 
-        proj.set(pr.worldX, 1.85, pr.worldZ - pr.plan.depth * 0.34);
+        proj.set(pr.worldX, 2.05, pr.worldZ - pr.plan.depth * 0.22);
         proj.project(camera);
 
         if (proj.z > 1 || proj.z < -1) {
@@ -597,6 +637,12 @@ export function OfficeFloor3D({
 
         const sx = (proj.x * 0.5 + 0.5) * viewW;
         const sy = (-proj.y * 0.5 + 0.5) * viewH;
+
+        if (sx < 24 || sx > viewW - 24 || sy < 34 || sy > viewH - 22) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
 
         el.style.opacity = '1';
         el.style.pointerEvents = 'auto';
@@ -644,6 +690,7 @@ export function OfficeFloor3D({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      controls.removeEventListener('start', onControlStart);
       controls.dispose();
       envTex.dispose();
       pmrem.dispose();
@@ -693,9 +740,9 @@ export function OfficeFloor3D({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[2400px] pb-2 flex flex-col gap-2">
+    <div className="mx-auto w-full h-full flex-1 min-h-0 max-w-[2400px] flex flex-col gap-1.5">
       {/* Subtle 3D Navigation Legend Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-ink-500">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-ink-500">
         <div className="flex items-center gap-2 min-w-0">
           <Compass className="h-3.5 w-3.5 text-ink-400 shrink-0" />
           <span className="truncate sm:whitespace-normal">
@@ -709,8 +756,8 @@ export function OfficeFloor3D({
         )}
       </div>
 
-      {/* Main Full-Building 3D Cutaway Viewport (fluid from 320px portrait/landscape to 4K monitors) */}
-      <div className="relative w-full h-[calc(100dvh-235px)] min-h-[250px] sm:h-[calc(100dvh-185px)] lg:h-[calc(100dvh-150px)] rounded-lg border-2 border-[#38332D] bg-[#24221F] overflow-hidden shadow-[0_18px_48px_rgba(26,25,23,0.16)] select-none">
+      {/* Main Full-Building 3D Cutaway Viewport — 100% pure flex fill, zero bottom clipping on any viewport */}
+      <div className="relative flex-1 min-h-[220px] w-full rounded-lg border-2 border-[#38332D] bg-[#24221F] overflow-hidden shadow-[0_18px_48px_rgba(26,25,23,0.16)] select-none">
         <div ref={containerRef} className="w-full h-full" />
 
         {/* Projected Floating Architectural Room Plaques */}
@@ -751,10 +798,10 @@ export function OfficeFloor3D({
                 className={cn(
                   'absolute cursor-pointer rounded-md border px-1.5 py-0.5 sm:px-2 sm:py-1 shadow-room backdrop-blur-md transition-all flex items-center gap-1 sm:gap-1.5 whitespace-nowrap',
                   isCurrent
-                    ? 'bg-ink-900/94 border-[#58C48B] text-paper-50 scale-[1.03]'
+                    ? 'bg-ink-900/95 border-[#58C48B] text-paper-50 scale-[1.03]'
                     : isHovered
                       ? 'bg-white border-ink-900 text-ink-900 scale-[1.03]'
-                      : 'bg-white/90 border-black/15 text-ink-900 hover:bg-white',
+                      : 'bg-white/95 border-black/15 text-ink-900 hover:bg-white',
                 )}
               >
                 <span className="font-semibold text-[9.5px] sm:text-[11px] leading-none">
@@ -807,7 +854,7 @@ export function OfficeFloor3D({
           <button
             type="button"
             onClick={() => setLightingMood((m) => (m === 'daylight' ? 'evening' : 'daylight'))}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/85 px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900 shadow-sm whitespace-nowrap"
           >
             {lightingMood === 'daylight' ? (
               <>
@@ -826,7 +873,7 @@ export function OfficeFloor3D({
             type="button"
             onClick={() => controllerRef.current?.focusWing('ALL')}
             title="Reset 3D overview"
-            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:text-white"
+            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/85 px-2 sm:px-2.5 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:bg-ink-900 hover:text-white shadow-sm whitespace-nowrap"
           >
             <RotateCcw className="h-3 w-3" />
             <span className="hidden sm:inline">Reset View</span>
@@ -834,7 +881,7 @@ export function OfficeFloor3D({
         </div>
 
         {/* Top-Right Hallway Status Pill */}
-        <div className="pointer-events-none absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 font-mono text-[10px] text-paper-100 backdrop-blur-md">
+        <div className="pointer-events-none absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/85 px-2 sm:px-2.5 py-1.5 font-mono text-[10px] text-paper-100 backdrop-blur-md shadow-sm whitespace-nowrap">
           <Users className="h-3 w-3 text-[#7ED4A3]" />
           <span>
             {corridorMembers.length > 0
@@ -845,7 +892,7 @@ export function OfficeFloor3D({
 
         {/* Outgoing Knock Active Banner */}
         {outgoingKnock && (
-          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2.5 rounded-md border border-[#D6A665] bg-[#FDF6E9]/96 px-3.5 py-2 text-xs text-[#8A500B] shadow-dock">
+          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2.5 rounded-md border border-[#D6A665] bg-[#FDF6E9]/95 px-3.5 py-2 text-xs text-[#8A500B] shadow-dock">
             <span>Knocking on {outgoingKnock.roomName}...</span>
             <button
               type="button"

@@ -16,7 +16,6 @@ import {
   Coffee,
   DoorOpen,
   LayoutGrid,
-  LogIn,
   LogOut,
   Megaphone,
   Menu,
@@ -85,7 +84,6 @@ import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
 import { RoomScheduleModal } from './RoomScheduleModal';
 import { StandupTasksModal } from './StandupTasksModal';
-import { TakeBreakControl } from './TakeBreakControl';
 import { getRoomTheme } from './roomGeometry';
 
 const OfficeFloor3D = dynamic(
@@ -93,7 +91,7 @@ const OfficeFloor3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mx-auto w-full max-w-[2400px] h-[calc(100dvh-235px)] min-h-[250px] sm:h-[calc(100dvh-185px)] lg:h-[calc(100dvh-150px)] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="w-full h-full flex-1 min-h-0 rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D virtual company headquarters...
       </div>
     ),
@@ -117,6 +115,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [profileOpen, setProfileOpen] = useState(false);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
@@ -1624,216 +1623,124 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
   return (
     <div className="h-[100dvh] flex flex-col bg-paper-100 overflow-hidden">
-      {/* Top Architectural Header Bar */}
-      <header className="min-h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 py-2 flex items-center justify-between gap-2 sm:gap-3 z-30">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* Top Architectural Header Bar — Single Crisp Non-Wrapping Row from 320px to 4K */}
+      <header className="h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 flex items-center justify-between gap-2 sm:gap-3 z-30">
+        {/* Left: Company Identity + Live Presence Count */}
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
           <div className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
             <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-[13px] sm:text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate max-w-[120px] sm:max-w-[180px] lg:max-w-none">
-                {store.company.name}
-              </h1>
-              <span className="hidden md:inline font-mono text-[10px] text-ink-400 border-l border-paper-300 pl-2">
-                FLOOR 01
-              </span>
-            </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-[13px] sm:text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate max-w-[115px] xs:max-w-[160px] sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
+              {store.company.name}
+            </h1>
+            <span className="hidden 2xl:inline font-mono text-[10px] text-ink-400 border-l border-paper-300 pl-2 whitespace-nowrap shrink-0">
+              FLOOR 01
+            </span>
           </div>
 
-          <span className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-0.5 font-mono text-[10px] text-ink-700 shrink-0">
-            <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
-            {onlineCount} ONLINE / {store.directory.length}
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-0.5 font-mono text-[10px] text-ink-700 whitespace-nowrap shrink-0">
+            <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald shrink-0" />
+            <span>{onlineCount}</span>
+            <span className="hidden 2xl:inline">ONLINE</span>
+            <span className="text-ink-400">/ {store.directory.length}</span>
           </span>
-        </div>
-
-        {/* Center View Mode Switcher & Quick Wing Filter (shown in Row 2 on <sm) */}
-        <div className="hidden sm:flex items-center gap-2">
-          {currentRoom && (
-            <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('floor')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                  viewMode === 'floor'
-                    ? 'bg-ink-900 text-paper-50 shadow-sm'
-                    : 'text-ink-500 hover:text-ink-900',
-                )}
-              >
-                <LayoutGrid className="h-3 w-3" />
-                <span>Floor</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('room')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                  viewMode === 'room'
-                    ? 'bg-ink-900 text-paper-50 shadow-sm'
-                    : 'text-ink-500 hover:text-ink-900',
-                )}
-              >
-                <DoorOpen className="h-3 w-3" />
-                <span>Room</span>
-              </button>
-            </div>
-          )}
-
-          {viewMode === 'floor' && (
-            <>
-              <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setFloorDimension('3d')}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                    floorDimension === '3d'
-                      ? 'bg-ink-900 text-paper-50 shadow-sm'
-                      : 'text-ink-500 hover:text-ink-900',
-                  )}
-                >
-                  <Box className="h-3 w-3" />
-                  <span>3D</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFloorDimension('2d')}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                    floorDimension === '2d'
-                      ? 'bg-ink-900 text-paper-50 shadow-sm'
-                      : 'text-ink-500 hover:text-ink-900',
-                  )}
-                >
-                  <LayoutGrid className="h-3 w-3" />
-                  <span>2D</span>
-                </button>
-              </div>
-
-              <div className="hidden xl:flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
-                {(
-                  [
-                    { key: 'ALL', label: 'Full Floor' },
-                    { key: 'EXECUTIVE', label: 'Cabins & Meetings' },
-                    { key: 'WORKSPACE', label: 'Work Bays' },
-                    { key: 'SOCIAL', label: 'Veranda & Canteen' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setZoneFilter(tab.key)}
-                    className={cn(
-                      'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
-                      zoneFilter === tab.key
-                        ? 'bg-white text-ink-900 shadow-sm'
-                        : 'text-ink-500 hover:text-ink-900',
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Right Controls */}
-        <div className="flex items-center gap-2">
-          {/* Top Bar 1-Click Clock In / Clock Out & Live Timer */}
-          <div className="hidden lg:inline-flex items-center rounded-md border border-paper-300 bg-paper-50 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setAttendanceOpen(true)}
-              title="Open Attendance & Break Log"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-200 transition-colors"
-            >
-              {isAttendanceOnBreak ? (
-                <Coffee className="h-3.5 w-3.5 text-studio-amber" />
-              ) : (
-                <Clock
-                  className={cn(
-                    'h-3.5 w-3.5',
-                    attendanceToday?.isClockedIn ? 'text-studio-emerald' : 'text-ink-400',
-                  )}
-                />
-              )}
-              <span className="font-mono text-[11px]">
-                {attendanceToday?.checkInAt
-                  ? formatDurationCompact(liveAttendance.workMinutes)
-                  : 'Attendance'}
-              </span>
-              {isAttendanceOnBreak && (
-                <span className="rounded bg-[#FDF5E8] border border-[#E8D0AC] px-1 py-0.5 font-mono text-[9px] text-studio-amber">
-                  BREAK
-                </span>
-              )}
-              {missedClockOutCount > 0 && (
-                <span
-                  title={`${missedClockOutCount} missed clock-out`}
-                  className="h-2 w-2 rounded-full bg-studio-amber"
-                />
-              )}
-            </button>
-
-            {attendanceToday?.isClockedIn ? (
-              <button
-                type="button"
-                onClick={() => void handleClockOut()}
-                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#FBEFED] px-2.5 py-1.5 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] transition-colors"
-              >
-                <LogOut className="h-3 w-3" />
-                Clock Out
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleClockIn()}
-                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#2F8F5B] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B] transition-colors"
-              >
-                <LogIn className="h-3 w-3" />
-                {attendanceToday?.checkOutAt ? 'Resume' : 'Clock In'}
-              </button>
-            )}
-          </div>
-
-          {/* Dedicated 1-Click Employee "Take a Break" Timer Control */}
-          <div className="hidden lg:block">
-            <TakeBreakControl
-              attendanceToday={attendanceToday}
-              settings={attendanceSettings}
-              isOnBreak={isAttendanceOnBreak}
-              onStartBreak={handleStartBreak}
-              onEndBreak={handleEndBreak}
-              placement="top"
-            />
-          </div>
 
           <span
-            title={store.socketConnected ? 'Realtime connected' : 'Syncing realtime stream...'}
+            title={store.socketConnected ? 'Realtime stream connected' : 'Syncing realtime stream...'}
             className={cn(
-              'hidden sm:inline-flex items-center gap-1 font-mono text-[10px] px-2 py-1 rounded border',
+              'hidden xl:inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0',
               store.socketConnected
                 ? 'border-paper-300 bg-paper-50 text-ink-500'
                 : 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber',
             )}
           >
             {store.socketConnected ? (
-              <Wifi className="h-3 w-3 text-studio-emerald" />
+              <Wifi className="h-3 w-3 text-studio-emerald shrink-0" />
             ) : (
-              <WifiOff className="h-3 w-3 text-studio-amber" />
+              <WifiOff className="h-3 w-3 text-studio-amber shrink-0" />
             )}
-            {store.socketConnected ? 'LIVE' : 'SYNCING'}
+            <span className="hidden 2xl:inline">
+              {store.socketConnected ? 'LIVE' : 'SYNCING'}
+            </span>
           </span>
+        </div>
 
-          {/* People Directory (visible md+ in bar, always in mobile menu) */}
+        {/* Center: Clean View Mode & 3D/2D Switcher (Wing filters live in the slim Floor Toolbar below) */}
+        <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+          {currentRoom && (
+            <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('floor')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  viewMode === 'floor'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <LayoutGrid className="h-3 w-3 shrink-0" />
+                <span>Floor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('room')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  viewMode === 'room'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <DoorOpen className="h-3 w-3 shrink-0" />
+                <span>Room</span>
+              </button>
+            </div>
+          )}
+
+          {viewMode === 'floor' && (
+            <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setFloorDimension('3d')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  floorDimension === '3d'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <Box className="h-3 w-3 shrink-0" />
+                <span>3D</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloorDimension('2d')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  floorDimension === '2d'
+                    ? 'bg-ink-900 text-paper-50 shadow-sm'
+                    : 'text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <LayoutGrid className="h-3 w-3 shrink-0" />
+                <span>2D</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Lean Non-Wrapping Utility & Module Bar (Clock & Break live cleanly in Bottom Dock) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* People Directory */}
           <button
             type="button"
             onClick={() => setDirectoryOpen(true)}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            title="People Directory"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 lg:px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
-            <Users className="h-3.5 w-3.5" />
+            <Users className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden lg:inline">People</span>
           </button>
 
@@ -1845,9 +1752,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               setDmOpen(true);
             }}
             title="Direct Messages (1:1)"
-            className="relative inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="relative inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
-            <MessageCircle className="h-3.5 w-3.5" />
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
             {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0) > 0 && (
               <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1 font-mono text-[9px] font-bold text-white leading-tight">
                 {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0)}
@@ -1860,9 +1767,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setStandupOpen(true)}
             title="Daily Standup & Quick Tasks"
-            className="hidden xl:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden lg:inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
-            <ClipboardList className="h-3.5 w-3.5" />
+            <ClipboardList className="h-3.5 w-3.5 shrink-0" />
           </button>
 
           {/* Room Schedule & Calendar Sync */}
@@ -1870,9 +1777,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setScheduleOpen(true)}
             title="Room Bookings & Calendar Sync"
-            className="hidden xl:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden lg:inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
-            <Calendar className="h-3.5 w-3.5" />
+            <Calendar className="h-3.5 w-3.5 shrink-0" />
           </button>
 
           {/* Company Notice Board */}
@@ -1880,9 +1787,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setAnnouncementsOpen(true)}
             title="Company Notice Board"
-            className="hidden md:inline-flex relative items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden md:inline-flex relative items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
-            <Megaphone className="h-3.5 w-3.5" />
+            <Megaphone className="h-3.5 w-3.5 shrink-0" />
             {announcements.length > 0 && (
               <span className="h-1.5 w-1.5 rounded-full bg-studio-amber absolute top-1 right-1" />
             )}
@@ -1909,41 +1816,17 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   : 'Enable desktop notifications for knocks & DMs'
               }
               className={cn(
-                'hidden xl:inline-flex items-center rounded-md border px-2 py-1.5 text-xs',
+                'hidden xl:inline-flex items-center justify-center rounded-md border px-2 py-1.5 text-xs shrink-0',
                 notifState === 'granted'
                   ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
                   : 'border-paper-300 bg-paper-50 text-ink-500 hover:bg-paper-200',
               )}
             >
               {notifState === 'granted' ? (
-                <Bell className="h-3.5 w-3.5" />
+                <Bell className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <BellOff className="h-3.5 w-3.5" />
+                <BellOff className="h-3.5 w-3.5 shrink-0" />
               )}
-            </button>
-          )}
-
-          {verandaRoom && (
-            <button
-              type="button"
-              onClick={() => void enterRoom(verandaRoom.id, floorDimension === '3d')}
-              title="Step out to Veranda"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-[#C6D5C4] bg-[#F1F5F0] px-2.5 py-1.5 text-xs font-medium text-[#2E5438] hover:bg-[#E4EDE3]"
-            >
-              <Trees className="h-3.5 w-3.5" />
-              Veranda
-            </button>
-          )}
-
-          {canteenRoom && (
-            <button
-              type="button"
-              onClick={() => void enterRoom(canteenRoom.id, floorDimension === '3d')}
-              title="Visit Canteen"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA]"
-            >
-              <Coffee className="h-3.5 w-3.5" />
-              Canteen
             </button>
           )}
 
@@ -1951,14 +1834,15 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             <button
               type="button"
               onClick={() => setCreateRoomOpen(true)}
-              className="hidden lg:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100"
+              title="Create a new 3D office room"
+              className="hidden lg:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2 xl:px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100 whitespace-nowrap shrink-0"
             >
-              <Plus className="h-3.5 w-3.5 text-studio-emerald" />
+              <Plus className="h-3.5 w-3.5 text-studio-emerald shrink-0" />
               <span className="hidden xl:inline">New Room</span>
             </button>
           )}
 
-          {/* Dedicated Bundled HRMS Section (Full Suite for HR / Manager / CEO; My HR for Employees) */}
+          {/* Dedicated Bundled HRMS Section */}
           <Link
             href={`/w/${store.company.slug}/hrms`}
             title={
@@ -1967,52 +1851,68 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
             }
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-semibold transition-colors',
+              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
               isHrmsLeadership
                 ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
                 : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
             )}
           >
-            <Briefcase className="h-3.5 w-3.5" />
+            <Briefcase className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">{isHrmsLeadership ? 'HRMS' : 'My HR'}</span>
           </Link>
 
           {canAccessAdmin && (
             <Link
               href={`/w/${store.company.slug}/admin`}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
+              title="Admin Console"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 whitespace-nowrap shrink-0"
             >
-              <Shield className="h-3.5 w-3.5" />
+              <Shield className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden md:inline">Admin</span>
             </Link>
           )}
 
+          {/* Room Chat & People Inspector Toggle (works on BOTH mobile & desktop whenever inside a room) */}
           {currentRoom && (
             <button
               type="button"
-              onClick={() => setMobileInspectorOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-900"
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                  setDesktopInspectorOpen((v) => !v);
+                } else {
+                  setMobileInspectorOpen(true);
+                }
+              }}
+              title="Toggle Room Chat & People"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                desktopInspectorOpen
+                  ? 'border-paper-300 bg-paper-100 text-ink-900 lg:border-ink-900 lg:bg-ink-900 lg:text-paper-50'
+                  : 'border-paper-300 bg-white text-ink-900 hover:bg-paper-100',
+              )}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span className="hidden xs:inline sm:inline">Chat</span>
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xs:inline">Chat</span>
             </button>
           )}
 
-          {/* Mobile / Tablet Workspace Menu (exposes every tool on <xl screens) */}
+          {/* Mobile / Tablet Workspace Menu (exposes every tool on <lg screens) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             title="Workspace tools & navigation"
-            className="xl:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-1.5 text-ink-800 hover:bg-paper-200"
+            className="lg:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-1.5 text-ink-800 hover:bg-paper-200 shrink-0"
           >
             <Menu className="h-4 w-4" />
           </button>
 
-          <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-paper-300">
+          {/* User Avatar & Sign Out */}
+          <div className="hidden sm:flex items-center gap-1 pl-1.5 border-l border-paper-300 shrink-0">
             <button
               type="button"
               onClick={() => setProfileOpen(true)}
-              className="flex items-center gap-2 rounded-md p-0.5 hover:bg-paper-100"
+              title={store.membership.user.fullName}
+              className="flex items-center rounded-md p-0.5 hover:bg-paper-100 shrink-0"
             >
               <Avatar
                 name={store.membership.user.fullName}
@@ -2027,7 +1927,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              className="rounded p-1.5 text-ink-400 hover:bg-paper-200 hover:text-ink-900"
+              className="rounded p-1.5 text-ink-400 hover:bg-paper-200 hover:text-ink-900 shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
@@ -2035,92 +1935,126 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       </header>
 
-      {/* Compact Mobile/Tablet Sub-Toolbar: 3D/2D + Floor/Room on <sm, Wing Filters on <xl */}
-      <div className="xl:hidden shrink-0 border-b border-paper-300 bg-paper-50/95 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar z-20">
-        <div className="flex items-center gap-1.5 shrink-0">
-          {currentRoom && (
-            <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode('floor')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium',
-                  viewMode === 'floor' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
-                )}
-              >
-                <LayoutGrid className="h-3 w-3" /> Floor
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('room')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium',
-                  viewMode === 'room' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
-                )}
-              >
-                <DoorOpen className="h-3 w-3" /> Room
-              </button>
-            </div>
+      {/* Slim Floor Sub-Toolbar: Wing Filters, Mobile 3D/2D & Quick Break-Room Jump (single scrollable row on all screens) */}
+      {(viewMode === 'floor' || currentRoom) && (
+        <div
+          className={cn(
+            'shrink-0 border-b border-paper-300 bg-paper-50 px-2.5 sm:px-4 3xl:px-6 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar z-20',
+            viewMode === 'room' && 'sm:hidden',
           )}
-
-          {viewMode === 'floor' && (
-            <>
-              <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5">
+        >
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {currentRoom && (
+              <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setFloorDimension('3d')}
+                  onClick={() => setViewMode('floor')}
                   className={cn(
-                    'rounded px-2 py-0.5 text-[11px] font-medium',
-                    floorDimension === '3d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                    'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                    viewMode === 'floor' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
                   )}
                 >
-                  3D
+                  <LayoutGrid className="h-3 w-3" /> Floor
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFloorDimension('2d')}
+                  onClick={() => setViewMode('room')}
                   className={cn(
-                    'rounded px-2 py-0.5 text-[11px] font-medium',
-                    floorDimension === '2d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                    'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                    viewMode === 'room' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
                   )}
                 >
-                  2D
+                  <DoorOpen className="h-3 w-3" /> Room
                 </button>
               </div>
+            )}
 
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { key: 'ALL', label: 'All Wings' },
-                    { key: 'EXECUTIVE', label: 'Cabins' },
-                    { key: 'WORKSPACE', label: 'Work Bays' },
-                    { key: 'SOCIAL', label: 'Break Areas' },
-                  ] as const
-                ).map((tab) => (
+            {viewMode === 'floor' && (
+              <>
+                <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5 shrink-0">
                   <button
-                    key={tab.key}
                     type="button"
-                    onClick={() => setZoneFilter(tab.key)}
+                    onClick={() => setFloorDimension('3d')}
                     className={cn(
-                      'rounded border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors',
-                      zoneFilter === tab.key
-                        ? 'border-ink-900 bg-ink-900 text-paper-50'
-                        : 'border-paper-300 bg-white text-ink-600',
+                      'rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                      floorDimension === '3d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
                     )}
                   >
-                    {tab.label}
+                    3D
                   </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+                  <button
+                    type="button"
+                    onClick={() => setFloorDimension('2d')}
+                    className={cn(
+                      'rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+                      floorDimension === '2d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                    )}
+                  >
+                    2D
+                  </button>
+                </div>
 
-        <span className="lg:hidden inline-flex items-center gap-1 font-mono text-[10px] text-ink-600 whitespace-nowrap shrink-0">
-          <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
-          {onlineCount}/{store.directory.length}
-        </span>
-      </div>
+                <div className="inline-flex items-center gap-1 shrink-0">
+                  {(
+                    [
+                      { key: 'ALL', label: 'Full Floor', shortLabel: 'All' },
+                      { key: 'EXECUTIVE', label: 'Cabins & Meetings', shortLabel: 'Cabins' },
+                      { key: 'WORKSPACE', label: 'Work Bays', shortLabel: 'Work Bays' },
+                      { key: 'SOCIAL', label: 'Veranda & Canteen', shortLabel: 'Social' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setZoneFilter(tab.key)}
+                      className={cn(
+                        'rounded-md border px-2 sm:px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                        zoneFilter === tab.key
+                          ? 'border-ink-900 bg-ink-900 text-paper-50 shadow-sm'
+                          : 'border-paper-300 bg-white text-ink-600 hover:border-ink-400 hover:text-ink-900',
+                      )}
+                    >
+                      <span className="sm:hidden">{tab.shortLabel}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {viewMode === 'floor' && verandaRoom && (
+              <button
+                type="button"
+                onClick={() => void enterRoom(verandaRoom.id, floorDimension === '3d')}
+                title="Step out to Veranda"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#C6D5C4] bg-[#F1F5F0] px-2.5 py-1 text-[11px] font-medium text-[#2E5438] hover:bg-[#E4EDE3] whitespace-nowrap shrink-0"
+              >
+                <Trees className="h-3 w-3 shrink-0" />
+                <span>Veranda</span>
+              </button>
+            )}
+
+            {viewMode === 'floor' && canteenRoom && (
+              <button
+                type="button"
+                onClick={() => void enterRoom(canteenRoom.id, floorDimension === '3d')}
+                title="Visit Canteen"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1 text-[11px] font-medium text-[#7F5225] hover:bg-[#F3E7DA] whitespace-nowrap shrink-0"
+              >
+                <Coffee className="h-3 w-3 shrink-0" />
+                <span>Canteen</span>
+              </button>
+            )}
+
+            <span className="md:hidden inline-flex items-center gap-1 font-mono text-[10px] text-ink-600 whitespace-nowrap shrink-0">
+              <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
+              {onlineCount}/{store.directory.length}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Pinned Company Notice Banner */}
       {(() => {
@@ -2158,9 +2092,16 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         );
       })()}
 
-      {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
+      {/* Main Split Body: Full-Viewport Flex Canvas + Conditional Room Chat/People Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        <main className="flex-1 drafting-floor overflow-y-auto p-2.5 sm:p-4 lg:p-5 3xl:p-6">
+        <main
+          className={cn(
+            'flex-1 min-w-0 min-h-0 drafting-floor',
+            (viewMode === 'room' && currentRoom) || floorDimension === '3d'
+              ? 'flex flex-col overflow-hidden p-2 sm:p-3 lg:p-3.5 3xl:p-5'
+              : 'overflow-y-auto p-2.5 sm:p-4 lg:p-5 3xl:p-6',
+          )}
+        >
           {viewMode === 'room' && currentRoom && (
             <RoomInteriorView
               room={currentRoom}
@@ -2189,7 +2130,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           )}
 
           {floorDimension === '3d' ? (
-            <div className={viewMode === 'room' && currentRoom ? 'hidden' : 'block'}>
+            <div
+              className={
+                viewMode === 'room' && currentRoom
+                  ? 'hidden'
+                  : 'flex-1 min-h-0 w-full flex flex-col'
+              }
+            >
               <OfficeFloor3D
                 companyName={store.company.name}
                 rooms={store.rooms}
@@ -2256,26 +2203,29 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           )}
         </main>
 
-        {/* Desktop Right Room Inspector */}
-        <div className="hidden lg:flex h-full">
-          <RoomInspectorPanel
-            room={currentRoom}
-            occupants={currentRoom ? (occupantsByRoom.get(currentRoom.id) ?? []) : []}
-            messages={currentRoom ? (store.messagesByRoomId[currentRoom.id] ?? []) : []}
-            selfMembershipId={store.membership.id}
-            entryMode={store.activeEntryMode}
-            chatVisibleFrom={store.chatVisibleFrom}
-            audioMode={store.audioMode}
-            participantVolumes={store.participantVolumes}
-            onVolumeChange={(mid, vol) => {
-              store.setParticipantVolume(mid, vol);
-              audioRef.current?.setParticipantVolume(mid, vol);
-            }}
-            onSendMessage={handleSendChat}
-            onDeleteMessage={(id) => void handleDeleteMessage(id)}
-            onLoadOlderMessages={handleLoadOlderMessages}
-          />
-        </div>
+        {/* Desktop Right Room Inspector — ONLY renders when inside a room (gives 100% width to Floor Plan!) */}
+        {currentRoom && desktopInspectorOpen && (
+          <div className="hidden lg:flex h-full shrink-0">
+            <RoomInspectorPanel
+              room={currentRoom}
+              occupants={occupantsByRoom.get(currentRoom.id) ?? []}
+              messages={store.messagesByRoomId[currentRoom.id] ?? []}
+              selfMembershipId={store.membership.id}
+              entryMode={store.activeEntryMode}
+              chatVisibleFrom={store.chatVisibleFrom}
+              audioMode={store.audioMode}
+              participantVolumes={store.participantVolumes}
+              onVolumeChange={(mid, vol) => {
+                store.setParticipantVolume(mid, vol);
+                audioRef.current?.setParticipantVolume(mid, vol);
+              }}
+              onSendMessage={handleSendChat}
+              onDeleteMessage={(id) => void handleDeleteMessage(id)}
+              onLoadOlderMessages={handleLoadOlderMessages}
+              onCloseDesktop={() => setDesktopInspectorOpen(false)}
+            />
+          </div>
+        )}
 
         {/* Mobile Room Chat / Inspector Sheet */}
         {mobileInspectorOpen && (
@@ -2388,11 +2338,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       )}
 
-      {/* Mobile & Tablet Workspace Tools Drawer (100% feature access on small screens) */}
+      {/* Mobile & Tablet Workspace Tools Drawer (100% feature access on <lg screens) */}
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end xl:hidden"
+          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end lg:hidden"
         >
           <div
             onClick={(e) => e.stopPropagation()}

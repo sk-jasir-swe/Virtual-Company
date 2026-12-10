@@ -440,38 +440,48 @@ export function buildRoom3D(
 
 /**
  * Adds a sunlit architectural city horizon skyline outside the office windows / veranda
- * so looking out the room windows feels genuinely like being in a modern high-rise company HQ!
+ * while keeping the southern camera sightline completely open so towers never block the office.
  */
-export function buildExteriorCityBackdrop(radius = 28): THREE.Group {
+export function buildExteriorCityBackdrop(
+  radius = 28,
+  options?: { openSouthArc?: boolean },
+): THREE.Group {
   const g = new THREE.Group();
+  const openSouthArc = options?.openSouthArc ?? true;
   const buildingColors = ['#DCE3EC', '#CBD5E1', '#E2E6EC', '#BCC7D6', '#D5DCE5'];
 
   // Soft horizon ground plane far below office floor
   const horizonGround = new THREE.Mesh(
-    new THREE.CircleGeometry(radius * 2.4, 48),
+    new THREE.CircleGeometry(radius * 3.4, 48),
     new THREE.MeshStandardMaterial({ color: '#DDE4EA', roughness: 1 }),
   );
   horizonGround.rotation.x = -Math.PI / 2;
-  horizonGround.position.y = -4.5;
+  horizonGround.position.y = -6.0;
   g.add(horizonGround);
 
-  // Subtle distant architectural glass towers around the perimeter
-  for (let i = 0; i < 24; i += 1) {
-    const angle = (i / 24) * Math.PI * 2;
-    const dist = radius + (i % 3) * 6.5;
-    const bw = 3.2 + (i % 4) * 1.4;
-    const bd = 3.0 + ((i + 2) % 3) * 1.3;
-    const bh = 8 + ((i * 7) % 16);
+  // Subtle distant architectural glass towers framing the North/East/West skyline
+  const count = 28;
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2;
+    // Keep the southern (+Z) camera corridor completely unobstructed!
+    if (openSouthArc && Math.sin(angle) > 0.05) {
+      continue;
+    }
+
+    const dist = radius * 1.4 + (i % 3) * 8.5;
+    const bw = 3.4 + (i % 4) * 1.5;
+    const bd = 3.2 + ((i + 2) % 3) * 1.4;
+    const bh = 7 + ((i * 5) % 13);
 
     const tower = new THREE.Mesh(
       new THREE.BoxGeometry(bw, bh, bd),
       new THREE.MeshStandardMaterial({
         color: buildingColors[i % buildingColors.length]!,
-        roughness: 0.45,
-        metalness: 0.15,
+        roughness: 0.5,
+        metalness: 0.12,
       }),
     );
-    tower.position.set(Math.cos(angle) * dist, bh / 2 - 4.5, Math.sin(angle) * dist);
+    tower.position.set(Math.cos(angle) * dist, bh / 2 - 6.0, Math.sin(angle) * dist);
     g.add(tower);
   }
 

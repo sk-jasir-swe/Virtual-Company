@@ -121,15 +121,15 @@ export function TakeBreakControl({
           }}
           title="Currently on Break — click to manage or resume work"
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors',
+            'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors',
             overSingleMax
               ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick hover:bg-[#F7E0DC]'
               : 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber hover:bg-[#F9E9CC]',
           )}
         >
-          <Coffee className="h-3.5 w-3.5 animate-pulse" />
+          <Coffee className="h-3.5 w-3.5 animate-pulse shrink-0" />
           <span className="font-mono text-[11px]">{formatMMSS(elapsedSeconds)}</span>
-          <span className="hidden xl:inline text-[11px]">
+          <span className="hidden md:inline text-[11px]">
             {minMet ? 'Resume' : `Min ${minBreakMinutes}m`}
           </span>
         </button>
@@ -142,9 +142,10 @@ export function TakeBreakControl({
             setMinNotMet(false);
           }}
           title={`Take a Break (Min ${minBreakMinutes}m · Max ${maxBreakMinutes}m)`}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2 sm:px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA] whitespace-nowrap transition-colors"
         >
-          <Coffee className="h-3.5 w-3.5" />
+          <Coffee className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline xl:hidden">Break</span>
           <span className="hidden xl:inline">Take a Break</span>
         </button>
       )}

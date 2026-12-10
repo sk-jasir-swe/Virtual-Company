@@ -302,7 +302,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span className="hidden xs:inline sm:inline">Floor Plan</span>
@@ -339,14 +339,14 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
             </div>
           )}
 
-          <span className="hidden lg:inline-flex items-center rounded border border-paper-300 bg-paper-50 px-2 py-1 font-mono text-[10px] text-ink-600">
+          <span className="hidden lg:inline-flex items-center rounded border border-paper-300 bg-paper-50 px-2 py-1 font-mono text-[10px] text-ink-600 whitespace-nowrap shrink-0">
             {selfMembership?.role?.name ?? 'Member'} · {roles.length} Roles
           </span>
 
           {canAccessAdmin && (
             <Link
               href={`/w/${companySlug}/admin`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100"
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100 whitespace-nowrap shrink-0"
             >
               <Shield className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Admin</span>

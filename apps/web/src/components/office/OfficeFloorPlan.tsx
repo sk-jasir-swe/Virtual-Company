@@ -428,7 +428,7 @@ function FloorRoomChamber({
       {knockComposerOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-30 bg-[#FAF9F5]/97 p-3.5 flex flex-col justify-between border-2 border-ink-900"
+          className="absolute inset-0 z-30 bg-[#FAF9F5]/95 p-3.5 flex flex-col justify-between border-2 border-ink-900"
         >
           <div className="flex items-center justify-between gap-2">
             <div>

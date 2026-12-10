@@ -34,6 +34,7 @@ interface RoomInspectorPanelProps {
   onDeleteMessage: (messageId: string) => void;
   onLoadOlderMessages: () => Promise<boolean>;
   onCloseMobile?: () => void;
+  onCloseDesktop?: () => void;
 }
 
 export function RoomInspectorPanel({
@@ -50,6 +51,7 @@ export function RoomInspectorPanel({
   onDeleteMessage,
   onLoadOlderMessages,
   onCloseMobile,
+  onCloseDesktop,
 }: RoomInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<'chat' | 'people'>('chat');
   const [draft, setDraft] = useState('');
@@ -139,7 +141,7 @@ export function RoomInspectorPanel({
   }
 
   return (
-    <aside className="w-full lg:w-[360px] xl:w-[390px] 2xl:w-[430px] 3xl:w-[480px] shrink-0 border-l border-paper-300 bg-white flex flex-col h-full">
+    <aside className="w-full lg:w-[340px] xl:w-[370px] 2xl:w-[410px] 3xl:w-[460px] shrink-0 border-l border-paper-300 bg-white flex flex-col h-full">
       {/* Room Header */}
       <div className="px-4 py-3.5 border-b border-paper-300 bg-paper-50">
         <div className="flex items-start justify-between gap-2">
@@ -174,7 +176,18 @@ export function RoomInspectorPanel({
               <button
                 type="button"
                 onClick={onCloseMobile}
+                title="Close panel"
                 className="lg:hidden rounded p-1 text-ink-500 hover:bg-paper-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+            {onCloseDesktop && (
+              <button
+                type="button"
+                onClick={onCloseDesktop}
+                title="Hide room chat panel"
+                className="hidden lg:inline-flex rounded p-1 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -219,8 +219,8 @@ export function RoomWhiteboard({
   }
 
   return (
-    <div className="rounded-lg border-2 border-[#38332D] bg-[#FDFCF9] overflow-hidden shadow-room">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-300 bg-paper-50 px-2.5 sm:px-3 py-2">
+    <div className="flex-1 min-h-0 w-full flex flex-col rounded-lg border-2 border-[#38332D] bg-[#FDFCF9] overflow-hidden shadow-room">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-paper-300 bg-paper-50 px-2.5 sm:px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -309,16 +309,18 @@ export function RoomWhiteboard({
         </div>
       </div>
 
-      <canvas
-        ref={canvasRef}
-        width={1200}
-        height={640}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={() => void handlePointerUp()}
-        onPointerCancel={() => void handlePointerUp()}
-        className="w-full h-[calc(100dvh-300px)] min-h-[250px] sm:h-[calc(100dvh-250px)] touch-none cursor-crosshair block"
-      />
+      <div className="relative flex-1 min-h-[220px] w-full">
+        <canvas
+          ref={canvasRef}
+          width={1200}
+          height={640}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={() => void handlePointerUp()}
+          onPointerCancel={() => void handlePointerUp()}
+          className="absolute inset-0 w-full h-full touch-none cursor-crosshair block"
+        />
+      </div>
     </div>
   );
 }

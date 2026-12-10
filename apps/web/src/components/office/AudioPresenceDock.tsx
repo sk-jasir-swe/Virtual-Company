@@ -116,7 +116,7 @@ export function AudioPresenceDock({
     currentRoom?.type === 'VERANDA' || currentRoom?.type === 'CANTEEN';
 
   return (
-    <div className="border-t border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 py-2 sm:py-2.5 safe-pb flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-3 z-30">
+    <div className="shrink-0 border-t border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 py-2 sm:py-2.5 safe-pb flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-3 z-30">
       {/* Row 1 on <lg (Left + Center on lg+): Room Name & Primary Voice Controls */}
       <div className="flex items-center justify-between lg:justify-start gap-2 sm:gap-3 min-w-0 lg:flex-1">
         {/* Active Room & Audio Link State */}
@@ -155,7 +155,7 @@ export function AudioPresenceDock({
             <button
               type="button"
               onClick={() => onReturnToWorkRoom(lastWorkRoom.id)}
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200 transition-colors shrink-0"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200 transition-colors whitespace-nowrap shrink-0"
             >
               <CornerUpLeft className="h-3.5 w-3.5" />
               Return to {lastWorkRoom.name}
@@ -171,7 +171,7 @@ export function AudioPresenceDock({
             disabled={!currentRoom}
             title="Toggle Microphone (M)"
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
+              'inline-flex items-center gap-1.5 rounded-md border px-2.5 sm:px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-40',
               isMuted
                 ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick hover:bg-[#F7E0DC]'
                 : 'border-ink-900 bg-ink-900 text-paper-50 hover:bg-ink-700',
@@ -188,7 +188,7 @@ export function AudioPresenceDock({
             disabled={!currentRoom}
             title="Mute Incoming Audio (D)"
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
+              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-40',
               isDeafened
                 ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick'
                 : 'border-paper-300 bg-paper-50 text-ink-700 hover:bg-paper-200',
@@ -204,7 +204,7 @@ export function AudioPresenceDock({
               onClick={onToggleScreenShare}
               title="Share Screen (Ephemeral, Zero Recording)"
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors',
+                'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors',
                 isSharingScreen
                   ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
                   : 'border-paper-300 bg-paper-50 text-ink-700 hover:bg-paper-200',
@@ -296,7 +296,7 @@ export function AudioPresenceDock({
               setStatusMenuOpen((o) => !o);
               setDeviceMenuOpen(false);
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200 whitespace-nowrap"
           >
             <span className={cn('h-2 w-2 rounded-full shrink-0', STATUS_META[status].dotClass)} />
             <span>{STATUS_META[status].label}</span>
@@ -344,7 +344,7 @@ export function AudioPresenceDock({
                 type="button"
                 onClick={onOpenAttendance}
                 title="View Attendance & Break Log"
-                className="relative inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-200 transition-colors"
+                className="relative inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-200 transition-colors whitespace-nowrap"
               >
                 {attendanceOnBreak ? (
                   <Coffee className="h-3.5 w-3.5 text-studio-amber" />
@@ -374,9 +374,9 @@ export function AudioPresenceDock({
                   type="button"
                   onClick={onClockOut}
                   title="Clock Out for today"
-                  className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#FBEFED] px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] transition-colors"
+                  className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#FBEFED] px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] transition-colors whitespace-nowrap"
                 >
-                  <LogOut className="h-3 w-3" />
+                  <LogOut className="h-3 w-3 shrink-0" />
                   <span className="hidden xs:inline">Clock Out</span>
                 </button>
               ) : (
@@ -384,9 +384,9 @@ export function AudioPresenceDock({
                   type="button"
                   onClick={onClockIn}
                   title={attendanceToday?.checkOutAt ? 'Resume today shift' : 'Clock In for today'}
-                  className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#2F8F5B] px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B] transition-colors"
+                  className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#2F8F5B] px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B] transition-colors whitespace-nowrap"
                 >
-                  <LogIn className="h-3 w-3" />
+                  <LogIn className="h-3 w-3 shrink-0" />
                   <span>{attendanceToday?.checkOutAt ? 'Resume' : 'Clock In'}</span>
                 </button>
               )}
@@ -397,9 +397,9 @@ export function AudioPresenceDock({
             type="button"
             onClick={onOpenProfile}
             title="Edit Profile"
-            className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap"
           >
-            <User className="h-3.5 w-3.5" />
+            <User className="h-3.5 w-3.5 shrink-0" />
             <span>Profile</span>
           </button>
 
@@ -408,9 +408,9 @@ export function AudioPresenceDock({
               type="button"
               onClick={onLeaveRoom}
               title="Leave room"
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-studio-brick hover:bg-[#FBEFED]"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-studio-brick hover:bg-[#FBEFED] whitespace-nowrap"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Leave room</span>
             </button>
           )}

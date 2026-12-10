@@ -224,7 +224,7 @@ export function RoomTile({
       {knockComposerOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-20 rounded-lg bg-white/98 p-3.5 flex flex-col justify-between border border-ink-900"
+          className="absolute inset-0 z-20 rounded-lg bg-white/95 p-3.5 flex flex-col justify-between border border-ink-900"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-900">Knock on {room.name}</span>

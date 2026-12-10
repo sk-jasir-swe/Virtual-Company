@@ -39,7 +39,7 @@ const OfficeRoom3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[calc(100dvh-260px)] min-h-[240px] sm:h-[calc(100dvh-215px)] lg:h-[calc(100dvh-195px)] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="flex-1 min-h-[220px] w-full rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D office room...
       </div>
     ),
@@ -98,7 +98,7 @@ export function RoomInteriorView({
     if (!host) return;
     host.innerHTML = '';
     if (screenShare?.active && screenShare.videoEl) {
-      screenShare.videoEl.className = 'w-full max-h-[420px] object-contain rounded bg-black';
+      screenShare.videoEl.className = 'w-full max-h-[30dvh] object-contain rounded bg-black';
       host.appendChild(screenShare.videoEl);
     }
   }, [screenShare?.active, screenShare?.videoEl]);
@@ -141,19 +141,19 @@ export function RoomInteriorView({
 
   return (
     <div
-      className="mx-auto w-full max-w-[2200px] flex flex-col gap-3 sm:gap-4 pb-4"
+      className="mx-auto w-full h-full flex-1 min-h-0 max-w-[2200px] flex flex-col gap-2 sm:gap-2.5"
       onClick={() => setSelectedMemberId(null)}
     >
       {/* Top Room Architectural Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-md border border-paper-300 bg-white px-3 sm:px-4 py-2.5 sm:py-3 shadow-room">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-md border border-paper-300 bg-white px-2.5 sm:px-4 py-2 sm:py-2.5 shadow-room">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBackToFloor}
-            className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Floor Plan
+            <span className="hidden xs:inline">Floor Plan</span>
           </button>
 
           <div className="h-6 w-px bg-paper-300 hidden sm:block" />
@@ -181,9 +181,9 @@ export function RoomInteriorView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 overflow-x-auto no-scrollbar max-w-full">
           {/* 3D Real Room / 2D Plan Switcher */}
-          <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 shrink-0">
             <button
               type="button"
               onClick={(e) => {
@@ -191,7 +191,7 @@ export function RoomInteriorView({
                 setInteriorVisualMode('3d');
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
                 interiorVisualMode === '3d'
                   ? 'bg-ink-900 text-paper-50 shadow-sm'
                   : 'text-ink-500 hover:text-ink-900',
@@ -207,7 +207,7 @@ export function RoomInteriorView({
                 setInteriorVisualMode('2d');
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
                 interiorVisualMode === '2d'
                   ? 'bg-ink-900 text-paper-50 shadow-sm'
                   : 'text-ink-500 hover:text-ink-900',
@@ -223,7 +223,7 @@ export function RoomInteriorView({
                 setInteriorVisualMode('whiteboard');
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
                 interiorVisualMode === 'whiteboard'
                   ? 'bg-ink-900 text-paper-50 shadow-sm'
                   : 'text-ink-500 hover:text-ink-900',
@@ -243,7 +243,7 @@ export function RoomInteriorView({
             }}
             title={`Toggle subtle ${theme.ambienceLabel.toLowerCase()}`}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded border px-2 sm:px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors',
               ambienceEnabled
                 ? 'border-[#B6D6C2] bg-[#ECF6F0] text-studio-emerald'
                 : 'border-paper-300 bg-paper-50 text-ink-500 hover:text-ink-900 hover:bg-paper-200',
@@ -254,7 +254,7 @@ export function RoomInteriorView({
             ) : (
               <Volume2 className="h-3.5 w-3.5" />
             )}
-            <span className="hidden sm:inline">
+            <span className="hidden md:inline">
               {ambienceEnabled ? theme.ambienceLabel : 'Ambience'}
             </span>
             <span
@@ -265,7 +265,7 @@ export function RoomInteriorView({
             />
           </button>
 
-          <span className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 font-mono text-[11px] text-ink-700">
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 font-mono text-[11px] text-ink-700 whitespace-nowrap shrink-0">
             <Armchair className="h-3 w-3 text-ink-400" />
             {occupants.length}/{seatCount} seats
           </span>
@@ -274,7 +274,7 @@ export function RoomInteriorView({
 
       {/* Live Ephemeral Screen Share Stage (Zero Recording) */}
       {screenShare?.active && (
-        <div className="rounded-lg border-2 border-[#2F8F5B] bg-[#16181A] p-3 shadow-dock">
+        <div className="shrink-0 rounded-lg border-2 border-[#2F8F5B] bg-[#16181A] p-2.5 sm:p-3 shadow-dock">
           <div className="flex items-center justify-between gap-2 mb-2 text-xs text-paper-100">
             <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px]">
               <Monitor className="h-3.5 w-3.5 text-[#58C48B]" />
@@ -318,6 +318,7 @@ export function RoomInteriorView({
           onBackToFloor={onBackToFloor}
         />
       ) : (
+      <div className="flex-1 min-h-0 overflow-y-auto">
       <div className="relative mx-auto w-full max-w-[1280px] 3xl:max-w-[1560px]">
         {/* Outer Structural Walls of this Room */}
         <div className="relative rounded-[4px] border-[5px] border-[#38332D] bg-[#38332D] shadow-[0_16px_44px_rgba(26,25,23,0.12)]">
@@ -497,15 +498,16 @@ export function RoomInteriorView({
           </div>
         </div>
       </div>
+      </div>
       )}
 
       {/* Quick Adjacent Corridor Navigation */}
       {nearbyRooms.length > 0 && (
-        <div className="mx-auto w-full max-w-[940px] flex flex-wrap items-center justify-between gap-2 rounded-md border border-paper-300 bg-white/85 px-3.5 py-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.07em] text-ink-400">
+        <div className="shrink-0 mx-auto w-full max-w-[1100px] hidden sm:flex items-center justify-between gap-2 rounded-md border border-paper-300 bg-white/85 px-3 py-1.5 overflow-x-auto no-scrollbar">
+          <span className="font-mono text-[10px] uppercase tracking-[0.07em] text-ink-400 whitespace-nowrap shrink-0">
             Step across corridor:
           </span>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {nearbyRooms.map((target) => {
               const count = occupantsByRoom.get(target.id)?.length ?? 0;
               return (
@@ -513,7 +515,7 @@ export function RoomInteriorView({
                   key={target.id}
                   type="button"
                   onClick={() => onSwitchRoom(target.id)}
-                  className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1 text-[11px] font-medium text-ink-700 hover:border-ink-500 hover:bg-white transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded border border-paper-300 bg-paper-50 px-2.5 py-1 text-[11px] font-medium text-ink-700 hover:border-ink-500 hover:bg-white whitespace-nowrap transition-colors"
                 >
                   {target.type === 'VERANDA' && <Trees className="h-3 w-3 text-studio-emerald" />}
                   {target.type === 'CANTEEN' && <Coffee className="h-3 w-3 text-studio-walnut" />}

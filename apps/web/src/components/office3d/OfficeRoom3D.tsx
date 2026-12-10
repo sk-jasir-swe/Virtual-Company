@@ -649,7 +649,7 @@ export function OfficeRoom3D({
   }
 
   return (
-    <div className="relative w-full h-[calc(100dvh-260px)] min-h-[240px] sm:h-[calc(100dvh-215px)] lg:h-[calc(100dvh-195px)] rounded-lg border-2 border-[#38332D] bg-[#22201D] overflow-hidden shadow-[0_18px_46px_rgba(26,25,23,0.18)] select-none">
+    <div className="relative flex-1 min-h-[220px] w-full rounded-lg border-2 border-[#38332D] bg-[#22201D] overflow-hidden shadow-[0_18px_46px_rgba(26,25,23,0.18)] select-none">
       {/* Live WebGL 3D Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
@@ -713,7 +713,7 @@ export function OfficeRoom3D({
       <div
         ref={hoverPillRef}
         style={{ opacity: 0, left: 0, top: 0 }}
-        className="pointer-events-none absolute z-20 rounded-md bg-ink-900/92 px-2.5 py-1 text-[10.5px] font-medium text-paper-50 shadow-dock flex items-center gap-1.5 whitespace-nowrap transition-opacity duration-75"
+        className="pointer-events-none absolute z-20 rounded-md bg-ink-900/90 px-2.5 py-1 text-[10.5px] font-medium text-paper-50 shadow-dock flex items-center gap-1.5 whitespace-nowrap transition-opacity duration-75"
       >
         <Armchair className="h-3 w-3 text-[#F5B95B]" />
         <span ref={hoverPillLabelRef}>Click to sit</span>
@@ -721,12 +721,12 @@ export function OfficeRoom3D({
 
       {/* Top-Left Floating Camera Mode & Lighting HUD */}
       <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-6.5rem)]">
-        <div className="inline-flex items-center gap-0.5 rounded-md border border-white/15 bg-ink-900/82 p-0.5 backdrop-blur-md shadow-dock">
+        <div className="inline-flex items-center gap-0.5 rounded-md border border-white/15 bg-ink-900/85 p-0.5 backdrop-blur-md shadow-dock">
           <button
             type="button"
             onClick={() => setCameraMode('orbit')}
             className={cn(
-              'inline-flex items-center gap-1 rounded px-2 sm:px-2.5 py-1 text-[11px] font-medium transition-colors',
+              'inline-flex items-center gap-1 rounded px-2 sm:px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
               cameraMode === 'orbit'
                 ? 'bg-white text-ink-900 shadow-sm'
                 : 'text-paper-200 hover:text-white',
@@ -739,7 +739,7 @@ export function OfficeRoom3D({
             type="button"
             onClick={() => setCameraMode('seat-pov')}
             className={cn(
-              'inline-flex items-center gap-1 rounded px-2 sm:px-2.5 py-1 text-[11px] font-medium transition-colors',
+              'inline-flex items-center gap-1 rounded px-2 sm:px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
               cameraMode === 'seat-pov'
                 ? 'bg-white text-ink-900 shadow-sm'
                 : 'text-paper-200 hover:text-white',
@@ -755,7 +755,7 @@ export function OfficeRoom3D({
           type="button"
           onClick={() => setLightingMood((m) => (m === 'daylight' ? 'evening' : 'daylight'))}
           title="Switch Daylight / Evening Office Lighting"
-          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900"
+          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/85 px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900 whitespace-nowrap"
         >
           {lightingMood === 'daylight' ? (
             <>
@@ -774,14 +774,14 @@ export function OfficeRoom3D({
           type="button"
           onClick={() => sceneControlRef.current?.resetCamera(cameraMode)}
           title="Reset camera angle"
-          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:text-white"
+          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/85 px-2 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:bg-ink-900 hover:text-white"
         >
           <RotateCcw className="h-3 w-3" />
         </button>
       </div>
 
       {/* Top-Right Seat Occupancy Badge */}
-      <div className="pointer-events-none absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1 font-mono text-[10px] text-paper-100 backdrop-blur-md">
+      <div className="pointer-events-none absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/85 px-2 sm:px-2.5 py-1 font-mono text-[10px] text-paper-100 backdrop-blur-md whitespace-nowrap">
         <Armchair className="h-3 w-3 text-[#7ED4A3]" />
         <span>
           {occupants.length}/{plan.seatCount}
@@ -791,10 +791,10 @@ export function OfficeRoom3D({
 
       {/* Bottom Interactive Hint Strip */}
       <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1 font-mono text-[10px] text-paper-100 backdrop-blur-md">
+        <span className="rounded-md border border-white/15 bg-ink-900/85 px-2.5 py-1 font-mono text-[10px] text-paper-100 backdrop-blur-md">
           {selfSeat ? `SEATED AT: ${selfSeat.label.toUpperCase()}` : 'CLICK ANY EMPTY CHAIR TO SIT'}
         </span>
-        <span className="hidden md:inline rounded-md border border-white/15 bg-ink-900/75 px-2.5 py-1 font-mono text-[9.5px] text-paper-300 backdrop-blur-md">
+        <span className="hidden md:inline rounded-md border border-white/15 bg-ink-900/80 px-2.5 py-1 font-mono text-[9.5px] text-paper-300 backdrop-blur-md">
           {cameraMode === 'seat-pov'
             ? 'DRAG TO LOOK AROUND FROM YOUR CHAIR · CLICK ANY CHAIR TO MOVE'
             : 'DRAG TO ORBIT 360° · SCROLL TO ZOOM · CLICK ANY CHAIR TO SIT'}
@@ -805,7 +805,7 @@ export function OfficeRoom3D({
       {selectedPerson && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-14 right-3 left-3 sm:left-auto z-30 sm:w-64 max-w-[calc(100%-1.5rem)] rounded-lg border border-paper-300 bg-white/97 p-3 shadow-dock backdrop-blur-md"
+          className="absolute bottom-14 right-3 left-3 sm:left-auto z-30 sm:w-64 max-w-[calc(100%-1.5rem)] rounded-lg border border-paper-300 bg-white/95 p-3 shadow-dock backdrop-blur-md"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -868,7 +868,7 @@ export function OfficeRoom3D({
       {roomKnocks.length > 0 && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 w-[310px] max-w-[92%] rounded-lg border-2 border-[#B4690E] bg-[#FFFDF8]/97 p-3 shadow-dock backdrop-blur-md"
+          className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 w-[310px] max-w-[92%] rounded-lg border-2 border-[#B4690E] bg-[#FFFDF8]/95 p-3 shadow-dock backdrop-blur-md"
         >
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.06em] text-studio-amber">
             <BellRing className="h-3.5 w-3.5" />
