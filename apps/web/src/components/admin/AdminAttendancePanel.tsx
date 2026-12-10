@@ -4,12 +4,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  CalendarDays,
   Check,
   Clock,
   Coffee,
   Download,
+  Plus,
   RefreshCw,
   Settings,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -18,7 +21,9 @@ import {
   type AttendanceSettings,
   type AttendanceStatus,
   type CompanyDTO,
+  type CompanyHolidayDTO,
   type EmployeeStatus,
+  type LeaveRequestDTO,
 } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { formatDurationCompact } from '@/components/office/AttendanceModal';
@@ -83,8 +88,21 @@ const ATTENDANCE_BADGE: Record<AttendanceStatus, string> = {
   PRESENT: 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald',
   LATE: 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber',
   HALF_DAY: 'border-[#D4DCE8] bg-[#F1F5FA] text-[#355A8A]',
+  ON_LEAVE: 'border-[#D7CBE8] bg-[#F5F1FA] text-[#6D547E]',
+  HOLIDAY: 'border-[#C6D5C4] bg-[#F1F5F0] text-[#2E5438]',
+  WEEK_OFF: 'border-paper-300 bg-paper-100 text-ink-500',
   ABSENT: 'border-[#E5C5C1] bg-[#FBEFED] text-studio-brick',
 };
+
+const WEEKDAYS = [
+  { day: 0, label: 'Sun' },
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+];
 
 const COMMON_TIMEZONES = [
   'Asia/Kolkata',
@@ -112,12 +130,16 @@ export function AdminAttendancePanel({
   onCompanyUpdated,
   onFlash,
 }: AdminAttendancePanelProps) {
-  const [view, setView] = useState<'daily' | 'monthly' | 'settings'>('daily');
+  const [view, setView] = useState<'daily' | 'monthly' | 'leaves' | 'settings'>('daily');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
   const [daily, setDaily] = useState<DailyPayload | null>(null);
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummaryRow[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRequestDTO[]>([]);
+  const [holidays, setHolidays] = useState<CompanyHolidayDTO[]>([]);
+  const [newHolidayDate, setNewHolidayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newHolidayName, setNewHolidayName] = useState('');
   const [loadingSheet, setLoadingSheet] = useState(true);
   const [error, setError] = useState('');
 
@@ -134,6 +156,7 @@ export function AdminAttendancePanel({
   const [promptOnFirstRoomJoin, setPromptOnFirstRoomJoin] = useState(
     initialSettings.promptOnFirstRoomJoin,
   );
+  const [weekOffDays, setWeekOffDays] = useState<number[]>(initialSettings.weekOffDays ?? [0, 6]);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const loadDaily = useCallback(async (date: string) => {
@@ -158,6 +181,7 @@ export function AdminAttendancePanel({
         setAutoCheckoutMinutes(s.autoCheckoutMinutes);
         setTimezone(s.timezone);
         setPromptOnFirstRoomJoin(s.promptOnFirstRoomJoin);
+        if (Array.isArray(s.weekOffDays)) setWeekOffDays(s.weekOffDays);
       }
     } catch {
       setError('Network error loading attendance sheet');
@@ -187,13 +211,86 @@ export function AdminAttendancePanel({
     }
   }, []);
 
+  const loadLeavesAndHolidays = useCallback(async () => {
+    setLoadingSheet(true);
+    setError('');
+    try {
+      const [lRes, hRes] = await Promise.all([
+        fetch('/api/admin/leaves', { cache: 'no-store' }),
+        fetch('/api/admin/holidays', { cache: 'no-store' }),
+      ]);
+      if (lRes.ok) {
+        const d = await lRes.json();
+        setLeaves((d.leaves ?? []) as LeaveRequestDTO[]);
+      }
+      if (hRes.ok) {
+        const d = await hRes.json();
+        setHolidays((d.holidays ?? []) as CompanyHolidayDTO[]);
+      }
+    } finally {
+      setLoadingSheet(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (view === 'daily') {
       void loadDaily(selectedDate);
     } else if (view === 'monthly') {
       void loadMonthly(selectedMonth);
+    } else if (view === 'leaves') {
+      void loadLeavesAndHolidays();
     }
-  }, [view, selectedDate, selectedMonth, refreshSignal, loadDaily, loadMonthly]);
+  }, [view, selectedDate, selectedMonth, refreshSignal, loadDaily, loadMonthly, loadLeavesAndHolidays]);
+
+  async function handleReviewLeave(leaveId: string, decision: 'APPROVE' | 'REJECT') {
+    setLeaves((prev) =>
+      prev.map((l) =>
+        l.id === leaveId ? { ...l, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' } : l,
+      ),
+    );
+    const res = await fetch('/api/admin/leaves', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leaveId, decision }),
+    });
+    if (!res.ok) {
+      onFlash('err', 'Failed to review leave request');
+      void loadLeavesAndHolidays();
+      return;
+    }
+    onFlash('ok', decision === 'APPROVE' ? 'Leave approved (synced to attendance)' : 'Leave declined');
+  }
+
+  async function handleAddHoliday(e: FormEvent) {
+    e.preventDefault();
+    if (!newHolidayName.trim()) return;
+    const res = await fetch('/api/admin/holidays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: newHolidayDate, name: newHolidayName.trim(), isOptional: false }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      onFlash('err', data.error ?? 'Failed to add holiday');
+      return;
+    }
+    setNewHolidayName('');
+    if (data.holiday) {
+      const h = data.holiday as CompanyHolidayDTO;
+      setHolidays((prev) =>
+        [...prev.filter((x) => x.date !== h.date), h].sort((a, b) => a.date.localeCompare(b.date)),
+      );
+    }
+    onFlash('ok', 'Public holiday added');
+  }
+
+  async function handleDeleteHoliday(id: string) {
+    setHolidays((prev) => prev.filter((h) => h.id !== id));
+    await fetch(`/api/admin/holidays?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(
+      () => {},
+    );
+    onFlash('ok', 'Holiday removed');
+  }
 
   async function handleReviewRegularization(recordId: string, decision: 'APPROVE' | 'REJECT') {
     if (!daily) return;
@@ -260,6 +357,7 @@ export function AdminAttendancePanel({
               autoCheckoutMinutes: Number(autoCheckoutMinutes),
               timezone,
               promptOnFirstRoomJoin,
+              weekOffDays,
             },
           },
         }),
@@ -312,6 +410,19 @@ export function AdminAttendancePanel({
           >
             <Calendar className="h-3.5 w-3.5" />
             Monthly Report
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('leaves')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors',
+              view === 'leaves'
+                ? 'bg-ink-900 text-paper-50 shadow-sm'
+                : 'text-ink-600 hover:text-ink-900',
+            )}
+          >
+            <CalendarDays className="h-3.5 w-3.5" />
+            Leaves &amp; Holidays
           </button>
           <button
             type="button"
@@ -672,6 +783,135 @@ export function AdminAttendancePanel({
         </div>
       )}
 
+      {/* VIEW 2.5: LEAVES & COMPANY HOLIDAYS */}
+      {view === 'leaves' && (
+        <div className="space-y-5">
+          <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-3">
+            <h2 className="text-xs font-semibold text-ink-900">
+              Employee Leave Requests ({leaves.filter((l) => l.status === 'PENDING').length} Pending)
+            </h2>
+            {leaves.length === 0 ? (
+              <p className="text-xs text-ink-400 py-4 text-center">No leave requests yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {leaves.map((l) => (
+                  <div
+                    key={l.id}
+                    className="rounded-md border border-paper-200 bg-paper-50/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-ink-900">
+                          {l.member?.fullName ?? 'Employee'}
+                        </span>
+                        <span className="rounded border border-paper-300 bg-white px-1.5 py-0.5 font-mono text-[10px]">
+                          {l.type}
+                        </span>
+                        <span className="font-mono text-[11px] text-ink-600">
+                          {l.startDate === l.endDate
+                            ? l.startDate
+                            : `${l.startDate} → ${l.endDate}`}{' '}
+                          ({l.daysCount}d)
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold',
+                            l.status === 'APPROVED'
+                              ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                              : l.status === 'REJECTED'
+                                ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick'
+                                : l.status === 'PENDING'
+                                  ? 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber'
+                                  : 'border-paper-300 bg-paper-100 text-ink-500',
+                          )}
+                        >
+                          {l.status}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-600">{l.reason}</p>
+                    </div>
+                    {l.status === 'PENDING' && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewLeave(l.id, 'REJECT')}
+                          className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2.5 py-1 text-xs text-ink-700 hover:bg-paper-100"
+                        >
+                          <X className="h-3 w-3" /> Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewLeave(l.id, 'APPROVE')}
+                          className="inline-flex items-center gap-1 rounded bg-[#2F8F5B] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#26784B]"
+                        >
+                          <Check className="h-3 w-3" /> Approve
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-3">
+            <h2 className="text-xs font-semibold text-ink-900">
+              Company Public Holidays (Auto-Marked on Attendance Sheet)
+            </h2>
+            <form onSubmit={handleAddHoliday} className="flex flex-wrap gap-2">
+              <input
+                type="date"
+                required
+                value={newHolidayDate}
+                onChange={(e) => setNewHolidayDate(e.target.value)}
+                className="rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 font-mono text-xs"
+              />
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={newHolidayName}
+                onChange={(e) => setNewHolidayName(e.target.value)}
+                placeholder="Holiday name (e.g. Diwali, Independence Day, New Year)"
+                className="flex-1 min-w-[200px] rounded border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded bg-ink-900 px-3 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Holiday
+              </button>
+            </form>
+
+            {holidays.length === 0 ? (
+              <p className="text-xs text-ink-400">No holidays added yet.</p>
+            ) : (
+              <div className="divide-y divide-paper-200 border border-paper-200 rounded-md">
+                {holidays.map((h) => (
+                  <div
+                    key={h.id}
+                    className="px-3.5 py-2 flex items-center justify-between text-xs"
+                  >
+                    <div>
+                      <span className="font-mono text-ink-500 mr-3">{h.date}</span>
+                      <span className="font-medium text-ink-900">{h.name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteHoliday(h.id)}
+                      className="p-1 text-ink-400 hover:text-studio-brick"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* VIEW 3: COMPANY SHIFT TIMINGS & GRACE SETTINGS */}
       {view === 'settings' && (
         <form
@@ -789,6 +1029,36 @@ export function AdminAttendancePanel({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-ink-700 mb-1.5">
+              Weekly Off Days (Never marked Absent)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAYS.map((w) => {
+                const active = weekOffDays.includes(w.day);
+                return (
+                  <button
+                    key={w.day}
+                    type="button"
+                    onClick={() =>
+                      setWeekOffDays((prev) =>
+                        prev.includes(w.day) ? prev.filter((d) => d !== w.day) : [...prev, w.day],
+                      )
+                    }
+                    className={cn(
+                      'rounded border px-2.5 py-1 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-ink-900 border-ink-900 text-paper-50'
+                        : 'bg-paper-50 border-paper-300 text-ink-600 hover:bg-paper-200',
+                    )}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

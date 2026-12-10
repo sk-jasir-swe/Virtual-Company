@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Armchair,
@@ -12,16 +12,25 @@ import {
   DoorClosed,
   DoorOpen,
   LayoutGrid,
+  Monitor,
+  PenTool,
   Radio,
   Trees,
   Volume2,
   Wind,
   X,
 } from 'lucide-react';
-import type { KnockRequestDTO, PresenceStateDTO, RoomDTO } from '@vo/shared';
+import type {
+  KnockRequestDTO,
+  PresenceStateDTO,
+  RoomDTO,
+  WhiteboardStrokeDTO,
+} from '@vo/shared';
+import type { ScreenShareState } from '@/lib/audioEngine';
 import { Avatar } from '@/components/Avatar';
 import { cn } from '@/lib/cn';
 import { RoomArchitecturalInterior } from './RoomArchitecturalInterior';
+import { RoomWhiteboard } from './RoomWhiteboard';
 import { SeatedPersonToken } from './SeatedPersonToken';
 import { assignOccupantsToSeats, getRoomTheme, resolveRoomSeatCount } from './roomGeometry';
 
@@ -53,6 +62,10 @@ interface RoomInteriorViewProps {
   onRespondKnock: (knockId: string, roomId: string, decision: 'ACCEPT' | 'REJECT') => void;
   onBackToFloor: () => void;
   onSwitchRoom: (roomId: string) => void;
+  screenShare?: ScreenShareState;
+  onToggleScreenShare?: () => void;
+  incomingWhiteboardStroke?: WhiteboardStrokeDTO | null;
+  whiteboardClearSignal?: number;
 }
 
 export function RoomInteriorView({
@@ -71,9 +84,24 @@ export function RoomInteriorView({
   onRespondKnock,
   onBackToFloor,
   onSwitchRoom,
+  screenShare,
+  onToggleScreenShare,
+  incomingWhiteboardStroke = null,
+  whiteboardClearSignal = 0,
 }: RoomInteriorViewProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d'>('3d');
+  const [interiorVisualMode, setInteriorVisualMode] = useState<'3d' | '2d' | 'whiteboard'>('3d');
+  const screenHostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const host = screenHostRef.current;
+    if (!host) return;
+    host.innerHTML = '';
+    if (screenShare?.active && screenShare.videoEl) {
+      screenShare.videoEl.className = 'w-full max-h-[420px] object-contain rounded bg-black';
+      host.appendChild(screenShare.videoEl);
+    }
+  }, [screenShare?.active, screenShare?.videoEl]);
 
   const theme = getRoomTheme(room);
   const seatCount = resolveRoomSeatCount(room);
@@ -188,6 +216,22 @@ export function RoomInteriorView({
               <LayoutGrid className="h-3 w-3" />
               <span>2D Plan</span>
             </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setInteriorVisualMode('whiteboard');
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                interiorVisualMode === 'whiteboard'
+                  ? 'bg-ink-900 text-paper-50 shadow-sm'
+                  : 'text-ink-500 hover:text-ink-900',
+              )}
+            >
+              <PenTool className="h-3 w-3" />
+              <span>Board</span>
+            </button>
           </div>
 
           {/* Optional Procedural Room Ambience Toggle */}
@@ -228,10 +272,39 @@ export function RoomInteriorView({
         </div>
       </div>
 
+      {/* Live Ephemeral Screen Share Stage (Zero Recording) */}
+      {screenShare?.active && (
+        <div className="rounded-lg border-2 border-[#2F8F5B] bg-[#16181A] p-3 shadow-dock">
+          <div className="flex items-center justify-between gap-2 mb-2 text-xs text-paper-100">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px]">
+              <Monitor className="h-3.5 w-3.5 text-[#58C48B]" />
+              LIVE SCREEN SHARE · {screenShare.sharerName?.toUpperCase() ?? 'ACTIVE'} (ZERO RECORDING)
+            </span>
+            {screenShare.isLocal && onToggleScreenShare && (
+              <button
+                type="button"
+                onClick={onToggleScreenShare}
+                className="rounded bg-[#B8423A] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#9D352E]"
+              >
+                Stop Sharing
+              </button>
+            )}
+          </div>
+          <div ref={screenHostRef} className="w-full flex items-center justify-center" />
+        </div>
+      )}
+
       {/* ==================================================================== */}
-      {/* 3D REAL ROOM INTERIOR OR 2D ARCHITECTURAL STAGE                      */}
+      {/* 3D REAL ROOM INTERIOR, COLLABORATIVE WHITEBOARD, OR 2D PLAN          */}
       {/* ==================================================================== */}
-      {interiorVisualMode === '3d' ? (
+      {interiorVisualMode === 'whiteboard' ? (
+        <RoomWhiteboard
+          roomId={room.id}
+          roomName={room.name}
+          incomingStroke={incomingWhiteboardStroke}
+          clearSignal={whiteboardClearSignal}
+        />
+      ) : interiorVisualMode === '3d' ? (
         <OfficeRoom3D
           room={room}
           occupants={occupants}

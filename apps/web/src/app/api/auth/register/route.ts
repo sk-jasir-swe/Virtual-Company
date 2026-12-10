@@ -7,10 +7,18 @@ import {
 } from '@vo/db';
 import { registerWorkspaceSchema } from '@vo/shared';
 import { issueSessionCookies } from '@/lib/auth';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { serializeCompany, serializeUser } from '@/lib/serializers';
 
 export async function POST(request: NextRequest) {
   try {
+    const rl = await checkRateLimit({
+      bucket: 'auth-register',
+      identifier: getClientIp(request),
+      limit: 10,
+      windowSeconds: 600,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
     const body = await request.json();
     const parsed = registerWorkspaceSchema.safeParse(body);
     if (!parsed.success) {

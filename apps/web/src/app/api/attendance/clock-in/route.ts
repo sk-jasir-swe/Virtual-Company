@@ -10,6 +10,7 @@ import {
 import { publishCompanyEvent } from '@/lib/redisClient';
 import { getPresence } from '@/lib/realtimeState';
 import { serializeAttendanceRecord } from '@/lib/serializers';
+import { dispatchCompanyWebhook } from '@/lib/webhooks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -116,10 +117,18 @@ export async function POST() {
     await record.save();
 
     const dto = serializeAttendanceRecord(record, undefined, now);
-    await publishCompanyEvent(companyId, {
-      type: 'attendance:updated',
-      payload: { record: dto },
-    });
+    await Promise.all([
+      publishCompanyEvent(companyId, {
+        type: 'attendance:updated',
+        payload: { record: dto },
+      }),
+      dispatchCompanyWebhook({
+        integrations: company.settings.integrations,
+        category: 'status',
+        title: `${livePresence?.fullName ?? 'Employee'} clocked in`,
+        message: `Status: ${dto.status} · Shift started at ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      }),
+    ]);
 
     return NextResponse.json({ ok: true, record: dto });
   } catch (err) {

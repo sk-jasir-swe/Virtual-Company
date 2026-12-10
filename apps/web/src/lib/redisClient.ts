@@ -14,7 +14,14 @@ export interface RealtimeBusEnvelope {
     | 'room:force_exit'
     | 'chat:message'
     | 'chat:updated'
-    | 'attendance:updated';
+    | 'attendance:updated'
+    | 'dm:message'
+    | 'announcement:created'
+    | 'announcement:deleted'
+    | 'standup:updated'
+    | 'booking:updated'
+    | 'whiteboard:stroke'
+    | 'whiteboard:clear';
   /** If set, SSE stream delivers this event ONLY to listed membershipIds. Otherwise whole company. */
   targetMembershipIds?: string[];
   payload: unknown;

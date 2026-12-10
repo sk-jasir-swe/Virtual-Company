@@ -1,5 +1,6 @@
 import type {
   AttendanceSettings,
+  CompanyIntegrationsSettings,
   CompanySettings,
   EmployeeStatus,
   RoomAccessType,
@@ -18,6 +19,16 @@ export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
   autoCheckoutMinutes: 20,
   timezone: 'Asia/Kolkata',
   promptOnFirstRoomJoin: true,
+  weekOffDays: [0, 6],
+};
+
+export const DEFAULT_INTEGRATIONS_SETTINGS: CompanyIntegrationsSettings = {
+  slackWebhookUrl: null,
+  teamsWebhookUrl: null,
+  notifyAnnouncementsToWebhook: true,
+  notifyStatusToWebhook: false,
+  calendarIcsUrl: null,
+  allowScreenShare: true,
 };
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
@@ -28,6 +39,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   allowAdminBypassRestricted: false,
   defaultChatRetentionDays: 30,
   attendance: DEFAULT_ATTENDANCE_SETTINGS,
+  integrations: DEFAULT_INTEGRATIONS_SETTINGS,
 };
 
 export interface DefaultRoleTemplate {

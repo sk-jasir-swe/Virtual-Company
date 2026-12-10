@@ -5,14 +5,20 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Bell,
+  BellOff,
   Box,
   Building2,
+  Calendar,
+  ClipboardList,
   Clock,
   Coffee,
   DoorOpen,
   LayoutGrid,
   LogIn,
   LogOut,
+  Megaphone,
+  MessageCircle,
   MessageSquare,
   Plus,
   Shield,
@@ -24,19 +30,33 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_ATTENDANCE_SETTINGS,
+  type AnnouncementDTO,
   type AttendanceRecordDTO,
   type AttendanceSettings,
+  type DirectMessageDTO,
   type EmployeeStatus,
   type KnockActionResult,
   type KnockRequestDTO,
   type PresenceStateDTO,
+  type RoomBookingDTO,
   type RoomDTO,
   type RoomEnterResult,
   type RoomMessageDTO,
+  type WhiteboardStrokeDTO,
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
-import { VirtualOfficeAudioEngine, type AudioDeviceOption } from '@/lib/audioEngine';
+import {
+  VirtualOfficeAudioEngine,
+  type AudioDeviceOption,
+  type ScreenShareState,
+} from '@/lib/audioEngine';
 import { cn } from '@/lib/cn';
+import {
+  getDesktopNotificationState,
+  notifyDesktop,
+  requestDesktopNotifications,
+  type DesktopNotificationState,
+} from '@/lib/notifications';
 import {
   playDoorKnockSound,
   playDoorStepSound,
@@ -46,6 +66,7 @@ import {
 } from '@/lib/soundEffects';
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
+import { AnnouncementsModal } from './AnnouncementsModal';
 import {
   AttendanceModal,
   computeLiveAttendanceMinutes,
@@ -53,12 +74,15 @@ import {
 } from './AttendanceModal';
 import { AudioPresenceDock } from './AudioPresenceDock';
 import { CreateRoomModal } from './CreateRoomModal';
+import { DirectMessagesDrawer } from './DirectMessagesDrawer';
 import { EmployeeDirectoryDrawer } from './EmployeeDirectoryDrawer';
 import { KnockNotificationStack } from './KnockNotificationStack';
 import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
 import { ProfileModal } from './ProfileModal';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
+import { RoomScheduleModal } from './RoomScheduleModal';
+import { StandupTasksModal } from './StandupTasksModal';
 import { getRoomTheme } from './roomGeometry';
 
 const OfficeFloor3D = dynamic(
@@ -122,6 +146,33 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [clockInPromptDismissed, setClockInPromptDismissed] = useState(false);
   const [clockTickMs, setClockTickMs] = useState(() => Date.now());
 
+  // Collaboration & Notification State (DMs, Notice Board, Standups, Schedule, Whiteboard, Screen Share, Desktop Alerts)
+  const [dmOpen, setDmOpen] = useState(false);
+  const [dmInitialPeerId, setDmInitialPeerId] = useState<string | null>(null);
+  const [dmUnreadByPeer, setDmUnreadByPeer] = useState<Record<string, number>>({});
+  const [incomingDm, setIncomingDm] = useState<DirectMessageDTO | null>(null);
+
+  const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [announcements, setAnnouncements] = useState<AnnouncementDTO[]>([]);
+  const [dismissedBannerId, setDismissedBannerId] = useState<string | null>(null);
+
+  const [standupOpen, setStandupOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [bookings, setBookings] = useState<RoomBookingDTO[]>([]);
+
+  const [notifState, setNotifState] = useState<DesktopNotificationState>('supported-default');
+  const [unreadTabAlerts, setUnreadTabAlerts] = useState(0);
+
+  const [screenShare, setScreenShare] = useState<ScreenShareState>({
+    active: false,
+    sharerName: null,
+    isLocal: false,
+    videoEl: null,
+  });
+  const [incomingWhiteboardStroke, setIncomingWhiteboardStroke] =
+    useState<WhiteboardStrokeDTO | null>(null);
+  const [whiteboardClearSignal, setWhiteboardClearSignal] = useState(0);
+
   const attendanceTodayRef = useRef<AttendanceRecordDTO | null>(null);
   attendanceTodayRef.current = attendanceToday;
   const attendanceLoadedRef = useRef(false);
@@ -167,6 +218,54 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       setAttendanceLoaded(true);
     }
   }, []);
+
+  const loadWorkspaceExtras = useCallback(async () => {
+    try {
+      const [annRes, dmRes, bookRes] = await Promise.all([
+        fetch('/api/announcements', { cache: 'no-store' }),
+        fetch('/api/dm', { cache: 'no-store' }),
+        fetch('/api/calendar/bookings', { cache: 'no-store' }),
+      ]);
+      if (annRes.ok) {
+        const d = await annRes.json();
+        setAnnouncements((d.announcements ?? []) as AnnouncementDTO[]);
+      }
+      if (dmRes.ok) {
+        const d = await dmRes.json();
+        if (d.unreadByPeer) setDmUnreadByPeer(d.unreadByPeer as Record<string, number>);
+      }
+      if (bookRes.ok) {
+        const d = await bookRes.json();
+        setBookings((d.bookings ?? []) as RoomBookingDTO[]);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const loadBookingsOnly = useCallback(async () => {
+    try {
+      const res = await fetch('/api/calendar/bookings', { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        setBookings((d.bookings ?? []) as RoomBookingDTO[]);
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    setNotifState(getDesktopNotificationState());
+    const onFocus = () => setUnreadTabAlerts(0);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
+  useEffect(() => {
+    const baseTitle = store.company?.name ? `${store.company.name} · Virtual Office` : 'Virtual Office';
+    document.title = unreadTabAlerts > 0 ? `(${unreadTabAlerts}) ${baseTitle}` : baseTitle;
+  }, [unreadTabAlerts, store.company?.name]);
 
   const handleClockIn = useCallback(async () => {
     setClockInPromptRoomName(null);
@@ -650,7 +749,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
     async function init() {
       try {
-        const [data] = await Promise.all([loadBootstrap(), loadAttendance()]);
+        const [data] = await Promise.all([loadBootstrap(), loadAttendance(), loadWorkspaceExtras()]);
         if (!active || !data) return;
 
         const engine = new VirtualOfficeAudioEngine({
@@ -665,6 +764,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           onRemoteSpeakersChange: () => {},
           onMicPermissionChange: (granted) => {
             useOfficeStore.getState().setMicPermissionGranted(granted);
+          },
+          onScreenShareChange: (nextShare) => {
+            setScreenShare(nextShare);
           },
         });
         engine.setSelfIdentity(data.membership.id);
@@ -741,6 +843,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             const knock = JSON.parse((ev as MessageEvent).data) as KnockRequestDTO;
             playDoorKnockSound();
             useOfficeStore.getState().addIncomingKnock(knock);
+            if (document.hidden || !document.hasFocus()) {
+              setUnreadTabAlerts((n) => n + 1);
+            }
+            notifyDesktop({
+              title: `Knock at ${knock.roomName}`,
+              body: `${knock.knockerName}${knock.note ? `: "${knock.note}"` : ' is at the door'}`,
+              tag: `knock-${knock.knockId}`,
+            });
           } catch {
             // ignore
           }
@@ -767,6 +877,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               tone: 'success',
               title: `${approvedByName} opened ${roomName}`,
               description: 'Connecting you to the room now...',
+            });
+            notifyDesktop({
+              title: `${approvedByName} opened ${roomName}`,
+              body: 'You have been let into the room.',
+              tag: `knock-accept-${roomId}`,
             });
             void enterRoom(roomId, true, true);
           } catch {
@@ -811,7 +926,26 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         es.addEventListener('chat:message', (ev) => {
           try {
             const msg = JSON.parse((ev as MessageEvent).data) as RoomMessageDTO;
-            useOfficeStore.getState().appendRoomMessage(msg);
+            const s = useOfficeStore.getState();
+            s.appendRoomMessage(msg);
+            const selfName = s.membership?.user.fullName ?? '';
+            const firstName = selfName.split(' ')[0]?.toLowerCase() ?? '';
+            const isFromOther = msg.senderMembershipId !== s.membership?.id;
+            if (isFromOther) {
+              const mentioned =
+                (firstName && msg.content.toLowerCase().includes(`@${firstName}`)) ||
+                msg.content.toLowerCase().includes('@all');
+              if (document.hidden || !document.hasFocus()) {
+                setUnreadTabAlerts((n) => n + 1);
+                notifyDesktop({
+                  title: mentioned
+                    ? `${msg.senderSnapshot.fullName} mentioned you`
+                    : `New room message from ${msg.senderSnapshot.fullName}`,
+                  body: msg.content.slice(0, 120),
+                  tag: `chat-${msg.roomId}`,
+                });
+              }
+            }
           } catch {
             // ignore
           }
@@ -824,6 +958,83 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           } catch {
             // ignore
           }
+        });
+
+        es.addEventListener('dm:message', (ev) => {
+          try {
+            const msg = JSON.parse((ev as MessageEvent).data) as DirectMessageDTO;
+            setIncomingDm(msg);
+            const selfId = useOfficeStore.getState().membership?.id;
+            if (selfId && msg.recipientMembershipId === selfId) {
+              setDmUnreadByPeer((prev) => ({
+                ...prev,
+                [msg.senderMembershipId]: (prev[msg.senderMembershipId] ?? 0) + 1,
+              }));
+              playRoomChime('accept');
+              if (document.hidden || !document.hasFocus()) {
+                setUnreadTabAlerts((n) => n + 1);
+              }
+              notifyDesktop({
+                title: `Direct message from ${msg.senderName}`,
+                body: msg.content.slice(0, 120),
+                tag: `dm-${msg.senderMembershipId}`,
+              });
+            }
+          } catch {
+            // ignore
+          }
+        });
+
+        es.addEventListener('announcement:created', (ev) => {
+          try {
+            const { announcement } = JSON.parse((ev as MessageEvent).data) as {
+              announcement?: AnnouncementDTO;
+            };
+            if (announcement) {
+              setAnnouncements((prev) =>
+                prev.some((a) => a.id === announcement.id) ? prev : [announcement, ...prev],
+              );
+              setDismissedBannerId(null);
+              notifyDesktop({
+                title: `Announcement: ${announcement.title}`,
+                body: announcement.body.slice(0, 120),
+                tag: `ann-${announcement.id}`,
+                onlyWhenUnfocused: false,
+              });
+            }
+          } catch {
+            // ignore
+          }
+        });
+
+        es.addEventListener('announcement:deleted', (ev) => {
+          try {
+            const { id } = JSON.parse((ev as MessageEvent).data) as { id?: string };
+            if (id) {
+              setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+            }
+          } catch {
+            // ignore
+          }
+        });
+
+        es.addEventListener('booking:updated', () => {
+          void loadBookingsOnly();
+        });
+
+        es.addEventListener('whiteboard:stroke', (ev) => {
+          try {
+            const { stroke } = JSON.parse((ev as MessageEvent).data) as {
+              stroke?: WhiteboardStrokeDTO;
+            };
+            if (stroke) setIncomingWhiteboardStroke(stroke);
+          } catch {
+            // ignore
+          }
+        });
+
+        es.addEventListener('whiteboard:clear', () => {
+          setWhiteboardClearSignal((n) => n + 1);
         });
 
         es.addEventListener('attendance:updated', (ev) => {
@@ -893,7 +1104,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       eventSourceRef.current?.close();
       eventSourceRef.current = null;
     };
-  }, [companySlug, loadBootstrap, loadAttendance, enterRoom, sendPresencePatch]);
+  }, [companySlug, loadBootstrap, loadAttendance, loadWorkspaceExtras, loadBookingsOnly, enterRoom, sendPresencePatch]);
 
   // Tick live work/break duration every 30s while clocked in
   useEffect(() => {
@@ -1521,6 +1732,92 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             <span className="hidden sm:inline">People</span>
           </button>
 
+          {/* 1:1 Direct Messages */}
+          <button
+            type="button"
+            onClick={() => {
+              setDmInitialPeerId(null);
+              setDmOpen(true);
+            }}
+            title="Direct Messages (1:1)"
+            className="relative inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0) > 0 && (
+              <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1 font-mono text-[9px] font-bold text-white leading-tight">
+                {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0)}
+              </span>
+            )}
+          </button>
+
+          {/* Daily Standup & Quick Tasks */}
+          <button
+            type="button"
+            onClick={() => setStandupOpen(true)}
+            title="Daily Standup & Quick Tasks"
+            className="hidden sm:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Room Schedule & Calendar Sync */}
+          <button
+            type="button"
+            onClick={() => setScheduleOpen(true)}
+            title="Room Bookings & Calendar Sync"
+            className="hidden sm:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+          >
+            <Calendar className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Company Notice Board */}
+          <button
+            type="button"
+            onClick={() => setAnnouncementsOpen(true)}
+            title="Company Notice Board"
+            className="relative inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            {announcements.length > 0 && (
+              <span className="h-1.5 w-1.5 rounded-full bg-studio-amber absolute top-1 right-1" />
+            )}
+          </button>
+
+          {/* Desktop Push Notifications Toggle */}
+          {notifState !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await requestDesktopNotifications();
+                setNotifState(res);
+                if (res === 'granted') {
+                  store.pushToast({
+                    tone: 'success',
+                    title: 'Desktop alerts enabled',
+                    description: 'You will get notified for knocks, DMs, mentions, and notices.',
+                  });
+                }
+              }}
+              title={
+                notifState === 'granted'
+                  ? 'Desktop notifications active'
+                  : 'Enable desktop notifications for knocks & DMs'
+              }
+              className={cn(
+                'hidden sm:inline-flex items-center rounded-md border px-2 py-1.5 text-xs',
+                notifState === 'granted'
+                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                  : 'border-paper-300 bg-paper-50 text-ink-500 hover:bg-paper-200',
+              )}
+            >
+              {notifState === 'granted' ? (
+                <Bell className="h-3.5 w-3.5" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+
           {verandaRoom && (
             <button
               type="button"
@@ -1604,6 +1901,42 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       </header>
 
+      {/* Pinned Company Notice Banner */}
+      {(() => {
+        const pinned = announcements.find((a) => a.pinned && a.id !== dismissedBannerId);
+        if (!pinned) return null;
+        return (
+          <div
+            className={cn(
+              'shrink-0 border-b px-4 py-1.5 flex items-center justify-between gap-3 text-xs z-20',
+              pinned.priority === 'URGENT'
+                ? 'bg-[#FBEFED] border-[#E5B8B3] text-studio-brick'
+                : pinned.priority === 'IMPORTANT'
+                  ? 'bg-[#FDF5E8] border-[#E8D0AC] text-[#7D4B09]'
+                  : 'bg-[#F4F6F9] border-paper-300 text-ink-800',
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => setAnnouncementsOpen(true)}
+              className="flex items-center gap-2 min-w-0 text-left hover:underline"
+            >
+              <Megaphone className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-semibold shrink-0">{pinned.title}:</span>
+              <span className="truncate">{pinned.body}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedBannerId(pinned.id)}
+              className="p-0.5 opacity-70 hover:opacity-100 shrink-0"
+              title="Dismiss banner"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      })()}
+
       {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <main className="flex-1 drafting-floor overflow-y-auto p-3.5 sm:p-5">
@@ -1627,6 +1960,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               onRespondKnock={(id, rid, dec) => void handleRespondKnock(id, rid, dec)}
               onBackToFloor={() => setViewMode('floor')}
               onSwitchRoom={(id) => void enterRoom(id)}
+              screenShare={screenShare}
+              onToggleScreenShare={() => void audioRef.current?.toggleScreenShare()}
+              incomingWhiteboardStroke={incomingWhiteboardStroke}
+              whiteboardClearSignal={whiteboardClearSignal}
             />
           )}
 
@@ -1781,6 +2118,12 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         onClockIn={() => void handleClockIn()}
         onClockOut={() => void handleClockOut()}
         onOpenAttendance={() => setAttendanceOpen(true)}
+        isSharingScreen={screenShare.active && screenShare.isLocal}
+        onToggleScreenShare={
+          (store.company.settings.integrations?.allowScreenShare ?? true)
+            ? () => void audioRef.current?.toggleScreenShare()
+            : undefined
+        }
       />
 
       {/* First Room Join Clock-In Prompt Banner */}
@@ -1857,6 +2200,49 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         }}
         onEnterRoom={(roomId) => void enterRoom(roomId)}
         onKnockRoom={(roomId) => void sendKnock(roomId)}
+        selfMembershipId={store.membership.id}
+        onOpenDm={(peerId) => {
+          setDmInitialPeerId(peerId);
+          setDmOpen(true);
+        }}
+      />
+
+      {/* 1:1 Direct Messages Drawer */}
+      <DirectMessagesDrawer
+        open={dmOpen}
+        selfMembership={store.membership}
+        directory={store.directory}
+        presenceByMemberId={store.presenceByMemberId}
+        initialPeerId={dmInitialPeerId}
+        unreadByPeer={dmUnreadByPeer}
+        incomingDm={incomingDm}
+        onClose={() => setDmOpen(false)}
+        onUnreadChange={setDmUnreadByPeer}
+      />
+
+      {/* Company Notice Board Modal */}
+      <AnnouncementsModal
+        open={announcementsOpen}
+        announcements={announcements}
+        canPost={canAccessAdmin}
+        onClose={() => setAnnouncementsOpen(false)}
+        onCreated={(item) =>
+          setAnnouncements((prev) => (prev.some((a) => a.id === item.id) ? prev : [item, ...prev]))
+        }
+        onDeleted={(id) => setAnnouncements((prev) => prev.filter((a) => a.id !== id))}
+      />
+
+      {/* Daily Standup & Quick Tasks Modal */}
+      <StandupTasksModal open={standupOpen} onClose={() => setStandupOpen(false)} />
+
+      {/* Room Schedule & Google/Outlook Calendar Sync Modal */}
+      <RoomScheduleModal
+        open={scheduleOpen}
+        rooms={store.rooms}
+        bookings={bookings}
+        selfMembershipId={store.membership.id}
+        onClose={() => setScheduleOpen(false)}
+        onRefresh={loadBookingsOnly}
       />
 
       {/* Profile Modal */}

@@ -69,10 +69,165 @@ export interface AttendanceSettings {
   autoCheckoutMinutes: number; // e.g. 20 (offline timeout for auto-close)
   timezone: string; // IANA timezone, e.g. "Asia/Kolkata"
   promptOnFirstRoomJoin: boolean;
+  weekOffDays?: number[]; // 0=Sun..6=Sat, default [0, 6]
 }
 
-export type AttendanceStatus = 'PRESENT' | 'LATE' | 'HALF_DAY' | 'ABSENT';
+export interface CompanyIntegrationsSettings {
+  slackWebhookUrl: string | null;
+  teamsWebhookUrl: string | null;
+  notifyAnnouncementsToWebhook: boolean;
+  notifyStatusToWebhook: boolean;
+  calendarIcsUrl: string | null;
+  allowScreenShare: boolean;
+}
+
+export type AttendanceStatus =
+  | 'PRESENT'
+  | 'LATE'
+  | 'HALF_DAY'
+  | 'ABSENT'
+  | 'ON_LEAVE'
+  | 'HOLIDAY'
+  | 'WEEK_OFF';
 export type AttendanceBreakReason = 'VERANDA' | 'CANTEEN' | 'MANUAL_BREAK';
+export type LeaveType = 'CASUAL' | 'SICK' | 'EARNED' | 'WFH' | 'UNPAID';
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface LeaveRequestDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  type: LeaveType;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  daysCount: number;
+  reason: string;
+  status: LeaveStatus;
+  reviewedByMembershipId: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  member?: {
+    fullName: string;
+    email: string;
+    jobTitle: string;
+    roleName: string;
+    departmentName: string | null;
+  };
+}
+
+export interface CompanyHolidayDTO {
+  id: string;
+  companyId: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  isOptional: boolean;
+}
+
+export interface DirectMessageDTO {
+  id: string;
+  companyId: string;
+  pairKey: string;
+  senderMembershipId: string;
+  recipientMembershipId: string;
+  senderName: string;
+  senderAvatarUrl: string | null;
+  content: string;
+  readAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface AnnouncementDTO {
+  id: string;
+  companyId: string;
+  authorMembershipId: string;
+  authorName: string;
+  authorRoleName: string;
+  title: string;
+  body: string;
+  priority: 'INFO' | 'IMPORTANT' | 'URGENT';
+  pinned: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface StandupTaskItemDTO {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface StandupEntryDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  date: string; // YYYY-MM-DD
+  planToday: string;
+  completedSummary: string;
+  blockers: string;
+  tasks: StandupTaskItemDTO[];
+  updatedAt: string;
+  member?: {
+    fullName: string;
+    avatarUrl: string | null;
+    jobTitle: string;
+    roleName: string;
+    departmentName: string | null;
+  };
+}
+
+export interface RoomBookingDTO {
+  id: string;
+  companyId: string;
+  roomId: string;
+  roomName?: string;
+  title: string;
+  organizerMembershipId: string | null;
+  organizerName: string;
+  startsAt: string;
+  endsAt: string;
+  source: 'NATIVE' | 'GOOGLE_ICS' | 'OUTLOOK_ICS';
+  externalEventId: string | null;
+}
+
+export interface GuestPassDTO {
+  id: string;
+  companyId: string;
+  roomId: string;
+  roomName?: string;
+  label: string;
+  requiresApproval: boolean;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string;
+  isRevoked: boolean;
+  createdAt: string;
+  inviteUrl?: string;
+}
+
+export interface AuditLogDTO {
+  id: string;
+  companyId: string;
+  actorMembershipId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface WhiteboardStrokeDTO {
+  id: string;
+  roomId: string;
+  authorMembershipId: string;
+  color: string;
+  width: number;
+  tool: 'pen' | 'highlighter' | 'eraser';
+  points: Array<{ x: number; y: number }>;
+}
 
 export interface AttendanceBreakDTO {
   startedAt: string;
@@ -128,6 +283,7 @@ export interface CompanySettings {
   allowAdminBypassRestricted: boolean;
   defaultChatRetentionDays: number | null;
   attendance?: AttendanceSettings;
+  integrations?: CompanyIntegrationsSettings;
 }
 
 export interface RoomChatConfig {

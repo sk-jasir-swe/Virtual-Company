@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  Check,
   CornerDownRight,
+  Link2,
   Lock,
   MessageSquare,
   Mic,
@@ -54,12 +56,46 @@ export function RoomInspectorPanel({
   const [replyTarget, setReplyTarget] = useState<RoomMessageDTO | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [guestPassUrl, setGuestPassUrl] = useState<string | null>(null);
+  const [creatingGuestPass, setCreatingGuestPass] = useState(false);
+  const [copiedGuestUrl, setCopiedGuestUrl] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHasMore(true);
     setReplyTarget(null);
+    setGuestPassUrl(null);
+    setCopiedGuestUrl(false);
   }, [room?.id]);
+
+  async function handleCreateGuestLink() {
+    if (!room || creatingGuestPass) return;
+    setCreatingGuestPass(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/guest-passes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: `${room.name} Guest`,
+          requiresApproval: room.type === 'CABIN' || room.defaultAccess === 'KNOCK_REQUIRED',
+          expiresHours: 24,
+          maxUses: 5,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.pass?.inviteUrl) {
+        const url = data.pass.inviteUrl as string;
+        setGuestPassUrl(url);
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(url);
+          setCopiedGuestUrl(true);
+          setTimeout(() => setCopiedGuestUrl(false), 2500);
+        }
+      }
+    } finally {
+      setCreatingGuestPass(false);
+    }
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -116,16 +152,52 @@ export function RoomInspectorPanel({
             </div>
             <h2 className="mt-0.5 text-sm font-semibold text-ink-900 truncate">{room.name}</h2>
           </div>
-          {onCloseMobile && (
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={onCloseMobile}
-              className="lg:hidden rounded p-1 text-ink-500 hover:bg-paper-200"
+              onClick={() => void handleCreateGuestLink()}
+              disabled={creatingGuestPass}
+              title="Create zero-signup external guest meeting link"
+              className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2 py-1 text-[10.5px] font-medium text-ink-700 hover:bg-paper-100 disabled:opacity-50"
             >
-              <X className="h-4 w-4" />
+              {copiedGuestUrl ? (
+                <>
+                  <Check className="h-3 w-3 text-studio-emerald" /> Copied
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3 w-3" /> Guest
+                </>
+              )}
             </button>
-          )}
+            {onCloseMobile && (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="lg:hidden rounded p-1 text-ink-500 hover:bg-paper-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {guestPassUrl && (
+          <div className="mt-2 rounded border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1.5 text-[10.5px] text-ink-800 flex items-center justify-between gap-2">
+            <span className="font-mono truncate">{guestPassUrl}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(guestPassUrl);
+                setCopiedGuestUrl(true);
+                setTimeout(() => setCopiedGuestUrl(false), 2000);
+              }}
+              className="font-semibold text-studio-emerald shrink-0"
+            >
+              Copy
+            </button>
+          </div>
+        )}
 
         {/* Knock Guest Privacy Notice */}
         {entryMode === 'KNOCK_GUEST' && (

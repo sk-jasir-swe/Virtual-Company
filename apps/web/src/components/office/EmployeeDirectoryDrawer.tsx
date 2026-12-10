@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Crosshair, DoorClosed, LogIn, Mic, Search, X } from 'lucide-react';
+import { Crosshair, DoorClosed, LogIn, MessageCircle, Mic, Search, X } from 'lucide-react';
 import type { EmployeeStatus, MembershipDTO, PresenceStateDTO, RoomDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, STATUS_META } from '@/lib/cn';
@@ -15,6 +15,8 @@ interface EmployeeDirectoryDrawerProps {
   onLocateRoom: (roomId: string) => void;
   onEnterRoom: (roomId: string) => void;
   onKnockRoom: (roomId: string) => void;
+  onOpenDm?: (membershipId: string) => void;
+  selfMembershipId?: string;
 }
 
 const FILTERS: Array<{ key: 'ALL' | 'ONLINE' | EmployeeStatus; label: string }> = [
@@ -35,6 +37,8 @@ export function EmployeeDirectoryDrawer({
   onLocateRoom,
   onEnterRoom,
   onKnockRoom,
+  onOpenDm,
+  selfMembershipId,
 }: EmployeeDirectoryDrawerProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'ONLINE' | EmployeeStatus>('ALL');
@@ -172,47 +176,62 @@ export function EmployeeDirectoryDrawer({
                     </div>
                   </div>
 
-                  {room && (
-                    <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onOpenDm && member.id !== selfMembershipId && (
                       <button
                         type="button"
-                        title="Locate on floor plan"
+                        title={`Direct message ${member.user.fullName}`}
                         onClick={() => {
-                          onLocateRoom(room.id);
+                          onOpenDm(member.id);
                           onClose();
                         }}
-                        className="rounded border border-paper-300 p-1.5 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
+                        className="rounded border border-paper-300 p-1.5 text-ink-600 hover:bg-paper-200 hover:text-ink-900"
                       >
-                        <Crosshair className="h-3.5 w-3.5" />
+                        <MessageCircle className="h-3.5 w-3.5" />
                       </button>
-                      {access === 'DIRECT_ENTRY' && (
+                    )}
+                    {room && (
+                      <>
                         <button
                           type="button"
-                          title={`Enter ${room.name}`}
+                          title="Locate on floor plan"
                           onClick={() => {
-                            onEnterRoom(room.id);
+                            onLocateRoom(room.id);
                             onClose();
                           }}
-                          className="rounded bg-ink-900 p-1.5 text-paper-50 hover:bg-ink-700"
+                          className="rounded border border-paper-300 p-1.5 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
                         >
-                          <LogIn className="h-3.5 w-3.5" />
+                          <Crosshair className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                      {access === 'KNOCK_REQUIRED' && (
-                        <button
-                          type="button"
-                          title={`Knock on ${room.name}`}
-                          onClick={() => {
-                            onKnockRoom(room.id);
-                            onClose();
-                          }}
-                          className="rounded border border-[#E2C99F] bg-[#FDF5E8] p-1.5 text-studio-amber hover:bg-[#F8EAD0]"
-                        >
-                          <DoorClosed className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  )}
+                        {access === 'DIRECT_ENTRY' && (
+                          <button
+                            type="button"
+                            title={`Enter ${room.name}`}
+                            onClick={() => {
+                              onEnterRoom(room.id);
+                              onClose();
+                            }}
+                            className="rounded bg-ink-900 p-1.5 text-paper-50 hover:bg-ink-700"
+                          >
+                            <LogIn className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {access === 'KNOCK_REQUIRED' && (
+                          <button
+                            type="button"
+                            title={`Knock on ${room.name}`}
+                            onClick={() => {
+                              onKnockRoom(room.id);
+                              onClose();
+                            }}
+                            className="rounded border border-[#E2C99F] bg-[#FDF5E8] p-1.5 text-studio-amber hover:bg-[#F8EAD0]"
+                          >
+                            <DoorClosed className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             );

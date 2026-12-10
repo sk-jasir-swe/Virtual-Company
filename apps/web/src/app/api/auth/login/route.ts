@@ -8,10 +8,18 @@ import {
 } from '@vo/db';
 import { loginSchema } from '@vo/shared';
 import { issueSessionCookies } from '@/lib/auth';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { serializeCompany, serializeUser } from '@/lib/serializers';
 
 export async function POST(request: NextRequest) {
   try {
+    const rl = await checkRateLimit({
+      bucket: 'auth-login',
+      identifier: getClientIp(request),
+      limit: 20,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {

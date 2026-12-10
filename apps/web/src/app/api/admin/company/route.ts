@@ -33,10 +33,10 @@ export async function PATCH(request: NextRequest) {
     if (parsed.data.settings) {
       for (const [k, v] of Object.entries(parsed.data.settings)) {
         if (v === undefined) continue;
-        if (k === 'attendance' && v && typeof v === 'object') {
-          for (const [ak, av] of Object.entries(v)) {
-            if (av !== undefined) {
-              update[`settings.attendance.${ak}`] = av;
+        if ((k === 'attendance' || k === 'integrations') && v && typeof v === 'object') {
+          for (const [subK, subV] of Object.entries(v)) {
+            if (subV !== undefined) {
+              update[`settings.${k}.${subK}`] = subV;
             }
           }
         } else {

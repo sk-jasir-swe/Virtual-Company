@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   AttendanceRecordModel,
+  CompanyHolidayModel,
   DepartmentModel,
+  LeaveRequestModel,
   MembershipModel,
   RoleModel,
   RoomModel,
@@ -295,8 +297,8 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // DAILY LIVE SHEET
-    const [dayDocs, pendingRegDocs] = await Promise.all([
+    // DAILY LIVE SHEET (integrated with Approved Leaves, Company Holidays & Week-Offs)
+    const [dayDocs, pendingRegDocs, approvedDayLeaves, dayHoliday] = await Promise.all([
       AttendanceRecordModel.find({ companyId, date: selectedDate }),
       AttendanceRecordModel.find({
         companyId,
@@ -304,15 +306,30 @@ export async function GET(request: NextRequest) {
       })
         .sort({ date: -1 })
         .limit(50),
+      LeaveRequestModel.find({
+        companyId,
+        status: 'APPROVED',
+        startDate: { $lte: selectedDate },
+        endDate: { $gte: selectedDate },
+      }),
+      CompanyHolidayModel.findOne({ companyId, date: selectedDate }),
     ]);
 
     const dayDocByMemberId = new Map(dayDocs.map((d) => [d.membershipId.toString(), d]));
+    const leaveByMemberId = new Map(approvedDayLeaves.map((l) => [l.membershipId.toString(), l]));
+
+    const weekOffDays = settings.weekOffDays ?? [0, 6];
+    const selectedDayOfWeek = new Date(`${selectedDate}T12:00:00Z`).getUTCDay();
+    const isWeekOff = weekOffDays.includes(selectedDayOfWeek);
 
     const counts = {
       totalEmployees: 0,
       present: 0,
       late: 0,
       halfDay: 0,
+      onLeave: 0,
+      holiday: 0,
+      weekOff: 0,
       absent: 0,
       onBreak: 0,
       clockedInNow: 0,
@@ -329,14 +346,30 @@ export async function GET(request: NextRequest) {
         counts.totalEmployees += 1;
         const doc = dayDocByMemberId.get(mid);
         const record = doc ? serializeAttendanceRecord(doc, meta, now) : null;
+        const approvedLeave = leaveByMemberId.get(mid) ?? null;
         const pres = presenceByMemberId.get(mid) ?? null;
         const currentRoomName =
           pres?.online && pres.roomId ? (roomById.get(pres.roomId)?.name ?? null) : null;
 
-        const effectiveStatus: AttendanceStatus = record ? record.status : 'ABSENT';
+        let effectiveStatus: AttendanceStatus;
+        if (record && record.checkInAt) {
+          effectiveStatus = record.status;
+        } else if (approvedLeave) {
+          effectiveStatus = 'ON_LEAVE';
+        } else if (dayHoliday && !dayHoliday.isOptional) {
+          effectiveStatus = 'HOLIDAY';
+        } else if (isWeekOff) {
+          effectiveStatus = 'WEEK_OFF';
+        } else {
+          effectiveStatus = 'ABSENT';
+        }
+
         if (effectiveStatus === 'PRESENT') counts.present += 1;
         else if (effectiveStatus === 'LATE') counts.late += 1;
         else if (effectiveStatus === 'HALF_DAY') counts.halfDay += 1;
+        else if (effectiveStatus === 'ON_LEAVE') counts.onLeave += 1;
+        else if (effectiveStatus === 'HOLIDAY') counts.holiday += 1;
+        else if (effectiveStatus === 'WEEK_OFF') counts.weekOff += 1;
         else counts.absent += 1;
 
         const isOnBreakNow = Boolean(
@@ -351,6 +384,8 @@ export async function GET(request: NextRequest) {
           member: meta,
           record,
           effectiveStatus,
+          leaveType: approvedLeave?.type ?? null,
+          holidayName: dayHoliday?.name ?? null,
           liveOnline: Boolean(pres?.online),
           liveStatus: pres?.online ? pres.status : 'OFFLINE',
           liveRoomName: currentRoomName,
@@ -367,6 +402,8 @@ export async function GET(request: NextRequest) {
       mode: 'daily',
       date: selectedDate,
       todayDate,
+      holidayName: dayHoliday?.name ?? null,
+      isWeekOff,
       settings,
       counts,
       rows: dailyRows,

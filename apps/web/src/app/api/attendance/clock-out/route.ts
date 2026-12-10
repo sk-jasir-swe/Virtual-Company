@@ -8,6 +8,7 @@ import {
 } from '@/lib/attendance';
 import { publishCompanyEvent } from '@/lib/redisClient';
 import { serializeAttendanceRecord } from '@/lib/serializers';
+import { dispatchCompanyWebhook } from '@/lib/webhooks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,10 +61,18 @@ export async function POST() {
     }
 
     const dto = serializeAttendanceRecord(record, undefined, now);
-    await publishCompanyEvent(companyId, {
-      type: 'attendance:updated',
-      payload: { record: dto },
-    });
+    await Promise.all([
+      publishCompanyEvent(companyId, {
+        type: 'attendance:updated',
+        payload: { record: dto },
+      }),
+      dispatchCompanyWebhook({
+        integrations: company.settings.integrations,
+        category: 'status',
+        title: 'Employee clocked out',
+        message: `Net work logged: ${Math.floor(dto.workMinutes / 60)}h ${dto.workMinutes % 60}m (${dto.status})`,
+      }),
+    ]);
 
     return NextResponse.json({ ok: true, record: dto });
   } catch (err) {

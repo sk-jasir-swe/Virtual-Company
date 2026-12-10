@@ -21,14 +21,15 @@ export function formatAudioRoomName(companyId: string, roomId: string): string {
 }
 
 /**
- * Mints a short-lived, strictly microphone-only LiveKit JWT scoped to a single company room.
- * Video/screen publishing is blocked at the token grant level; zero recording is enabled.
+ * Mints a short-lived LiveKit JWT scoped to a single company room.
+ * Strictly microphone + optional ephemeral screen share (never camera video, zero recording).
  */
 export async function mintAudioRoomToken(params: {
   companyId: string;
   roomId: string;
   membershipId: string;
   displayName: string;
+  allowScreenShare?: boolean;
 }): Promise<{ token: string; roomName: string; url: string } | null> {
   const cfg = getLiveKitConfig();
   if (!cfg.url || !cfg.apiKey || !cfg.apiSecret) {
@@ -42,11 +43,16 @@ export async function mintAudioRoomToken(params: {
     ttl: '15m',
   });
 
+  const sources: TrackSource[] = [TrackSource.MICROPHONE];
+  if (params.allowScreenShare) {
+    sources.push(TrackSource.SCREEN_SHARE);
+  }
+
   at.addGrant({
     room: roomName,
     roomJoin: true,
     canPublish: true,
-    canPublishSources: [TrackSource.MICROPHONE],
+    canPublishSources: sources,
     canSubscribe: true,
     canPublishData: false,
   });

@@ -3,17 +3,25 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Coffee,
   History,
   LogIn,
   LogOut,
+  Plus,
   Send,
   Trees,
   X,
 } from 'lucide-react';
-import type { AttendanceRecordDTO, AttendanceSettings } from '@vo/shared';
+import type {
+  AttendanceRecordDTO,
+  AttendanceSettings,
+  CompanyHolidayDTO,
+  LeaveRequestDTO,
+  LeaveType,
+} from '@vo/shared';
 import { cn } from '@/lib/cn';
 
 interface AttendanceModalProps {
@@ -108,6 +116,15 @@ export function AttendanceModal({
   onRecordUpdated,
 }: AttendanceModalProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [modalTab, setModalTab] = useState<'attendance' | 'leaves'>('attendance');
+  const [leaves, setLeaves] = useState<LeaveRequestDTO[]>([]);
+  const [holidays, setHolidays] = useState<CompanyHolidayDTO[]>([]);
+  const [leaveType, setLeaveType] = useState<LeaveType>('CASUAL');
+  const [leaveStart, setLeaveStart] = useState(todayDate);
+  const [leaveEnd, setLeaveEnd] = useState(todayDate);
+  const [leaveReason, setLeaveReason] = useState('');
+  const [leaveSaving, setLeaveSaving] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
   const [regTarget, setRegTarget] = useState<{
     recordId?: string;
     date: string;
@@ -123,8 +140,53 @@ export function AttendanceModal({
     if (!open) return;
     setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    fetch('/api/leaves', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setLeaves((data.leaves ?? []) as LeaveRequestDTO[]);
+        setHolidays((data.holidays ?? []) as CompanyHolidayDTO[]);
+      })
+      .catch(() => {});
     return () => clearInterval(id);
   }, [open]);
+
+  async function handleApplyLeave(e: FormEvent) {
+    e.preventDefault();
+    if (leaveSaving) return;
+    setLeaveError('');
+    setLeaveSaving(true);
+    try {
+      const res = await fetch('/api/leaves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: leaveType,
+          startDate: leaveStart,
+          endDate: leaveEnd,
+          reason: leaveReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLeaveError(data.error ?? 'Failed to apply for leave');
+        return;
+      }
+      if (data.leave) {
+        setLeaves((prev) => [data.leave as LeaveRequestDTO, ...prev]);
+      }
+      setLeaveReason('');
+    } catch {
+      setLeaveError('Network error submitting leave request.');
+    } finally {
+      setLeaveSaving(false);
+    }
+  }
+
+  async function handleCancelLeave(id: string) {
+    setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status: 'CANCELLED' } : l)));
+    await fetch(`/api/leaves/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+  }
 
   if (!open) return null;
 
@@ -236,7 +298,186 @@ export function AttendanceModal({
           </button>
         </div>
 
+        {/* Sub-Tabs: Shift & Attendance vs Leaves & Holidays */}
+        <div className="px-5 pt-2.5 border-b border-paper-200 flex items-center gap-4 bg-white">
+          <button
+            type="button"
+            onClick={() => setModalTab('attendance')}
+            className={cn(
+              'pb-2 text-xs font-medium border-b-2 transition-colors inline-flex items-center gap-1.5',
+              modalTab === 'attendance'
+                ? 'border-ink-900 text-ink-900'
+                : 'border-transparent text-ink-500 hover:text-ink-900',
+            )}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Shift &amp; Attendance
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalTab('leaves')}
+            className={cn(
+              'pb-2 text-xs font-medium border-b-2 transition-colors inline-flex items-center gap-1.5',
+              modalTab === 'leaves'
+                ? 'border-ink-900 text-ink-900'
+                : 'border-transparent text-ink-500 hover:text-ink-900',
+            )}
+          >
+            <CalendarDays className="h-3.5 w-3.5" />
+            Leaves &amp; Holidays ({leaves.filter((l) => l.status === 'PENDING').length})
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {modalTab === 'leaves' ? (
+            <div className="space-y-5">
+              <form
+                onSubmit={handleApplyLeave}
+                className="rounded-lg border border-paper-300 bg-[#FAF8F4] p-4 space-y-3"
+              >
+                <h3 className="text-xs font-semibold text-ink-900">Apply for Leave / WFH</h3>
+                {leaveError && (
+                  <p className="rounded border border-[#E5B8B3] bg-[#FBEFED] px-2.5 py-1.5 text-[11px] text-studio-brick">
+                    {leaveError}
+                  </p>
+                )}
+                <div className="grid sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-600 mb-1">Type</label>
+                    <select
+                      value={leaveType}
+                      onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                      className="w-full rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
+                    >
+                      <option value="CASUAL">Casual Leave</option>
+                      <option value="SICK">Sick Leave</option>
+                      <option value="EARNED">Earned / Paid Leave</option>
+                      <option value="WFH">Work From Home</option>
+                      <option value="UNPAID">Unpaid Leave</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-600 mb-1">From</label>
+                    <input
+                      type="date"
+                      required
+                      value={leaveStart}
+                      onChange={(e) => {
+                        setLeaveStart(e.target.value);
+                        if (e.target.value > leaveEnd) setLeaveEnd(e.target.value);
+                      }}
+                      className="w-full rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-ink-600 mb-1">To</label>
+                    <input
+                      type="date"
+                      required
+                      min={leaveStart}
+                      value={leaveEnd}
+                      onChange={(e) => setLeaveEnd(e.target.value)}
+                      className="w-full rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={300}
+                    value={leaveReason}
+                    onChange={(e) => setLeaveReason(e.target.value)}
+                    placeholder="Reason (e.g. Family function / medical appointment)"
+                    className="flex-1 min-w-[200px] rounded border border-paper-300 bg-white px-3 py-1.5 text-xs text-ink-900"
+                  />
+                  <button
+                    type="submit"
+                    disabled={leaveSaving}
+                    className="inline-flex items-center gap-1 rounded bg-ink-900 px-3.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {leaveSaving ? 'Applying...' : 'Apply Leave'}
+                  </button>
+                </div>
+              </form>
+
+              <div>
+                <h3 className="text-xs font-semibold text-ink-900 mb-2">My Leave Requests</h3>
+                {leaves.length === 0 ? (
+                  <p className="text-xs text-ink-400">No leave requests submitted yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {leaves.map((l) => (
+                      <div
+                        key={l.id}
+                        className="rounded-md border border-paper-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-ink-900">{l.type}</span>
+                            <span className="font-mono text-[11px] text-ink-600">
+                              {l.startDate === l.endDate
+                                ? l.startDate
+                                : `${l.startDate} → ${l.endDate}`}{' '}
+                              ({l.daysCount}d)
+                            </span>
+                            <span
+                              className={cn(
+                                'rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold',
+                                l.status === 'APPROVED'
+                                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                                  : l.status === 'REJECTED'
+                                    ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick'
+                                    : l.status === 'PENDING'
+                                      ? 'border-[#E8D0AC] bg-[#FDF5E8] text-studio-amber'
+                                      : 'border-paper-300 bg-paper-100 text-ink-500',
+                              )}
+                            >
+                              {l.status}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-ink-500">{l.reason}</p>
+                        </div>
+                        {l.status === 'PENDING' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCancelLeave(l.id)}
+                            className="rounded border border-paper-300 px-2 py-1 text-[10.5px] text-ink-600 hover:bg-paper-100"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-ink-900 mb-2">
+                  Company Public Holidays ({holidays.length})
+                </h3>
+                {holidays.length === 0 ? (
+                  <p className="text-xs text-ink-400">No company holidays configured yet.</p>
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {holidays.map((h) => (
+                      <div
+                        key={h.id}
+                        className="rounded-md border border-paper-300 bg-paper-50 px-3 py-2 flex items-center justify-between text-xs"
+                      >
+                        <span className="font-medium text-ink-900">{h.name}</span>
+                        <span className="font-mono text-[11px] text-ink-500">{h.date}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+          <>
           {/* Today's Live Shift Card */}
           <div className="rounded-lg border border-paper-300 bg-[#FAF8F4] p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -593,6 +834,8 @@ export function AttendanceModal({
               </table>
             </div>
           </div>
+          </>
+          )}
         </div>
       </div>
     </div>

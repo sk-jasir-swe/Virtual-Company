@@ -22,11 +22,19 @@ export interface AudioDeviceOption {
   label: string;
 }
 
+export interface ScreenShareState {
+  active: boolean;
+  sharerName: string | null;
+  isLocal: boolean;
+  videoEl: HTMLVideoElement | null;
+}
+
 export interface AudioEngineCallbacks {
   onStatusChange: (status: AudioConnectionStatus, detail?: string) => void;
   onLocalSpeakingChange: (isSpeaking: boolean) => void;
   onRemoteSpeakersChange: (speakerMembershipIds: string[]) => void;
   onMicPermissionChange: (granted: boolean) => void;
+  onScreenShareChange?: (state: ScreenShareState) => void;
 }
 
 /**
@@ -39,6 +47,8 @@ export class VirtualOfficeAudioEngine {
   private selfMembershipId: string | null = null;
   private lkRoom: Room | null = null;
   private remoteAudioEls = new Map<string, HTMLAudioElement>();
+  private screenShareVideoEl: HTMLVideoElement | null = null;
+  private isSharingScreen = false;
 
   private muted = false;
   private deafened = false;
@@ -123,24 +133,80 @@ export class VirtualOfficeAudioEngine {
 
       room.on(
         RoomEvent.TrackSubscribed,
-        (track: RemoteTrack, _pub, participant: RemoteParticipant) => {
-          if (track.kind !== Track.Kind.Audio) return;
-          const el = track.attach() as HTMLAudioElement;
-          el.autoplay = true;
-          el.muted = this.deafened;
-          el.volume = this.participantVolumes.get(participant.identity) ?? 1;
-          this.applyOutputSink(el);
-          this.remoteAudioEls.set(participant.identity, el);
+        (track: RemoteTrack, pub, participant: RemoteParticipant) => {
+          if (track.kind === Track.Kind.Audio) {
+            const el = track.attach() as HTMLAudioElement;
+            el.autoplay = true;
+            el.muted = this.deafened;
+            el.volume = this.participantVolumes.get(participant.identity) ?? 1;
+            this.applyOutputSink(el);
+            this.remoteAudioEls.set(participant.identity, el);
+            return;
+          }
+          if (track.kind === Track.Kind.Video && pub.source === Track.Source.ScreenShare) {
+            const videoEl = track.attach() as HTMLVideoElement;
+            videoEl.autoplay = true;
+            videoEl.playsInline = true;
+            videoEl.muted = true;
+            this.screenShareVideoEl = videoEl;
+            this.callbacks.onScreenShareChange?.({
+              active: true,
+              sharerName: participant.name || 'Coworker',
+              isLocal: false,
+              videoEl,
+            });
+          }
         },
       );
 
       room.on(
         RoomEvent.TrackUnsubscribed,
-        (track: RemoteTrack, _pub, participant: RemoteParticipant) => {
+        (track: RemoteTrack, pub, participant: RemoteParticipant) => {
           track.detach().forEach((el) => el.remove());
-          this.remoteAudioEls.delete(participant.identity);
+          if (track.kind === Track.Kind.Audio) {
+            this.remoteAudioEls.delete(participant.identity);
+          } else if (pub.source === Track.Source.ScreenShare) {
+            this.screenShareVideoEl = null;
+            this.callbacks.onScreenShareChange?.({
+              active: false,
+              sharerName: null,
+              isLocal: false,
+              videoEl: null,
+            });
+          }
         },
       );
+
+      room.on(RoomEvent.LocalTrackPublished, (pub) => {
+        if (pub.source === Track.Source.ScreenShare && pub.track) {
+          this.isSharingScreen = true;
+          const videoEl = pub.track.attach() as HTMLVideoElement;
+          videoEl.autoplay = true;
+          videoEl.playsInline = true;
+          videoEl.muted = true;
+          this.screenShareVideoEl = videoEl;
+          this.callbacks.onScreenShareChange?.({
+            active: true,
+            sharerName: 'You',
+            isLocal: true,
+            videoEl,
+          });
+        }
+      });
+
+      room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+        if (pub.source === Track.Source.ScreenShare) {
+          this.isSharingScreen = false;
+          pub.track?.detach().forEach((el) => el.remove());
+          this.screenShareVideoEl = null;
+          this.callbacks.onScreenShareChange?.({
+            active: false,
+            sharerName: null,
+            isLocal: false,
+            videoEl: null,
+          });
+        }
+      });
 
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         const ids = speakers.map((s) => s.identity);
@@ -177,6 +243,28 @@ export class VirtualOfficeAudioEngine {
     }
     if (muted) {
       this.callbacks.onLocalSpeakingChange(false);
+    }
+  }
+
+  async toggleScreenShare(): Promise<boolean> {
+    if (!this.lkRoom) return false;
+    const next = !this.isSharingScreen;
+    try {
+      await this.lkRoom.localParticipant.setScreenShareEnabled(next, { audio: false });
+      this.isSharingScreen = next;
+      if (!next) {
+        this.screenShareVideoEl?.remove();
+        this.screenShareVideoEl = null;
+        this.callbacks.onScreenShareChange?.({
+          active: false,
+          sharerName: null,
+          isLocal: false,
+          videoEl: null,
+        });
+      }
+      return this.isSharingScreen;
+    } catch {
+      return this.isSharingScreen;
     }
   }
 
@@ -237,6 +325,17 @@ export class VirtualOfficeAudioEngine {
       el.remove();
     }
     this.remoteAudioEls.clear();
+    if (this.screenShareVideoEl) {
+      this.screenShareVideoEl.remove();
+      this.screenShareVideoEl = null;
+    }
+    this.isSharingScreen = false;
+    this.callbacks.onScreenShareChange?.({
+      active: false,
+      sharerName: null,
+      isLocal: false,
+      videoEl: null,
+    });
 
     this.callbacks.onRemoteSpeakersChange([]);
     this.callbacks.onLocalSpeakingChange(false);

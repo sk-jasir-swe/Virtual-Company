@@ -86,7 +86,7 @@ export const humanAvatarConfigSchema = z.object({
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(80).optional(),
-  avatarUrl: z.string().trim().url().max(512).nullable().optional(),
+  avatarUrl: z.string().url().nullable().optional(),
   avatarConfig: humanAvatarConfigSchema.nullable().optional(),
   timezone: z.string().trim().min(2).max(64).optional(),
   jobTitle: z.string().trim().min(2).max(80).optional(),
@@ -185,6 +185,78 @@ export const attendanceSettingsSchema = z.object({
   autoCheckoutMinutes: z.number().int().min(10).max(120).optional(),
   timezone: z.string().trim().min(2).max(64).optional(),
   promptOnFirstRoomJoin: z.boolean().optional(),
+  weekOffDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+});
+
+export const companyIntegrationsSchema = z.object({
+  slackWebhookUrl: z.string().trim().url().max(512).nullable().optional(),
+  teamsWebhookUrl: z.string().trim().url().max(512).nullable().optional(),
+  notifyAnnouncementsToWebhook: z.boolean().optional(),
+  notifyStatusToWebhook: z.boolean().optional(),
+  calendarIcsUrl: z.string().trim().url().max(1024).nullable().optional(),
+  allowScreenShare: z.boolean().optional(),
+});
+
+export const createLeaveRequestSchema = z.object({
+  type: z.enum(['CASUAL', 'SICK', 'EARNED', 'WFH', 'UNPAID']),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be YYYY-MM-DD'),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'End date must be YYYY-MM-DD'),
+  reason: z.string().trim().min(3, 'Please add a short reason').max(300),
+});
+
+export const reviewLeaveRequestSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  reviewNote: z.string().trim().max(240).optional().default(''),
+});
+
+export const createHolidaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  name: z.string().trim().min(2).max(80),
+  isOptional: z.boolean().optional().default(false),
+});
+
+export const sendDirectMessageSchema = z.object({
+  recipientMembershipId: z.string().min(1),
+  content: z.string().trim().min(1).max(2000),
+});
+
+export const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  body: z.string().trim().min(2).max(1500),
+  priority: z.enum(['INFO', 'IMPORTANT', 'URGENT']).default('INFO'),
+  pinned: z.boolean().default(true),
+  expiresHours: z.number().int().min(1).max(720).nullable().optional(),
+});
+
+export const upsertStandupSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  planToday: z.string().trim().max(600).optional(),
+  completedSummary: z.string().trim().max(600).optional(),
+  blockers: z.string().trim().max(400).optional(),
+  tasks: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        title: z.string().trim().min(1).max(160),
+        done: z.boolean(),
+      }),
+    )
+    .max(25)
+    .optional(),
+});
+
+export const createRoomBookingSchema = z.object({
+  roomId: z.string().min(1),
+  title: z.string().trim().min(2).max(120),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+});
+
+export const createGuestPassSchema = z.object({
+  label: z.string().trim().min(2).max(80).default('External Guest'),
+  requiresApproval: z.boolean().default(true),
+  expiresHours: z.number().int().min(1).max(168).default(24),
+  maxUses: z.number().int().min(1).max(50).default(5),
 });
 
 export const regularizeAttendanceSchema = z.object({
@@ -206,7 +278,7 @@ export const reviewRegularizationSchema = z.object({
 
 export const updateCompanySettingsSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
-  logoUrl: z.string().trim().url().max(512).nullable().optional(),
+  logoUrl: z.string().url().nullable().optional(),
   settings: z
     .object({
       knockTimeoutSeconds: z.number().int().min(10).max(180).optional(),
@@ -216,6 +288,7 @@ export const updateCompanySettingsSchema = z.object({
       allowAdminBypassRestricted: z.boolean().optional(),
       defaultChatRetentionDays: z.number().int().min(1).max(365).nullable().optional(),
       attendance: attendanceSettingsSchema.optional(),
+      integrations: companyIntegrationsSchema.optional(),
     })
     .optional(),
 });

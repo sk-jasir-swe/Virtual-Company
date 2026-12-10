@@ -11,6 +11,7 @@ import {
   LogOut,
   Mic,
   MicOff,
+  Monitor,
   SlidersHorizontal,
   User,
   VolumeX,
@@ -48,6 +49,8 @@ interface AudioPresenceDockProps {
   onClockIn?: () => void;
   onClockOut?: () => void;
   onOpenAttendance?: () => void;
+  isSharingScreen?: boolean;
+  onToggleScreenShare?: () => void;
 }
 
 const SELECTABLE_STATUSES: EmployeeStatus[] = [
@@ -86,6 +89,8 @@ export function AudioPresenceDock({
   onClockIn,
   onClockOut,
   onOpenAttendance,
+  isSharingScreen = false,
+  onToggleScreenShare,
 }: AudioPresenceDockProps) {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
@@ -173,6 +178,23 @@ export function AudioPresenceDock({
           {isDeafened ? <VolumeX className="h-3.5 w-3.5" /> : <Headphones className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">{isDeafened ? 'Audio Off' : 'Audio On'}</span>
         </button>
+
+        {onToggleScreenShare && currentRoom && !isInBreakRoom && (
+          <button
+            type="button"
+            onClick={onToggleScreenShare}
+            title="Share Screen (Ephemeral, Zero Recording)"
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+              isSharingScreen
+                ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                : 'border-paper-300 bg-paper-50 text-ink-700 hover:bg-paper-200',
+            )}
+          >
+            <Monitor className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{isSharingScreen ? 'Sharing' : 'Share'}</span>
+          </button>
+        )}
 
         {/* Audio Device Selector Popover */}
         <div className="relative">

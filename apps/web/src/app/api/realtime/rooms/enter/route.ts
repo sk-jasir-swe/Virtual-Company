@@ -239,6 +239,8 @@ export async function POST(request: NextRequest) {
         roomId,
         membershipId,
         displayName: user.fullName,
+        allowScreenShare:
+          (company.settings.integrations?.allowScreenShare ?? true) && !isBreakRoom,
       }),
     ]);
 

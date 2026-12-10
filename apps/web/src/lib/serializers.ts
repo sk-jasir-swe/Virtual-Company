@@ -1,28 +1,46 @@
 import type {
+  AnnouncementDoc,
   AttendanceRecordDoc,
+  AuditLogDoc,
   CompanyDoc,
+  CompanyHolidayDoc,
   DepartmentDoc,
+  DirectMessageDoc,
+  GuestPassDoc,
   InvitationDoc,
+  LeaveRequestDoc,
   MembershipDoc,
   RoleDoc,
+  RoomBookingDoc,
   RoomDoc,
   RoomMessageDoc,
   RoomPermissionDoc,
+  StandupEntryDoc,
   UserDoc,
 } from '@vo/db';
 import {
   DEFAULT_ATTENDANCE_SETTINGS,
+  DEFAULT_INTEGRATIONS_SETTINGS,
   getDefaultSeatCountForRoomType,
+  type AnnouncementDTO,
   type AttendanceRecordDTO,
   type AttendanceSettings,
+  type AuditLogDTO,
   type CompanyDTO,
+  type CompanyHolidayDTO,
+  type CompanyIntegrationsSettings,
   type DepartmentDTO,
+  type DirectMessageDTO,
+  type GuestPassDTO,
   type InvitationDTO,
+  type LeaveRequestDTO,
   type MembershipDTO,
   type RoleDTO,
+  type RoomBookingDTO,
   type RoomDTO,
   type RoomMessageDTO,
   type RoomPermissionDTO,
+  type StandupEntryDTO,
   type UserProfileDTO,
 } from '@vo/shared';
 
@@ -49,6 +67,31 @@ export function resolveAttendanceSettings(
       typeof raw?.promptOnFirstRoomJoin === 'boolean'
         ? raw.promptOnFirstRoomJoin
         : DEFAULT_ATTENDANCE_SETTINGS.promptOnFirstRoomJoin,
+    weekOffDays: Array.isArray(raw?.weekOffDays)
+      ? raw.weekOffDays
+      : [...(DEFAULT_ATTENDANCE_SETTINGS.weekOffDays ?? [0, 6])],
+  };
+}
+
+export function resolveIntegrationsSettings(
+  raw?: Partial<CompanyIntegrationsSettings> | null,
+): CompanyIntegrationsSettings {
+  return {
+    slackWebhookUrl: raw?.slackWebhookUrl ?? DEFAULT_INTEGRATIONS_SETTINGS.slackWebhookUrl,
+    teamsWebhookUrl: raw?.teamsWebhookUrl ?? DEFAULT_INTEGRATIONS_SETTINGS.teamsWebhookUrl,
+    notifyAnnouncementsToWebhook:
+      typeof raw?.notifyAnnouncementsToWebhook === 'boolean'
+        ? raw.notifyAnnouncementsToWebhook
+        : DEFAULT_INTEGRATIONS_SETTINGS.notifyAnnouncementsToWebhook,
+    notifyStatusToWebhook:
+      typeof raw?.notifyStatusToWebhook === 'boolean'
+        ? raw.notifyStatusToWebhook
+        : DEFAULT_INTEGRATIONS_SETTINGS.notifyStatusToWebhook,
+    calendarIcsUrl: raw?.calendarIcsUrl ?? DEFAULT_INTEGRATIONS_SETTINGS.calendarIcsUrl,
+    allowScreenShare:
+      typeof raw?.allowScreenShare === 'boolean'
+        ? raw.allowScreenShare
+        : DEFAULT_INTEGRATIONS_SETTINGS.allowScreenShare,
   };
 }
 
@@ -66,6 +109,7 @@ export function serializeCompany(doc: CompanyDoc): CompanyDTO {
       allowAdminBypassRestricted: doc.settings.allowAdminBypassRestricted,
       defaultChatRetentionDays: doc.settings.defaultChatRetentionDays ?? null,
       attendance: resolveAttendanceSettings(doc.settings.attendance),
+      integrations: resolveIntegrationsSettings(doc.settings.integrations),
     },
     plan: doc.plan,
     createdAt: doc.createdAt.toISOString(),
@@ -286,5 +330,153 @@ export function serializeAttendanceRecord(
         }
       : null,
     ...(member ? { member } : {}),
+  };
+}
+
+export function serializeLeaveRequest(
+  doc: LeaveRequestDoc,
+  member?: LeaveRequestDTO['member'],
+): LeaveRequestDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    type: doc.type,
+    startDate: doc.startDate,
+    endDate: doc.endDate,
+    daysCount: doc.daysCount,
+    reason: doc.reason,
+    status: doc.status,
+    reviewedByMembershipId: doc.reviewedByMembershipId
+      ? doc.reviewedByMembershipId.toString()
+      : null,
+    reviewedByName: doc.reviewedByName ?? null,
+    reviewedAt: doc.reviewedAt ? doc.reviewedAt.toISOString() : null,
+    reviewNote: doc.reviewNote ?? null,
+    createdAt: doc.createdAt.toISOString(),
+    ...(member ? { member } : {}),
+  };
+}
+
+export function serializeCompanyHoliday(doc: CompanyHolidayDoc): CompanyHolidayDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    date: doc.date,
+    name: doc.name,
+    isOptional: Boolean(doc.isOptional),
+  };
+}
+
+export function serializeDirectMessage(doc: DirectMessageDoc): DirectMessageDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    pairKey: doc.pairKey,
+    senderMembershipId: doc.senderMembershipId.toString(),
+    recipientMembershipId: doc.recipientMembershipId.toString(),
+    senderName: doc.senderName,
+    senderAvatarUrl: doc.senderAvatarUrl ?? null,
+    content: doc.deletedAt ? 'Message deleted' : doc.content,
+    readAt: doc.readAt ? doc.readAt.toISOString() : null,
+    deletedAt: doc.deletedAt ? doc.deletedAt.toISOString() : null,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function serializeAnnouncement(doc: AnnouncementDoc): AnnouncementDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    authorMembershipId: doc.authorMembershipId.toString(),
+    authorName: doc.authorName,
+    authorRoleName: doc.authorRoleName,
+    title: doc.title,
+    body: doc.body,
+    priority: doc.priority,
+    pinned: Boolean(doc.pinned),
+    expiresAt: doc.expiresAt ? doc.expiresAt.toISOString() : null,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function serializeStandupEntry(
+  doc: StandupEntryDoc,
+  member?: StandupEntryDTO['member'],
+): StandupEntryDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    membershipId: doc.membershipId.toString(),
+    date: doc.date,
+    planToday: doc.planToday ?? '',
+    completedSummary: doc.completedSummary ?? '',
+    blockers: doc.blockers ?? '',
+    tasks: (doc.tasks ?? []).map((t) => ({
+      id: t.id,
+      title: t.title,
+      done: Boolean(t.done),
+    })),
+    updatedAt: doc.updatedAt.toISOString(),
+    ...(member ? { member } : {}),
+  };
+}
+
+export function serializeRoomBooking(
+  doc: RoomBookingDoc,
+  roomName?: string,
+): RoomBookingDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    roomId: doc.roomId.toString(),
+    roomName,
+    title: doc.title,
+    organizerMembershipId: doc.organizerMembershipId
+      ? doc.organizerMembershipId.toString()
+      : null,
+    organizerName: doc.organizerName,
+    startsAt: doc.startsAt.toISOString(),
+    endsAt: doc.endsAt.toISOString(),
+    source: doc.source,
+    externalEventId: doc.externalEventId ?? null,
+  };
+}
+
+export function serializeGuestPass(
+  doc: GuestPassDoc,
+  inviteUrl?: string,
+  roomName?: string,
+): GuestPassDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    roomId: doc.roomId.toString(),
+    roomName,
+    label: doc.label,
+    requiresApproval: Boolean(doc.requiresApproval),
+    maxUses: doc.maxUses,
+    usedCount: doc.usedCount,
+    expiresAt: doc.expiresAt.toISOString(),
+    isRevoked: Boolean(doc.isRevoked),
+    createdAt: doc.createdAt.toISOString(),
+    inviteUrl,
+  };
+}
+
+export function serializeAuditLog(
+  doc: AuditLogDoc,
+  actorName: string | null = null,
+): AuditLogDTO {
+  return {
+    id: doc._id.toString(),
+    companyId: doc.companyId.toString(),
+    actorMembershipId: doc.actorMembershipId ? doc.actorMembershipId.toString() : null,
+    actorName,
+    action: doc.action,
+    targetType: doc.targetType,
+    targetId: doc.targetId,
+    metadata: doc.metadata ?? {},
+    createdAt: doc.createdAt.toISOString(),
   };
 }

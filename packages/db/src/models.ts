@@ -5,15 +5,22 @@ import type {
   CompanySettings,
   EmployeeStatus,
   HumanAvatarConfig,
+  LeaveStatus,
+  LeaveType,
   PermissionTargetType,
   RoomAccessType,
   RoomChatConfig,
   RoomFloorLayout,
   RoomType,
   RoomZone,
+  StandupTaskItemDTO,
   WorkspacePermissions,
 } from '@vo/shared';
-import { DEFAULT_ATTENDANCE_SETTINGS, DEFAULT_COMPANY_SETTINGS } from '@vo/shared';
+import {
+  DEFAULT_ATTENDANCE_SETTINGS,
+  DEFAULT_COMPANY_SETTINGS,
+  DEFAULT_INTEGRATIONS_SETTINGS,
+} from '@vo/shared';
 import { tenantIsolationPlugin } from './tenantPlugin.js';
 
 // ---------------------------------------------------------------------------
@@ -84,6 +91,36 @@ const companySchema = new Schema<CompanyDoc>(
         promptOnFirstRoomJoin: {
           type: Boolean,
           default: DEFAULT_ATTENDANCE_SETTINGS.promptOnFirstRoomJoin,
+        },
+        weekOffDays: {
+          type: [Number],
+          default: () => [...(DEFAULT_ATTENDANCE_SETTINGS.weekOffDays ?? [0, 6])],
+        },
+      },
+      integrations: {
+        slackWebhookUrl: {
+          type: String,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.slackWebhookUrl,
+        },
+        teamsWebhookUrl: {
+          type: String,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.teamsWebhookUrl,
+        },
+        notifyAnnouncementsToWebhook: {
+          type: Boolean,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.notifyAnnouncementsToWebhook,
+        },
+        notifyStatusToWebhook: {
+          type: Boolean,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.notifyStatusToWebhook,
+        },
+        calendarIcsUrl: {
+          type: String,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.calendarIcsUrl,
+        },
+        allowScreenShare: {
+          type: Boolean,
+          default: DEFAULT_INTEGRATIONS_SETTINGS.allowScreenShare,
         },
       },
     },
@@ -538,7 +575,7 @@ const attendanceRecordSchema = new Schema<AttendanceRecordDoc>(
     breakMinutes: { type: Number, default: 0 },
     status: {
       type: String,
-      enum: ['PRESENT', 'LATE', 'HALF_DAY', 'ABSENT'],
+      enum: ['PRESENT', 'LATE', 'HALF_DAY', 'ABSENT', 'ON_LEAVE', 'HOLIDAY', 'WEEK_OFF'],
       default: 'PRESENT',
     },
     missedClockOut: { type: Boolean, default: false },
@@ -577,6 +614,269 @@ attendanceRecordSchema.index({ companyId: 1, date: -1 });
 attendanceRecordSchema.index({ companyId: 1, checkOutAt: 1, lastSeenAt: 1 });
 attendanceRecordSchema.plugin(tenantIsolationPlugin);
 
+// ---------------------------------------------------------------------------
+// 12. LeaveRequest (Tenant-Scoped — Integrated with Attendance)
+// ---------------------------------------------------------------------------
+export interface LeaveRequestDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  daysCount: number;
+  reason: string;
+  status: LeaveStatus;
+  reviewedByMembershipId: Types.ObjectId | null;
+  reviewedByName: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const leaveRequestSchema = new Schema<LeaveRequestDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    type: {
+      type: String,
+      enum: ['CASUAL', 'SICK', 'EARNED', 'WFH', 'UNPAID'],
+      default: 'CASUAL',
+    },
+    startDate: { type: String, required: true, trim: true },
+    endDate: { type: String, required: true, trim: true },
+    daysCount: { type: Number, required: true, min: 1 },
+    reason: { type: String, required: true, trim: true },
+    status: {
+      type: String,
+      enum: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'],
+      default: 'PENDING',
+    },
+    reviewedByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    reviewedByName: { type: String, default: null },
+    reviewedAt: { type: Date, default: null },
+    reviewNote: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'leave_requests' },
+);
+leaveRequestSchema.index({ companyId: 1, startDate: 1, endDate: 1 });
+leaveRequestSchema.index({ companyId: 1, membershipId: 1, createdAt: -1 });
+leaveRequestSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 13. CompanyHoliday (Tenant-Scoped Public Holidays)
+// ---------------------------------------------------------------------------
+export interface CompanyHolidayDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  date: string; // YYYY-MM-DD
+  name: string;
+  isOptional: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const companyHolidaySchema = new Schema<CompanyHolidayDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    date: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    isOptional: { type: Boolean, default: false },
+  },
+  { timestamps: true, collection: 'company_holidays' },
+);
+companyHolidaySchema.index({ companyId: 1, date: 1 }, { unique: true });
+companyHolidaySchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 14. DirectMessage (1:1 Employee Direct Messaging — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface DirectMessageDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  pairKey: string; // sorted `${minId}:${maxId}`
+  senderMembershipId: Types.ObjectId;
+  recipientMembershipId: Types.ObjectId;
+  senderName: string;
+  senderAvatarUrl: string | null;
+  content: string;
+  readAt: Date | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const directMessageSchema = new Schema<DirectMessageDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    pairKey: { type: String, required: true, index: true },
+    senderMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    recipientMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    senderName: { type: String, required: true },
+    senderAvatarUrl: { type: String, default: null },
+    content: { type: String, required: true, trim: true },
+    readAt: { type: Date, default: null },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'direct_messages' },
+);
+directMessageSchema.index({ companyId: 1, pairKey: 1, createdAt: -1 });
+directMessageSchema.index({ companyId: 1, recipientMembershipId: 1, readAt: 1 });
+directMessageSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 15. Announcement (Company Notice Board — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface AnnouncementDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  authorMembershipId: Types.ObjectId;
+  authorName: string;
+  authorRoleName: string;
+  title: string;
+  body: string;
+  priority: 'INFO' | 'IMPORTANT' | 'URGENT';
+  pinned: boolean;
+  expiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const announcementSchema = new Schema<AnnouncementDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    authorMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    authorName: { type: String, required: true },
+    authorRoleName: { type: String, default: 'Admin' },
+    title: { type: String, required: true, trim: true },
+    body: { type: String, required: true, trim: true },
+    priority: { type: String, enum: ['INFO', 'IMPORTANT', 'URGENT'], default: 'INFO' },
+    pinned: { type: Boolean, default: true },
+    expiresAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'announcements' },
+);
+announcementSchema.index({ companyId: 1, pinned: -1, createdAt: -1 });
+announcementSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+announcementSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 16. StandupEntry (Daily Standup & Quick Tasks — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface StandupEntryDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  date: string; // YYYY-MM-DD
+  planToday: string;
+  completedSummary: string;
+  blockers: string;
+  tasks: StandupTaskItemDTO[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const standupEntrySchema = new Schema<StandupEntryDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    date: { type: String, required: true, trim: true },
+    planToday: { type: String, default: '', trim: true },
+    completedSummary: { type: String, default: '', trim: true },
+    blockers: { type: String, default: '', trim: true },
+    tasks: [
+      {
+        id: { type: String, required: true },
+        title: { type: String, required: true, trim: true },
+        done: { type: Boolean, default: false },
+      },
+    ],
+  },
+  { timestamps: true, collection: 'standup_entries' },
+);
+standupEntrySchema.index({ companyId: 1, membershipId: 1, date: 1 }, { unique: true });
+standupEntrySchema.index({ companyId: 1, date: -1 });
+standupEntrySchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 17. RoomBooking (Native + Google/Outlook ICS Room Schedule — Tenant-Scoped)
+// ---------------------------------------------------------------------------
+export interface RoomBookingDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  roomId: Types.ObjectId;
+  title: string;
+  organizerMembershipId: Types.ObjectId | null;
+  organizerName: string;
+  startsAt: Date;
+  endsAt: Date;
+  source: 'NATIVE' | 'GOOGLE_ICS' | 'OUTLOOK_ICS';
+  externalEventId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const roomBookingSchema = new Schema<RoomBookingDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    roomId: { type: Schema.Types.ObjectId, ref: 'Room', required: true, index: true },
+    title: { type: String, required: true, trim: true },
+    organizerMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    organizerName: { type: String, required: true },
+    startsAt: { type: Date, required: true },
+    endsAt: { type: Date, required: true },
+    source: {
+      type: String,
+      enum: ['NATIVE', 'GOOGLE_ICS', 'OUTLOOK_ICS'],
+      default: 'NATIVE',
+    },
+    externalEventId: { type: String, default: null },
+  },
+  { timestamps: true, collection: 'room_bookings' },
+);
+roomBookingSchema.index({ companyId: 1, roomId: 1, startsAt: 1 });
+roomBookingSchema.index({ companyId: 1, endsAt: 1 });
+roomBookingSchema.plugin(tenantIsolationPlugin);
+
+// ---------------------------------------------------------------------------
+// 18. GuestPass (Zero-Signup External Client / Interviewee Room Links)
+// ---------------------------------------------------------------------------
+export interface GuestPassDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  roomId: Types.ObjectId;
+  tokenHash: string;
+  label: string;
+  createdByMembershipId: Types.ObjectId;
+  requiresApproval: boolean;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: Date;
+  isRevoked: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const guestPassSchema = new Schema<GuestPassDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    roomId: { type: Schema.Types.ObjectId, ref: 'Room', required: true, index: true },
+    tokenHash: { type: String, required: true, unique: true },
+    label: { type: String, default: 'External Guest', trim: true },
+    createdByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true },
+    requiresApproval: { type: Boolean, default: true },
+    maxUses: { type: Number, default: 5, min: 1 },
+    usedCount: { type: Number, default: 0, min: 0 },
+    expiresAt: { type: Date, required: true },
+    isRevoked: { type: Boolean, default: false },
+  },
+  { timestamps: true, collection: 'guest_passes' },
+);
+guestPassSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+guestPassSchema.index({ companyId: 1, roomId: 1, createdAt: -1 });
+guestPassSchema.plugin(tenantIsolationPlugin);
+
 // Helper to prevent Next.js HMR OverwriteModelError
 function getOrCreateModel<T>(name: string, schema: Schema<T>): Model<T> {
   return (mongoose.models[name] as Model<T> | undefined) ?? mongoose.model<T>(name, schema);
@@ -599,3 +899,28 @@ export const AttendanceRecordModel = getOrCreateModel<AttendanceRecordDoc>(
   'AttendanceRecord',
   attendanceRecordSchema,
 );
+export const LeaveRequestModel = getOrCreateModel<LeaveRequestDoc>(
+  'LeaveRequest',
+  leaveRequestSchema,
+);
+export const CompanyHolidayModel = getOrCreateModel<CompanyHolidayDoc>(
+  'CompanyHoliday',
+  companyHolidaySchema,
+);
+export const DirectMessageModel = getOrCreateModel<DirectMessageDoc>(
+  'DirectMessage',
+  directMessageSchema,
+);
+export const AnnouncementModel = getOrCreateModel<AnnouncementDoc>(
+  'Announcement',
+  announcementSchema,
+);
+export const StandupEntryModel = getOrCreateModel<StandupEntryDoc>(
+  'StandupEntry',
+  standupEntrySchema,
+);
+export const RoomBookingModel = getOrCreateModel<RoomBookingDoc>(
+  'RoomBooking',
+  roomBookingSchema,
+);
+export const GuestPassModel = getOrCreateModel<GuestPassDoc>('GuestPass', guestPassSchema);

@@ -11,8 +11,10 @@ import {
   Clock,
   Copy,
   DoorOpen,
+  FileText,
   FolderKanban,
   KeyRound,
+  Plug,
   Plus,
   Settings,
   Shield,
@@ -39,6 +41,10 @@ import { Avatar } from '@/components/Avatar';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
 import { AdminAttendancePanel } from './AdminAttendancePanel';
+import {
+  AdminAuditLogsPanel,
+  AdminIntegrationsPanel,
+} from './AdminIntegrationsAuditPanel';
 
 type AdminTab =
   | 'overview'
@@ -48,6 +54,8 @@ type AdminTab =
   | 'permissions'
   | 'roles'
   | 'departments'
+  | 'integrations'
+  | 'audit'
   | 'settings';
 
 interface AdminDashboardClientProps {
@@ -748,6 +756,8 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 { id: 'permissions', label: 'Access Matrix', icon: KeyRound },
                 { id: 'roles', label: 'Custom Roles', icon: Shield },
                 { id: 'departments', label: 'Departments', icon: FolderKanban },
+                { id: 'integrations', label: 'Integrations', icon: Plug },
+                { id: 'audit', label: 'Audit Logs', icon: FileText },
                 { id: 'settings', label: 'Office Settings', icon: Settings },
               ] as const
             ).map((item) => {
@@ -1701,6 +1711,18 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
               </div>
             </div>
           )}
+
+          {/* TAB: INTEGRATIONS (SLACK, TEAMS, CALENDAR, SCREEN SHARE) */}
+          {tab === 'integrations' && (
+            <AdminIntegrationsPanel
+              company={company}
+              onCompanyUpdated={(updated) => setCompany(updated)}
+              onFlash={flash}
+            />
+          )}
+
+          {/* TAB: AUDIT LOGS */}
+          {tab === 'audit' && <AdminAuditLogsPanel />}
 
           {/* TAB 7: OFFICE SETTINGS */}
           {tab === 'settings' && (
