@@ -171,6 +171,39 @@ export const updateMemberSchema = z.object({
   statusState: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
 });
 
+export const attendanceSettingsSchema = z.object({
+  shiftStartTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Shift start must be in HH:mm 24-hour format')
+    .optional(),
+  shiftEndTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Shift end must be in HH:mm 24-hour format')
+    .optional(),
+  graceMinutes: z.number().int().min(0).max(120).optional(),
+  halfDayThresholdMinutes: z.number().int().min(60).max(600).optional(),
+  autoCheckoutMinutes: z.number().int().min(10).max(120).optional(),
+  timezone: z.string().trim().min(2).max(64).optional(),
+  promptOnFirstRoomJoin: z.boolean().optional(),
+});
+
+export const regularizeAttendanceSchema = z.object({
+  recordId: z.string().min(1).optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+    .optional(),
+  requestedCheckInAt: z.string().datetime().nullable().optional(),
+  requestedCheckOutAt: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(3, 'Please provide a short reason').max(300),
+});
+
+export const reviewRegularizationSchema = z.object({
+  recordId: z.string().min(1),
+  decision: z.enum(['APPROVE', 'REJECT']),
+  reviewNote: z.string().trim().max(240).optional().default(''),
+});
+
 export const updateCompanySettingsSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   logoUrl: z.string().trim().url().max(512).nullable().optional(),
@@ -182,6 +215,7 @@ export const updateCompanySettingsSchema = z.object({
       largeRoomThreshold: z.number().int().min(2).max(50).optional(),
       allowAdminBypassRestricted: z.boolean().optional(),
       defaultChatRetentionDays: z.number().int().min(1).max(365).nullable().optional(),
+      attendance: attendanceSettingsSchema.optional(),
     })
     .optional(),
 });

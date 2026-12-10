@@ -14,6 +14,7 @@ import {
 import { computeChatVisibleFrom } from '@vo/rbac';
 import type { EmployeeStatus, PresenceStateDTO, RoomEnterResult } from '@vo/shared';
 import { resolveLoadedRoomAccess } from '@/lib/accessEvaluator';
+import { syncAttendanceBreakState } from '@/lib/attendance';
 import { resolveAuthClaims } from '@/lib/auth';
 import { formatAudioRoomName, mintAudioRoomToken } from '@/lib/livekitServer';
 import {
@@ -208,11 +209,24 @@ export async function POST(request: NextRequest) {
       msgQuery.createdAt = { $gte: chatVisibleFrom };
     }
 
-    // Roundtrip 3: Pipelined presence write+publish+pass revoke, chat history fetch, and LiveKit token in parallel
-    const [, , messageDocs, lkToken] = await Promise.all([
+    // Roundtrip 3: Pipelined presence write+publish+pass revoke, auto-break sync, chat history fetch, and LiveKit token in parallel
+    const [, , , messageDocs, lkToken] = await Promise.all([
       upsertPresenceAndPublish(companyId, updatedPresence, {
         revokeKnockPassRoomId:
           previousRoomId && previousRoomId !== roomId ? previousRoomId : null,
+      }),
+      syncAttendanceBreakState({
+        companyId,
+        membershipId,
+        isBreak: isBreakRoom,
+        reason:
+          room.type === 'VERANDA'
+            ? 'VERANDA'
+            : room.type === 'CANTEEN'
+              ? 'CANTEEN'
+              : undefined,
+        company,
+        now,
       }),
       decision.entryMode === 'KNOCK_GUEST'
         ? markKnockPassEntered(companyId, roomId, membershipId)

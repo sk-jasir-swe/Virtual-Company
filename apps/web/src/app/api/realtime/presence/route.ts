@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { employeeStatusSchema, type PresenceStateDTO } from '@vo/shared';
+import { syncAttendanceBreakState } from '@/lib/attendance';
 import { resolveAuthClaims } from '@/lib/auth';
 import { getPresence, upsertPresenceAndPublish } from '@/lib/realtimeState';
 
@@ -46,7 +47,18 @@ export async function POST(request: NextRequest) {
     isSpeaking: nextMuted ? false : (patch.isSpeaking ?? current.isSpeaking),
   };
 
-  await upsertPresenceAndPublish(companyId, updated);
+  const statusChanged = patch.status !== undefined && patch.status !== 'OFFLINE';
+  await Promise.all([
+    upsertPresenceAndPublish(companyId, updated),
+    statusChanged
+      ? syncAttendanceBreakState({
+          companyId,
+          membershipId,
+          isBreak: patch.status === 'ON_BREAK',
+          reason: patch.status === 'ON_BREAK' ? 'MANUAL_BREAK' : undefined,
+        })
+      : Promise.resolve(),
+  ]);
 
   return NextResponse.json({ ok: true, member: updated });
 }

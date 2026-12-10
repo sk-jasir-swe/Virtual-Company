@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import {
   ChevronUp,
+  Clock,
+  Coffee,
   CornerUpLeft,
   Headphones,
+  LogIn,
   LogOut,
   Mic,
   MicOff,
@@ -12,9 +15,10 @@ import {
   User,
   VolumeX,
 } from 'lucide-react';
-import type { EmployeeStatus, RoomDTO } from '@vo/shared';
+import type { AttendanceRecordDTO, EmployeeStatus, RoomDTO } from '@vo/shared';
 import type { AudioConnectionStatus, AudioDeviceOption } from '@/lib/audioEngine';
 import { cn, STATUS_META } from '@/lib/cn';
+import { formatDurationCompact } from './AttendanceModal';
 
 interface AudioPresenceDockProps {
   currentRoom: RoomDTO | null;
@@ -37,6 +41,13 @@ interface AudioPresenceDockProps {
   onReturnToWorkRoom: (roomId: string) => void;
   onLeaveRoom: () => void;
   onOpenProfile: () => void;
+  attendanceToday?: AttendanceRecordDTO | null;
+  attendanceWorkMinutes?: number;
+  attendanceOnBreak?: boolean;
+  missedClockOutCount?: number;
+  onClockIn?: () => void;
+  onClockOut?: () => void;
+  onOpenAttendance?: () => void;
 }
 
 const SELECTABLE_STATUSES: EmployeeStatus[] = [
@@ -68,6 +79,13 @@ export function AudioPresenceDock({
   onReturnToWorkRoom,
   onLeaveRoom,
   onOpenProfile,
+  attendanceToday,
+  attendanceWorkMinutes = 0,
+  attendanceOnBreak = false,
+  missedClockOutCount = 0,
+  onClockIn,
+  onClockOut,
+  onOpenAttendance,
 }: AudioPresenceDockProps) {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
@@ -252,8 +270,63 @@ export function AudioPresenceDock({
         </div>
       </div>
 
-      {/* Right: Profile & Leave Room */}
+      {/* Right: Attendance Clock In/Out, Profile & Leave Room */}
       <div className="flex items-center gap-2">
+        {onOpenAttendance && onClockIn && onClockOut && (
+          <div className="inline-flex items-center rounded-md border border-paper-300 bg-paper-50 overflow-hidden">
+            <button
+              type="button"
+              onClick={onOpenAttendance}
+              title="View Attendance & Break Log"
+              className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-200 transition-colors"
+            >
+              {attendanceOnBreak ? (
+                <Coffee className="h-3.5 w-3.5 text-studio-amber" />
+              ) : (
+                <Clock
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    attendanceToday?.isClockedIn ? 'text-studio-emerald' : 'text-ink-400',
+                  )}
+                />
+              )}
+              <span className="font-mono text-[11px]">
+                {attendanceToday?.checkInAt
+                  ? formatDurationCompact(attendanceWorkMinutes)
+                  : 'Attendance'}
+              </span>
+              {missedClockOutCount > 0 && (
+                <span
+                  title={`${missedClockOutCount} missed clock-out to regularize`}
+                  className="h-2 w-2 rounded-full bg-studio-amber"
+                />
+              )}
+            </button>
+
+            {attendanceToday?.isClockedIn ? (
+              <button
+                type="button"
+                onClick={onClockOut}
+                title="Clock Out for today"
+                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#FBEFED] px-2.5 py-1.5 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] transition-colors"
+              >
+                <LogOut className="h-3 w-3" />
+                <span className="hidden sm:inline">Clock Out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClockIn}
+                title={attendanceToday?.checkOutAt ? 'Resume today shift' : 'Clock In for today'}
+                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#2F8F5B] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B] transition-colors"
+              >
+                <LogIn className="h-3 w-3" />
+                <span>{attendanceToday?.checkOutAt ? 'Resume' : 'Clock In'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={onOpenProfile}

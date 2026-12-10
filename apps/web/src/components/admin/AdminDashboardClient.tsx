@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  Clock,
   Copy,
   DoorOpen,
   FolderKanban,
@@ -37,9 +38,11 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
+import { AdminAttendancePanel } from './AdminAttendancePanel';
 
 type AdminTab =
   | 'overview'
+  | 'attendance'
   | 'employees'
   | 'rooms'
   | 'permissions'
@@ -74,6 +77,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const [permissions, setPermissions] = useState<RoomPermissionDTO[]>([]);
   const [realtimeToken, setRealtimeToken] = useState<string | null>(null);
   const [livePresence, setLivePresence] = useState<PresenceStateDTO[]>([]);
+  const [attendanceRefreshSignal, setAttendanceRefreshSignal] = useState(0);
 
   // Invite Form State
   const [inviteEmail, setInviteEmail] = useState('');
@@ -231,6 +235,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       } catch {
         // ignore
       }
+    });
+
+    es.addEventListener('attendance:updated', () => {
+      setAttendanceRefreshSignal((n) => n + 1);
     });
 
     return () => {
@@ -734,6 +742,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
             {(
               [
                 { id: 'overview', label: 'Live Occupancy', icon: Activity },
+                { id: 'attendance', label: 'Attendance', icon: Clock },
                 { id: 'employees', label: 'Employees & Invites', icon: Users },
                 { id: 'rooms', label: 'Office Rooms', icon: DoorOpen },
                 { id: 'permissions', label: 'Access Matrix', icon: KeyRound },
@@ -765,6 +774,16 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
 
         {/* Main Content Column */}
         <main className="md:col-span-9 lg:col-span-10 space-y-6">
+          {/* TAB: ATTENDANCE (LIVE DAILY SHEET, MONTHLY REPORT, CSV EXPORT & SHIFT POLICY) */}
+          {tab === 'attendance' && (
+            <AdminAttendancePanel
+              company={company}
+              refreshSignal={attendanceRefreshSignal}
+              onCompanyUpdated={(updated) => setCompany(updated)}
+              onFlash={flash}
+            />
+          )}
+
           {/* TAB 1: LIVE OCCUPANCY OVERVIEW */}
           {tab === 'overview' && (
             <div className="space-y-5">

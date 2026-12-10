@@ -1,5 +1,7 @@
 import mongoose, { Schema, type Document, type Model, type Types } from 'mongoose';
 import type {
+  AttendanceBreakReason,
+  AttendanceStatus,
   CompanySettings,
   EmployeeStatus,
   HumanAvatarConfig,
@@ -11,7 +13,7 @@ import type {
   RoomZone,
   WorkspacePermissions,
 } from '@vo/shared';
-import { DEFAULT_COMPANY_SETTINGS } from '@vo/shared';
+import { DEFAULT_ATTENDANCE_SETTINGS, DEFAULT_COMPANY_SETTINGS } from '@vo/shared';
 import { tenantIsolationPlugin } from './tenantPlugin.js';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +55,36 @@ const companySchema = new Schema<CompanyDoc>(
       defaultChatRetentionDays: {
         type: Number,
         default: DEFAULT_COMPANY_SETTINGS.defaultChatRetentionDays,
+      },
+      attendance: {
+        shiftStartTime: {
+          type: String,
+          default: DEFAULT_ATTENDANCE_SETTINGS.shiftStartTime,
+        },
+        shiftEndTime: {
+          type: String,
+          default: DEFAULT_ATTENDANCE_SETTINGS.shiftEndTime,
+        },
+        graceMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.graceMinutes,
+        },
+        halfDayThresholdMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.halfDayThresholdMinutes,
+        },
+        autoCheckoutMinutes: {
+          type: Number,
+          default: DEFAULT_ATTENDANCE_SETTINGS.autoCheckoutMinutes,
+        },
+        timezone: {
+          type: String,
+          default: DEFAULT_ATTENDANCE_SETTINGS.timezone,
+        },
+        promptOnFirstRoomJoin: {
+          type: Boolean,
+          default: DEFAULT_ATTENDANCE_SETTINGS.promptOnFirstRoomJoin,
+        },
       },
     },
     plan: { type: String, enum: ['FREE', 'PRO', 'ENTERPRISE'], default: 'FREE' },
@@ -453,6 +485,98 @@ const auditLogSchema = new Schema<AuditLogDoc>(
 auditLogSchema.index({ companyId: 1, createdAt: -1 });
 auditLogSchema.plugin(tenantIsolationPlugin);
 
+// ---------------------------------------------------------------------------
+// 11. AttendanceRecord (Tenant-Scoped — 1 record per employee per day)
+// ---------------------------------------------------------------------------
+export interface AttendanceBreakSubdoc {
+  startedAt: Date;
+  endedAt: Date | null;
+  reason: AttendanceBreakReason;
+  durationMinutes: number;
+}
+
+export interface AttendanceRegularizationSubdoc {
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedCheckInAt: Date | null;
+  requestedCheckOutAt: Date | null;
+  reason: string;
+  requestedAt: Date;
+  reviewedByMembershipId: Types.ObjectId | null;
+  reviewedByName: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
+}
+
+export interface AttendanceRecordDoc extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  membershipId: Types.ObjectId;
+  date: string; // YYYY-MM-DD in company attendance timezone
+  checkInAt: Date | null;
+  checkOutAt: Date | null;
+  lastSeenAt: Date | null;
+  workMinutes: number;
+  breakMinutes: number;
+  status: AttendanceStatus;
+  missedClockOut: boolean;
+  autoClosedAt: Date | null;
+  breaks: AttendanceBreakSubdoc[];
+  regularization: AttendanceRegularizationSubdoc | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const attendanceRecordSchema = new Schema<AttendanceRecordDoc>(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: 'Company', required: true, index: true },
+    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', required: true, index: true },
+    date: { type: String, required: true, trim: true }, // YYYY-MM-DD
+    checkInAt: { type: Date, default: null },
+    checkOutAt: { type: Date, default: null },
+    lastSeenAt: { type: Date, default: null },
+    workMinutes: { type: Number, default: 0 },
+    breakMinutes: { type: Number, default: 0 },
+    status: {
+      type: String,
+      enum: ['PRESENT', 'LATE', 'HALF_DAY', 'ABSENT'],
+      default: 'PRESENT',
+    },
+    missedClockOut: { type: Boolean, default: false },
+    autoClosedAt: { type: Date, default: null },
+    breaks: [
+      {
+        startedAt: { type: Date, required: true },
+        endedAt: { type: Date, default: null },
+        reason: {
+          type: String,
+          enum: ['VERANDA', 'CANTEEN', 'MANUAL_BREAK'],
+          default: 'MANUAL_BREAK',
+        },
+        durationMinutes: { type: Number, default: 0 },
+      },
+    ],
+    regularization: {
+      type: {
+        status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], required: true },
+        requestedCheckInAt: { type: Date, default: null },
+        requestedCheckOutAt: { type: Date, default: null },
+        reason: { type: String, required: true, trim: true },
+        requestedAt: { type: Date, required: true },
+        reviewedByMembershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+        reviewedByName: { type: String, default: null },
+        reviewedAt: { type: Date, default: null },
+        reviewNote: { type: String, default: null },
+      },
+      default: null,
+    },
+  },
+  { timestamps: true, collection: 'attendance_records' },
+);
+attendanceRecordSchema.index({ companyId: 1, membershipId: 1, date: 1 }, { unique: true });
+attendanceRecordSchema.index({ companyId: 1, date: -1 });
+attendanceRecordSchema.index({ companyId: 1, checkOutAt: 1, lastSeenAt: 1 });
+attendanceRecordSchema.plugin(tenantIsolationPlugin);
+
 // Helper to prevent Next.js HMR OverwriteModelError
 function getOrCreateModel<T>(name: string, schema: Schema<T>): Model<T> {
   return (mongoose.models[name] as Model<T> | undefined) ?? mongoose.model<T>(name, schema);
@@ -471,3 +595,7 @@ export const RoomPermissionModel = getOrCreateModel<RoomPermissionDoc>(
 export const RoomMessageModel = getOrCreateModel<RoomMessageDoc>('RoomMessage', roomMessageSchema);
 export const InvitationModel = getOrCreateModel<InvitationDoc>('Invitation', invitationSchema);
 export const AuditLogModel = getOrCreateModel<AuditLogDoc>('AuditLog', auditLogSchema);
+export const AttendanceRecordModel = getOrCreateModel<AttendanceRecordDoc>(
+  'AttendanceRecord',
+  attendanceRecordSchema,
+);

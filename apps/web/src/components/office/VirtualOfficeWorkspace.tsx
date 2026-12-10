@@ -7,9 +7,11 @@ import { useRouter } from 'next/navigation';
 import {
   Box,
   Building2,
+  Clock,
   Coffee,
   DoorOpen,
   LayoutGrid,
+  LogIn,
   LogOut,
   MessageSquare,
   Plus,
@@ -20,14 +22,17 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import type {
-  EmployeeStatus,
-  KnockActionResult,
-  KnockRequestDTO,
-  PresenceStateDTO,
-  RoomDTO,
-  RoomEnterResult,
-  RoomMessageDTO,
+import {
+  DEFAULT_ATTENDANCE_SETTINGS,
+  type AttendanceRecordDTO,
+  type AttendanceSettings,
+  type EmployeeStatus,
+  type KnockActionResult,
+  type KnockRequestDTO,
+  type PresenceStateDTO,
+  type RoomDTO,
+  type RoomEnterResult,
+  type RoomMessageDTO,
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
 import { VirtualOfficeAudioEngine, type AudioDeviceOption } from '@/lib/audioEngine';
@@ -41,6 +46,11 @@ import {
 } from '@/lib/soundEffects';
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
+import {
+  AttendanceModal,
+  computeLiveAttendanceMinutes,
+  formatDurationCompact,
+} from './AttendanceModal';
 import { AudioPresenceDock } from './AudioPresenceDock';
 import { CreateRoomModal } from './CreateRoomModal';
 import { EmployeeDirectoryDrawer } from './EmployeeDirectoryDrawer';
@@ -96,6 +106,192 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [outputDevices, setOutputDevices] = useState<AudioDeviceOption[]>([]);
   const [selectedInputId, setSelectedInputId] = useState('');
   const [selectedOutputId, setSelectedOutputId] = useState('');
+
+  // Attendance state (1-click Clock In/Out, auto-breaks, missed clock-out alerts & regularization)
+  const [attendanceOpen, setAttendanceOpen] = useState(false);
+  const [attendanceLoaded, setAttendanceLoaded] = useState(false);
+  const [attendanceToday, setAttendanceToday] = useState<AttendanceRecordDTO | null>(null);
+  const [attendanceRecent, setAttendanceRecent] = useState<AttendanceRecordDTO[]>([]);
+  const [attendanceSettings, setAttendanceSettings] = useState<AttendanceSettings>(
+    DEFAULT_ATTENDANCE_SETTINGS,
+  );
+  const [attendanceTodayDate, setAttendanceTodayDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [clockInPromptRoomName, setClockInPromptRoomName] = useState<string | null>(null);
+  const [clockInPromptDismissed, setClockInPromptDismissed] = useState(false);
+  const [clockTickMs, setClockTickMs] = useState(() => Date.now());
+
+  const attendanceTodayRef = useRef<AttendanceRecordDTO | null>(null);
+  attendanceTodayRef.current = attendanceToday;
+  const attendanceLoadedRef = useRef(false);
+  attendanceLoadedRef.current = attendanceLoaded;
+  const attendanceSettingsRef = useRef<AttendanceSettings>(attendanceSettings);
+  attendanceSettingsRef.current = attendanceSettings;
+  const clockInPromptDismissedRef = useRef(false);
+  clockInPromptDismissedRef.current = clockInPromptDismissed;
+
+  const upsertAttendanceRecordLocal = useCallback((record: AttendanceRecordDTO) => {
+    setAttendanceRecent((prev) => {
+      const idx = prev.findIndex((r) => r.id === record.id || r.date === record.date);
+      if (idx === -1) return [record, ...prev].sort((a, b) => b.date.localeCompare(a.date));
+      const next = [...prev];
+      next[idx] = record;
+      return next;
+    });
+    setAttendanceToday((prev) => {
+      if (record.date === attendanceTodayDate || prev?.date === record.date) {
+        return record;
+      }
+      return prev;
+    });
+  }, [attendanceTodayDate]);
+
+  const loadAttendance = useCallback(async () => {
+    try {
+      const res = await fetch('/api/attendance/me', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        today: AttendanceRecordDTO | null;
+        recent: AttendanceRecordDTO[];
+        settings: AttendanceSettings;
+        todayDate: string;
+      };
+      setAttendanceToday(data.today ?? null);
+      setAttendanceRecent(data.recent ?? []);
+      if (data.settings) setAttendanceSettings(data.settings);
+      if (data.todayDate) setAttendanceTodayDate(data.todayDate);
+    } catch {
+      // non-fatal
+    } finally {
+      setAttendanceLoaded(true);
+    }
+  }, []);
+
+  const handleClockIn = useCallback(async () => {
+    setClockInPromptRoomName(null);
+    const s = useOfficeStore.getState();
+    const prevToday = attendanceTodayRef.current;
+    const nowIso = new Date().toISOString();
+
+    // Instant optimistic Clock In (0ms)
+    const optimistic: AttendanceRecordDTO = prevToday
+      ? {
+          ...prevToday,
+          checkInAt: prevToday.checkInAt ?? nowIso,
+          checkOutAt: null,
+          lastSeenAt: nowIso,
+          isClockedIn: true,
+          missedClockOut: false,
+          autoClosedAt: null,
+        }
+      : {
+          id: `temp-att-${attendanceTodayDate}`,
+          companyId: s.company?.id ?? '',
+          membershipId: s.membership?.id ?? '',
+          date: attendanceTodayDate,
+          checkInAt: nowIso,
+          checkOutAt: null,
+          lastSeenAt: nowIso,
+          workMinutes: 0,
+          breakMinutes: 0,
+          status: 'PRESENT',
+          isClockedIn: true,
+          isOnBreak: false,
+          missedClockOut: false,
+          autoClosedAt: null,
+          breaks: [],
+          regularization: null,
+        };
+    setAttendanceToday(optimistic);
+    setClockTickMs(Date.now());
+
+    try {
+      const res = await fetch('/api/attendance/clock-in', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.record) {
+        setAttendanceToday(prevToday);
+        s.pushToast({
+          tone: 'error',
+          title: 'Clock in failed',
+          description: data.error ?? 'Could not record clock-in.',
+        });
+        return;
+      }
+      const saved = data.record as AttendanceRecordDTO;
+      setAttendanceToday(saved);
+      setAttendanceRecent((prev) => {
+        const filtered = prev.filter((r) => r.date !== saved.date && r.id !== saved.id);
+        return [saved, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
+      });
+      s.pushToast({
+        tone: 'success',
+        title: prevToday?.checkOutAt ? 'Shift resumed' : 'Clocked in for today',
+        description:
+          saved.status === 'LATE'
+            ? `Marked Late (shift starts ${attendanceSettingsRef.current.shiftStartTime}). Breaks auto-track in Veranda/Canteen.`
+            : 'Work timer started. Breaks auto-track when you visit Veranda or Canteen.',
+      });
+    } catch {
+      setAttendanceToday(prevToday);
+      s.pushToast({
+        tone: 'error',
+        title: 'Clock in failed',
+        description: 'Network error recording clock-in.',
+      });
+    }
+  }, [attendanceTodayDate]);
+
+  const handleClockOut = useCallback(async () => {
+    const s = useOfficeStore.getState();
+    const prevToday = attendanceTodayRef.current;
+    if (!prevToday || !prevToday.isClockedIn) return;
+
+    const nowMs = Date.now();
+    const live = computeLiveAttendanceMinutes(prevToday, nowMs);
+    const optimistic: AttendanceRecordDTO = {
+      ...prevToday,
+      checkOutAt: new Date(nowMs).toISOString(),
+      isClockedIn: false,
+      isOnBreak: false,
+      workMinutes: live.workMinutes,
+      breakMinutes: live.breakMinutes,
+      missedClockOut: false,
+    };
+    setAttendanceToday(optimistic);
+
+    try {
+      const res = await fetch('/api/attendance/clock-out', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.record) {
+        setAttendanceToday(prevToday);
+        s.pushToast({
+          tone: 'error',
+          title: 'Clock out failed',
+          description: data.error ?? 'Could not record clock-out.',
+        });
+        return;
+      }
+      const saved = data.record as AttendanceRecordDTO;
+      setAttendanceToday(saved);
+      setAttendanceRecent((prev) => {
+        const filtered = prev.filter((r) => r.date !== saved.date && r.id !== saved.id);
+        return [saved, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
+      });
+      s.pushToast({
+        tone: 'neutral',
+        title: 'Clocked out',
+        description: `Logged ${formatDurationCompact(saved.workMinutes)} net work (${formatDurationCompact(saved.breakMinutes)} breaks).`,
+      });
+    } catch {
+      setAttendanceToday(prevToday);
+      s.pushToast({
+        tone: 'error',
+        title: 'Clock out failed',
+        description: 'Network error recording clock-out.',
+      });
+    }
+  }, []);
 
   const loadBootstrap = useCallback(async () => {
     const res = await fetch('/api/office/bootstrap', { cache: 'no-store' });
@@ -214,6 +410,16 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
         if (stepInside) {
           setViewMode('room');
+        }
+
+        // Prompt employee to clock in on first room join if not yet clocked in today
+        if (
+          attendanceLoadedRef.current &&
+          !attendanceTodayRef.current?.checkInAt &&
+          !clockInPromptDismissedRef.current &&
+          attendanceSettingsRef.current.promptOnFirstRoomJoin
+        ) {
+          setClockInPromptRoomName(targetRoom.name);
         }
       }
 
@@ -444,7 +650,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
     async function init() {
       try {
-        const data = await loadBootstrap();
+        const [data] = await Promise.all([loadBootstrap(), loadAttendance()]);
         if (!active || !data) return;
 
         const engine = new VirtualOfficeAudioEngine({
@@ -620,6 +826,29 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           }
         });
 
+        es.addEventListener('attendance:updated', (ev) => {
+          try {
+            const { record } = JSON.parse((ev as MessageEvent).data) as {
+              record?: AttendanceRecordDTO;
+            };
+            const selfId = useOfficeStore.getState().membership?.id;
+            if (record && selfId && record.membershipId === selfId) {
+              setAttendanceRecent((prev) => {
+                const filtered = prev.filter((r) => r.date !== record.date && r.id !== record.id);
+                return [record, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
+              });
+              setAttendanceToday((prev) => {
+                if (!prev || prev.date === record.date || record.isClockedIn) {
+                  return record;
+                }
+                return prev;
+              });
+            }
+          } catch {
+            // ignore
+          }
+        });
+
         // Periodic presence heartbeat & snapshot reconciliation (keeps Redis TTL fresh)
         heartbeatTimer = setInterval(async () => {
           try {
@@ -664,7 +893,15 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       eventSourceRef.current?.close();
       eventSourceRef.current = null;
     };
-  }, [companySlug, loadBootstrap, enterRoom, sendPresencePatch]);
+  }, [companySlug, loadBootstrap, loadAttendance, enterRoom, sendPresencePatch]);
+
+  // Tick live work/break duration every 30s while clocked in
+  useEffect(() => {
+    if (!attendanceToday?.isClockedIn) return;
+    setClockTickMs(Date.now());
+    const id = setInterval(() => setClockTickMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [attendanceToday?.isClockedIn]);
 
   // Auto-clear expired outgoing & incoming knock cards locally
   useEffect(() => {
@@ -1040,6 +1277,21 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     [store.rooms],
   );
 
+  const liveAttendance = useMemo(
+    () => computeLiveAttendanceMinutes(attendanceToday, clockTickMs),
+    [attendanceToday, clockTickMs],
+  );
+  const isAttendanceOnBreak =
+    liveAttendance.isOnBreak ||
+    (Boolean(attendanceToday?.isClockedIn) && selfPresence?.status === 'ON_BREAK');
+  const missedClockOutCount = useMemo(
+    () =>
+      attendanceRecent.filter(
+        (r) => r.missedClockOut && r.regularization?.status !== 'APPROVED',
+      ).length,
+    [attendanceRecent],
+  );
+
   if (loading) {
     return (
       <div className="h-screen drafting-floor flex items-center justify-center">
@@ -1186,6 +1438,63 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
         {/* Right Controls */}
         <div className="flex items-center gap-2">
+          {/* Top Bar 1-Click Clock In / Clock Out & Live Timer */}
+          <div className="hidden lg:inline-flex items-center rounded-md border border-paper-300 bg-paper-50 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setAttendanceOpen(true)}
+              title="Open Attendance & Break Log"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-200 transition-colors"
+            >
+              {isAttendanceOnBreak ? (
+                <Coffee className="h-3.5 w-3.5 text-studio-amber" />
+              ) : (
+                <Clock
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    attendanceToday?.isClockedIn ? 'text-studio-emerald' : 'text-ink-400',
+                  )}
+                />
+              )}
+              <span className="font-mono text-[11px]">
+                {attendanceToday?.checkInAt
+                  ? formatDurationCompact(liveAttendance.workMinutes)
+                  : 'Attendance'}
+              </span>
+              {isAttendanceOnBreak && (
+                <span className="rounded bg-[#FDF5E8] border border-[#E8D0AC] px-1 py-0.5 font-mono text-[9px] text-studio-amber">
+                  BREAK
+                </span>
+              )}
+              {missedClockOutCount > 0 && (
+                <span
+                  title={`${missedClockOutCount} missed clock-out`}
+                  className="h-2 w-2 rounded-full bg-studio-amber"
+                />
+              )}
+            </button>
+
+            {attendanceToday?.isClockedIn ? (
+              <button
+                type="button"
+                onClick={() => void handleClockOut()}
+                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#FBEFED] px-2.5 py-1.5 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] transition-colors"
+              >
+                <LogOut className="h-3 w-3" />
+                Clock Out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleClockIn()}
+                className="inline-flex items-center gap-1 border-l border-paper-300 bg-[#2F8F5B] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B] transition-colors"
+              >
+                <LogIn className="h-3 w-3" />
+                {attendanceToday?.checkOutAt ? 'Resume' : 'Clock In'}
+              </button>
+            )}
+          </div>
+
           <span
             title={store.socketConnected ? 'Realtime connected' : 'Syncing realtime stream...'}
             className={cn(
@@ -1465,6 +1774,64 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         onReturnToWorkRoom={(id) => void enterRoom(id)}
         onLeaveRoom={() => void leaveRoom()}
         onOpenProfile={() => setProfileOpen(true)}
+        attendanceToday={attendanceToday}
+        attendanceWorkMinutes={liveAttendance.workMinutes}
+        attendanceOnBreak={isAttendanceOnBreak}
+        missedClockOutCount={missedClockOutCount}
+        onClockIn={() => void handleClockIn()}
+        onClockOut={() => void handleClockOut()}
+        onOpenAttendance={() => setAttendanceOpen(true)}
+      />
+
+      {/* First Room Join Clock-In Prompt Banner */}
+      {clockInPromptRoomName && !attendanceToday?.checkInAt && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[420px] max-w-[calc(100vw-2rem)] rounded-lg border border-[#C1DFCE] bg-white px-4 py-3 shadow-dock flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-8 w-8 rounded-md bg-[#ECF6F0] text-studio-emerald flex items-center justify-center shrink-0">
+              <Clock className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink-900 truncate">
+                Joined {clockInPromptRoomName}
+              </p>
+              <p className="text-[11px] text-ink-500">
+                Clock in now to start tracking today&apos;s shift &amp; breaks?
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setClockInPromptRoomName(null);
+                setClockInPromptDismissed(true);
+              }}
+              className="rounded px-2 py-1 text-[11px] text-ink-500 hover:bg-paper-100"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleClockIn()}
+              className="rounded-md bg-[#2F8F5B] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#26784B]"
+            >
+              Clock In
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Attendance History & Regularization Modal */}
+      <AttendanceModal
+        open={attendanceOpen}
+        today={attendanceToday}
+        recent={attendanceRecent}
+        settings={attendanceSettings}
+        todayDate={attendanceTodayDate}
+        onClose={() => setAttendanceOpen(false)}
+        onClockIn={handleClockIn}
+        onClockOut={handleClockOut}
+        onRecordUpdated={upsertAttendanceRecordLocal}
       />
 
       {/* Real-Time Knock Alerts & Outgoing Wait Pill */}

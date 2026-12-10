@@ -61,6 +61,65 @@ export interface WorkspacePermissions {
   viewLiveDashboard: boolean;
 }
 
+export interface AttendanceSettings {
+  shiftStartTime: string; // "HH:mm" 24-hour format, e.g. "10:00"
+  shiftEndTime: string; // "HH:mm" 24-hour format, e.g. "19:00"
+  graceMinutes: number; // e.g. 15
+  halfDayThresholdMinutes: number; // e.g. 240 (4 hours)
+  autoCheckoutMinutes: number; // e.g. 20 (offline timeout for auto-close)
+  timezone: string; // IANA timezone, e.g. "Asia/Kolkata"
+  promptOnFirstRoomJoin: boolean;
+}
+
+export type AttendanceStatus = 'PRESENT' | 'LATE' | 'HALF_DAY' | 'ABSENT';
+export type AttendanceBreakReason = 'VERANDA' | 'CANTEEN' | 'MANUAL_BREAK';
+
+export interface AttendanceBreakDTO {
+  startedAt: string;
+  endedAt: string | null;
+  reason: AttendanceBreakReason;
+  durationMinutes: number;
+}
+
+export interface AttendanceRegularizationDTO {
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedCheckInAt: string | null;
+  requestedCheckOutAt: string | null;
+  reason: string;
+  requestedAt: string;
+  reviewedByMembershipId: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+}
+
+export interface AttendanceRecordDTO {
+  id: string;
+  companyId: string;
+  membershipId: string;
+  date: string; // YYYY-MM-DD in company attendance timezone
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  lastSeenAt: string | null;
+  workMinutes: number;
+  breakMinutes: number;
+  status: AttendanceStatus;
+  isClockedIn: boolean;
+  isOnBreak: boolean;
+  missedClockOut: boolean;
+  autoClosedAt: string | null;
+  breaks: AttendanceBreakDTO[];
+  regularization: AttendanceRegularizationDTO | null;
+  member?: {
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+    jobTitle: string;
+    roleName: string;
+    departmentName: string | null;
+  };
+}
+
 export interface CompanySettings {
   knockTimeoutSeconds: number;
   knockRejectCooldownSeconds: number;
@@ -68,6 +127,7 @@ export interface CompanySettings {
   largeRoomThreshold: number;
   allowAdminBypassRestricted: boolean;
   defaultChatRetentionDays: number | null;
+  attendance?: AttendanceSettings;
 }
 
 export interface RoomChatConfig {

@@ -13,7 +13,8 @@ export interface RealtimeBusEnvelope {
     | 'knock:rejected'
     | 'room:force_exit'
     | 'chat:message'
-    | 'chat:updated';
+    | 'chat:updated'
+    | 'attendance:updated';
   /** If set, SSE stream delivers this event ONLY to listed membershipIds. Otherwise whole company. */
   targetMembershipIds?: string[];
   payload: unknown;

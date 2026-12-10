@@ -1,4 +1,5 @@
 import type {
+  AttendanceSettings,
   CompanySettings,
   EmployeeStatus,
   RoomAccessType,
@@ -9,6 +10,16 @@ import type {
   WorkspacePermissions,
 } from './types.js';
 
+export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
+  shiftStartTime: '10:00',
+  shiftEndTime: '19:00',
+  graceMinutes: 15,
+  halfDayThresholdMinutes: 240,
+  autoCheckoutMinutes: 20,
+  timezone: 'Asia/Kolkata',
+  promptOnFirstRoomJoin: true,
+};
+
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   knockTimeoutSeconds: 45,
   knockRejectCooldownSeconds: 30,
@@ -16,6 +27,7 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   largeRoomThreshold: 8,
   allowAdminBypassRestricted: false,
   defaultChatRetentionDays: 30,
+  attendance: DEFAULT_ATTENDANCE_SETTINGS,
 };
 
 export interface DefaultRoleTemplate {

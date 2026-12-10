@@ -32,7 +32,14 @@ export async function PATCH(request: NextRequest) {
     if (parsed.data.logoUrl !== undefined) update.logoUrl = parsed.data.logoUrl;
     if (parsed.data.settings) {
       for (const [k, v] of Object.entries(parsed.data.settings)) {
-        if (v !== undefined) {
+        if (v === undefined) continue;
+        if (k === 'attendance' && v && typeof v === 'object') {
+          for (const [ak, av] of Object.entries(v)) {
+            if (av !== undefined) {
+              update[`settings.attendance.${ak}`] = av;
+            }
+          }
+        } else {
           update[`settings.${k}`] = v;
         }
       }

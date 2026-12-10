@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { touchAttendanceLastSeen } from '@/lib/attendance';
 import { getAuthContext, resolveAuthClaims } from '@/lib/auth';
 import {
   getCompanyPresence,
@@ -19,6 +20,7 @@ export async function POST() {
   const [refreshed, initialPresence] = await Promise.all([
     refreshPresenceTtl(companyId, membershipId),
     getCompanyPresence(companyId),
+    touchAttendanceLastSeen(companyId, membershipId),
   ]);
 
   if (refreshed) {
