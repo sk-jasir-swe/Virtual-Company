@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MessageCircle, Search, Send, X } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Search, Send, X } from 'lucide-react';
 import type { DirectMessageDTO, MembershipDTO, PresenceStateDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, formatShortTime } from '@/lib/cn';
@@ -183,8 +183,13 @@ export function DirectMessagesDrawer({
         </div>
 
         <div className="flex-1 flex min-h-0">
-          {/* Peer List */}
-          <div className="w-56 sm:w-64 shrink-0 border-r border-paper-200 bg-paper-50/50 flex flex-col">
+          {/* Peer List — full width on mobile when no thread active, sidebar on sm+ */}
+          <div
+            className={cn(
+              'w-full sm:w-60 md:w-64 shrink-0 sm:border-r border-paper-200 bg-paper-50/50 flex-col',
+              activePeer ? 'hidden sm:flex' : 'flex',
+            )}
+          >
             <div className="p-2.5 border-b border-paper-200">
               <div className="relative">
                 <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -242,8 +247,13 @@ export function DirectMessagesDrawer({
             </div>
           </div>
 
-          {/* Conversation Pane */}
-          <div className="flex-1 flex flex-col min-w-0">
+          {/* Conversation Pane — full width on mobile when peer selected, right pane on sm+ */}
+          <div
+            className={cn(
+              'flex-1 flex-col min-w-0',
+              activePeer ? 'flex' : 'hidden sm:flex',
+            )}
+          >
             {!activePeer ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-xs text-ink-400">
                 <MessageCircle className="h-6 w-6 mb-2 opacity-50" />
@@ -251,7 +261,15 @@ export function DirectMessagesDrawer({
               </div>
             ) : (
               <>
-                <div className="px-4 py-2.5 border-b border-paper-200 flex items-center gap-2.5 bg-white">
+                <div className="px-3 sm:px-4 py-2.5 border-b border-paper-200 flex items-center gap-2.5 bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPeerId(null)}
+                    aria-label="Back to coworkers"
+                    className="sm:hidden rounded p-1 -ml-1 text-ink-600 hover:bg-paper-100"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
                   <Avatar
                     name={activePeer.user.fullName}
                     avatarUrl={activePeer.user.avatarUrl}
@@ -310,7 +328,7 @@ export function DirectMessagesDrawer({
 
                 <form
                   onSubmit={handleSend}
-                  className="p-3 border-t border-paper-200 bg-white flex items-center gap-2"
+                  className="p-3 safe-pb border-t border-paper-200 bg-white flex items-center gap-2"
                 >
                   <input
                     type="text"

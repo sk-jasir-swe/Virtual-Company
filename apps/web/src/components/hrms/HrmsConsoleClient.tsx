@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
+  Activity,
   ArrowLeft,
   BookOpen,
   Briefcase,
@@ -29,11 +30,14 @@ import {
   type LeaveRequestDTO,
   type LeaveType,
   type MembershipDTO,
+  type PresenceStateDTO,
   type RoleDTO,
+  type RoomDTO,
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
+import { Avatar } from '@/components/Avatar';
 import { AdminAttendancePanel } from '@/components/admin/AdminAttendancePanel';
-import { cn } from '@/lib/cn';
+import { cn, STATUS_META } from '@/lib/cn';
 import { HrmsOrgChart, HrmsPeoplePanel } from './HrmsPeopleOrgPanel';
 import { HrmsPayrollPanel } from './HrmsPayrollPanel';
 import {
@@ -46,8 +50,9 @@ import {
 
 type HrmsTab =
   | 'overview'
-  | 'people'
+  | 'occupancy'
   | 'attendance'
+  | 'people'
   | 'leaves'
   | 'payroll'
   | 'expenses'
@@ -86,6 +91,9 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const [directory, setDirectory] = useState<MembershipDTO[]>([]);
   const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
   const [roles, setRoles] = useState<RoleDTO[]>([]);
+  const [rooms, setRooms] = useState<RoomDTO[]>([]);
+  const [livePresence, setLivePresence] = useState<PresenceStateDTO[]>([]);
+  const [attendanceRefreshSignal, setAttendanceRefreshSignal] = useState(0);
   const [myLeaveBalances, setMyLeaveBalances] = useState<LeaveBalanceDTO[]>([]);
   const [overview, setOverview] = useState<HrmsOverviewStats | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
@@ -115,6 +123,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       setDirectory((d.directory ?? []) as MembershipDTO[]);
       setDepartments((d.departments ?? []) as DepartmentDTO[]);
       setRoles((d.roles ?? []) as RoleDTO[]);
+      setRooms((d.rooms ?? []) as RoomDTO[]);
       setMyLeaveBalances((d.myLeaveBalances ?? []) as LeaveBalanceDTO[]);
       setOverview((d.overview ?? null) as HrmsOverviewStats | null);
     } finally {
@@ -138,6 +147,50 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
     void loadBootstrap();
     void loadMyLeaves();
   }, [loadBootstrap, loadMyLeaves]);
+
+  // Live Occupancy & Attendance SSE stream for HRMS leaders (HR / Manager / CEO)
+  useEffect(() => {
+    if (!canManageHrms) return;
+    const es = new EventSource('/api/realtime/stream?observer=1');
+
+    es.addEventListener('office:snapshot', (ev) => {
+      try {
+        const { presence } = JSON.parse((ev as MessageEvent).data) as {
+          presence: PresenceStateDTO[];
+        };
+        setLivePresence(presence);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('office:presence_delta', (ev) => {
+      try {
+        const { member } = JSON.parse((ev as MessageEvent).data) as {
+          member: PresenceStateDTO;
+        };
+        setLivePresence((prev) => {
+          const idx = prev.findIndex((p) => p.membershipId === member.membershipId);
+          if (idx === -1) return [...prev, member];
+          const next = [...prev];
+          next[idx] = member;
+          return next;
+        });
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('attendance:updated', () => {
+      setAttendanceRefreshSignal((n) => n + 1);
+    });
+
+    return () => {
+      es.close();
+    };
+  }, [canManageHrms]);
+
+  const onlineMembers = livePresence.filter((p) => p.online);
 
   async function handleApplyLeave(e: FormEvent) {
     e.preventDefault();
@@ -182,7 +235,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
+      <div className="min-h-[100dvh] bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
         Loading HRMS suite...
       </div>
     );
@@ -196,7 +249,13 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
     managerOnly?: boolean;
   }> = [
     { id: 'overview', label: 'Overview & Org Chart', icon: LayoutDashboard },
-    { id: 'people', label: 'People & HR Master', icon: Users, managerOnly: true },
+    {
+      id: 'occupancy',
+      label: 'Live Occupancy',
+      icon: Activity,
+      badge: onlineMembers.length,
+      managerOnly: true,
+    },
     {
       id: 'attendance',
       label: 'Attendance & Break Policy',
@@ -204,6 +263,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       badge: overview?.pendingRegularizations,
       managerOnly: true,
     },
+    { id: 'people', label: 'People & HR Master', icon: Users, managerOnly: true },
     {
       id: 'leaves',
       label: 'Leaves & Balances',
@@ -236,29 +296,29 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const visibleNav = navItems.filter((item) => !item.managerOnly || canManageHrms);
 
   return (
-    <div className="min-h-screen bg-paper-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
       {/* Top Bar */}
-      <header className="h-14 border-b border-paper-300 bg-white px-5 flex items-center justify-between gap-3 sticky top-0 z-30 print:hidden">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 print:hidden">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
             className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Floor Plan
+            <span className="hidden xs:inline sm:inline">Floor Plan</span>
           </Link>
-          <div className="h-4 w-[1px] bg-paper-300" />
+          <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <div className="flex items-center gap-2 min-w-0">
             <div className="h-7 w-7 rounded-md bg-studio-emerald text-white flex items-center justify-center shrink-0">
               <Briefcase className="h-3.5 w-3.5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-ink-900 truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-[13px] sm:text-sm font-semibold text-ink-900 truncate max-w-[120px] sm:max-w-none">
                   {company?.name ?? companySlug}
                 </span>
-                <span className="rounded border border-[#C1DFCE] bg-[#ECF6F0] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-studio-emerald">
-                  {canManageHrms ? 'HRMS SUITE' : 'MY HR PORTAL'}
+                <span className="rounded border border-[#C1DFCE] bg-[#ECF6F0] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-studio-emerald whitespace-nowrap">
+                  {canManageHrms ? 'HRMS' : 'MY HR'}
                 </span>
               </div>
             </div>
@@ -269,7 +329,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {notice && (
             <div
               className={cn(
-                'rounded-md border px-3 py-1 text-xs font-medium',
+                'rounded-md border px-2.5 sm:px-3 py-1 text-xs font-medium max-w-[240px] sm:max-w-none truncate',
                 notice.tone === 'ok'
                   ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
                   : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
@@ -279,7 +339,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
             </div>
           )}
 
-          <span className="hidden md:inline-flex items-center rounded border border-paper-300 bg-paper-50 px-2 py-1 font-mono text-[10px] text-ink-600">
+          <span className="hidden lg:inline-flex items-center rounded border border-paper-300 bg-paper-50 px-2 py-1 font-mono text-[10px] text-ink-600">
             {selfMembership?.role?.name ?? 'Member'} · {roles.length} Roles
           </span>
 
@@ -289,19 +349,19 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
               className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100"
             >
               <Shield className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Admin Console</span>
+              <span className="hidden sm:inline">Admin</span>
             </Link>
           )}
         </div>
       </header>
 
-      <div className="flex-1 mx-auto w-full max-w-6xl px-5 py-6 grid md:grid-cols-12 gap-6">
-        {/* Left Navigation Rail */}
-        <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 print:hidden">
-          <nav className="space-y-1 sticky top-20">
-            <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-              {canManageHrms ? 'HRMS Modules' : 'Self-Service HR'}
-            </p>
+      <div className="flex-1 mx-auto w-full max-w-6xl px-3 sm:px-5 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
+        {/* Left Navigation Rail (horizontal swipe pill strip on <md, sticky left rail on md+) */}
+        <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 min-w-0 print:hidden">
+          <p className="hidden md:block px-3 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+            {canManageHrms ? 'HRMS Modules' : 'Self-Service HR'}
+          </p>
+          <nav className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               return (
@@ -310,15 +370,15 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                   type="button"
                   onClick={() => setTab(item.id)}
                   className={cn(
-                    'w-full flex items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-medium text-left transition-colors',
+                    'shrink-0 md:shrink md:w-full flex items-center justify-between gap-2 rounded-md border md:border-transparent px-3 py-2 text-xs font-medium text-left whitespace-nowrap transition-colors',
                     tab === item.id
-                      ? 'bg-ink-900 text-paper-50'
-                      : 'text-ink-700 hover:bg-paper-200',
+                      ? 'bg-ink-900 border-ink-900 text-paper-50'
+                      : 'bg-white md:bg-transparent border-paper-300 text-ink-700 hover:bg-paper-200',
                   )}
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="md:truncate">{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
@@ -457,6 +517,168 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
             </div>
           )}
 
+          {/* TAB: LIVE OCCUPANCY (WORKFORCE VISIBILITY FOR HR / MANAGER / CEO) */}
+          {tab === 'occupancy' && canManageHrms && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                    Online Now
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-semibold text-studio-emerald">
+                    {onlineMembers.length}
+                    <span className="text-xs font-normal text-ink-400"> / {directory.length}</span>
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                    Working / Available
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-semibold text-ink-900">
+                    {
+                      onlineMembers.filter(
+                        (m) => m.status === 'WORKING' || m.status === 'AVAILABLE',
+                      ).length
+                    }
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                    On Break
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-semibold text-studio-amber">
+                    {onlineMembers.filter((m) => m.status === 'ON_BREAK').length}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                    In Meeting / Busy
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-semibold text-ink-900">
+                    {
+                      onlineMembers.filter(
+                        (m) => m.status === 'IN_MEETING' || m.status === 'BUSY',
+                      ).length
+                    }
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-paper-200 bg-paper-50 flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-ink-900">Real-Time Room Occupancy</h2>
+                  <span className="font-mono text-[10px] text-studio-emerald">LIVE STREAM</span>
+                </div>
+                <div className="divide-y divide-paper-200">
+                  {rooms.map((r) => {
+                    const inside = onlineMembers.filter((p) => p.roomId === r.id);
+                    const pct = Math.min(
+                      100,
+                      Math.round((inside.length / Math.max(1, r.capacity)) * 100),
+                    );
+                    return (
+                      <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] text-ink-400">
+                              {r.layout.roomCode}
+                            </span>
+                            <span className="text-xs font-semibold text-ink-900">{r.name}</span>
+                            <span className="font-mono text-[10px] text-ink-400">({r.type})</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full max-w-xs rounded-full bg-paper-200 overflow-hidden">
+                            <div
+                              className="h-full bg-ink-900 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="flex -space-x-1.5">
+                            {inside.slice(0, 6).map((p) => (
+                              <Avatar
+                                key={p.membershipId}
+                                name={p.fullName}
+                                avatarUrl={p.avatarUrl}
+                                seed={p.membershipId}
+                                size="xs"
+                                isSpeaking={p.isSpeaking && !p.isMuted}
+                              />
+                            ))}
+                          </div>
+                          <span className="font-mono text-xs text-ink-700 w-12 text-right">
+                            {inside.length}/{r.capacity}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-paper-200 bg-paper-50 flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-ink-900">
+                    Online Employees ({onlineMembers.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab('attendance')}
+                    className="text-[11px] font-medium text-studio-emerald hover:underline"
+                  >
+                    Open Attendance Sheet →
+                  </button>
+                </div>
+                {onlineMembers.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-xs text-ink-400">
+                    No employees currently online in the virtual office.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-paper-200">
+                    {onlineMembers.map((m) => {
+                      const rm = rooms.find((r) => r.id === m.roomId);
+                      const meta = STATUS_META[m.status] ?? STATUS_META.AVAILABLE;
+                      return (
+                        <div
+                          key={m.membershipId}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Avatar
+                              name={m.fullName}
+                              avatarUrl={m.avatarUrl}
+                              seed={m.membershipId}
+                              size="xs"
+                              status={m.status}
+                              isSpeaking={m.isSpeaking && !m.isMuted}
+                            />
+                            <div className="min-w-0">
+                              <p className="font-medium text-ink-900 truncate">{m.fullName}</p>
+                              <p className="text-[10.5px] text-ink-500 truncate">
+                                {m.jobTitle} · {m.roleName}
+                                {m.statusMessage ? ` · "${m.statusMessage}"` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[10.5px] text-ink-600">
+                              {rm ? rm.name : 'Corridor'}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded border border-paper-300 bg-paper-50 px-2 py-0.5 text-[10px] font-medium text-ink-700">
+                              <span className={cn('h-1.5 w-1.5 rounded-full', meta.dotClass)} />
+                              {meta.label}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* TAB 2: PEOPLE & HR MASTER (HR / MANAGER / CEO) */}
           {tab === 'people' && canManageHrms && (
             <HrmsPeoplePanel
@@ -474,7 +696,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {tab === 'attendance' && canManageHrms && (
             <AdminAttendancePanel
               company={company}
-              refreshSignal={0}
+              refreshSignal={attendanceRefreshSignal}
               onCompanyUpdated={(updated) => setCompany(updated)}
               onFlash={flash}
             />

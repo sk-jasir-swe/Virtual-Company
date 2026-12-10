@@ -563,7 +563,7 @@ export function OfficeFloorPlan({
             Walk into any open room to join live voice &amp; sit at a desk. Click your active room to step inside.
           </span>
         </div>
-        <div className="flex items-center gap-3.5 font-mono text-[10px] text-ink-500">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-mono text-[10px] text-ink-500">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-studio-emerald" /> Speaking
           </span>
@@ -609,7 +609,7 @@ export function OfficeFloorPlan({
                   isHighlighted={highlightedRoomId === room.id}
                   doorEdge="south"
                   seatOverrides={seatOverridesByRoom[room.id] ?? {}}
-                  minHeightClass="min-h-[214px]"
+                  minHeightClass="min-h-[180px] sm:min-h-[214px]"
                   onEnter={onEnterRoom}
                   onZoomIntoRoom={onZoomIntoRoom}
                   onKnock={onKnockRoom}
@@ -712,7 +712,7 @@ export function OfficeFloorPlan({
                     isHighlighted={highlightedRoomId === room.id}
                     doorEdge={opensNorth ? 'north' : 'south'}
                     seatOverrides={seatOverridesByRoom[room.id] ?? {}}
-                    minHeightClass="min-h-[224px]"
+                    minHeightClass="min-h-[190px] sm:min-h-[224px]"
                     colSpanClass={getWorkSpanClass(room, wings.workFloor.length)}
                     onEnter={onEnterRoom}
                     onZoomIntoRoom={onZoomIntoRoom}
@@ -753,7 +753,7 @@ export function OfficeFloorPlan({
                     isHighlighted={highlightedRoomId === room.id}
                     doorEdge="north"
                     seatOverrides={seatOverridesByRoom[room.id] ?? {}}
-                    minHeightClass="min-h-[226px]"
+                    minHeightClass="min-h-[190px] sm:min-h-[226px]"
                     onEnter={onEnterRoom}
                     onZoomIntoRoom={onZoomIntoRoom}
                     onKnock={onKnockRoom}

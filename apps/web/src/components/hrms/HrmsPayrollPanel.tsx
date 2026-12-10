@@ -494,9 +494,9 @@ export function HrmsPayrollPanel({
 
       {/* Printable PDF Payslip Modal */}
       {activePayslip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-xl rounded-xl border border-paper-300 bg-white shadow-xl overflow-hidden print:border-0 print:shadow-none">
-            <div className="px-5 py-3.5 border-b border-paper-200 bg-paper-50 flex items-center justify-between print:hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-2.5 sm:p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-xl border border-paper-300 bg-white shadow-xl print:max-h-none print:overflow-visible print:border-0 print:shadow-none">
+            <div className="sticky top-0 px-4 sm:px-5 py-3.5 border-b border-paper-200 bg-paper-50 flex items-center justify-between gap-2 print:hidden">
               <span className="font-mono text-[11px] uppercase text-ink-600">
                 Payslip Preview · {activePayslip.month}
               </span>
@@ -519,7 +519,7 @@ export function HrmsPayrollPanel({
               </div>
             </div>
 
-            <div className="p-6 space-y-5 text-xs">
+            <div className="p-4 sm:p-6 space-y-5 text-xs">
               <div className="flex items-start justify-between border-b border-paper-300 pb-4">
                 <div>
                   <h3 className="text-base font-bold text-ink-900">
@@ -539,7 +539,7 @@ export function HrmsPayrollPanel({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 rounded-md border border-paper-200 bg-paper-50 p-3 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2.5 sm:gap-3 rounded-md border border-paper-200 bg-paper-50 p-3 text-[11px]">
                 <div>
                   <span className="text-ink-400">Employee:</span>{' '}
                   <strong className="text-ink-900">{activePayslip.member?.fullName ?? '—'}</strong>
@@ -574,7 +574,7 @@ export function HrmsPayrollPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4">
                 <div className="rounded border border-paper-200 p-3 space-y-1.5">
                   <p className="font-mono text-[10px] uppercase text-ink-400 pb-1 border-b border-paper-200">
                     Earnings

@@ -127,13 +127,13 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-lg border border-paper-300 bg-white shadow-dock overflow-hidden"
+        className="w-full max-w-lg max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-sm font-semibold text-ink-900 flex items-center gap-2">
               <Plus className="h-4 w-4" />
@@ -152,7 +152,7 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           {error && (
             <div className="rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick">
               {error}

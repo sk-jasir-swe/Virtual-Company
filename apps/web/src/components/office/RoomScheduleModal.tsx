@@ -122,13 +122,13 @@ export function RoomScheduleModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88vh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-studio-slate" />
             <div>
@@ -149,7 +149,7 @@ export function RoomScheduleModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
           {error && (
             <div className="rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick">
               {error}
@@ -189,13 +189,13 @@ export function RoomScheduleModal({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 items-end">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
+                className="col-span-2 sm:col-span-1 rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
               />
               <input
                 type="time"
@@ -214,7 +214,7 @@ export function RoomScheduleModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="col-span-3 sm:col-span-1 inline-flex items-center justify-center gap-1 rounded bg-ink-900 px-3 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 rounded bg-ink-900 px-3 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {saving ? 'Booking...' : 'Book'}
@@ -244,7 +244,7 @@ export function RoomScheduleModal({
                 value={icsUrl}
                 onChange={(e) => setIcsUrl(e.target.value)}
                 placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-                className="flex-1 min-w-[200px] rounded border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs text-ink-900"
+                className="w-full sm:flex-1 min-w-0 rounded border border-paper-300 bg-paper-50 px-3 py-1.5 text-xs text-ink-900"
               />
               <button
                 type="submit"

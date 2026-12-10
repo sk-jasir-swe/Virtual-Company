@@ -19,6 +19,7 @@ import {
   LogIn,
   LogOut,
   Megaphone,
+  Menu,
   MessageCircle,
   MessageSquare,
   Plus,
@@ -92,7 +93,7 @@ const OfficeFloor3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mx-auto max-w-[1320px] h-[640px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="mx-auto max-w-[1320px] h-[56dvh] min-h-[340px] sm:h-[62dvh] lg:h-[670px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D virtual company headquarters...
       </div>
     ),
@@ -116,6 +117,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [profileOpen, setProfileOpen] = useState(false);
   const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
   const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
@@ -1595,7 +1597,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
   if (loading) {
     return (
-      <div className="h-screen drafting-floor flex items-center justify-center">
+      <div className="h-[100dvh] drafting-floor flex items-center justify-center p-4">
         <div className="rounded-lg border border-paper-300 bg-white px-6 py-4 text-xs font-mono text-ink-500 shadow-room">
           Opening floor plan...
         </div>
@@ -1605,7 +1607,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
   if (bootError || !store.company || !store.membership) {
     return (
-      <div className="h-screen drafting-floor flex items-center justify-center p-6">
+      <div className="h-[100dvh] drafting-floor flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-sm rounded-lg border border-paper-300 bg-white p-6 text-center">
           <p className="text-sm font-semibold text-ink-900">Unable to load virtual office</p>
           <p className="mt-1.5 text-xs text-ink-500">{bootError || 'Session expired'}</p>
@@ -1621,59 +1623,59 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }
 
   return (
-    <div className="h-screen flex flex-col bg-paper-100 overflow-hidden">
+    <div className="h-[100dvh] flex flex-col bg-paper-100 overflow-hidden">
       {/* Top Architectural Header Bar */}
-      <header className="h-13 shrink-0 border-b border-paper-300 bg-white px-4 py-2.5 flex items-center justify-between gap-3 z-30">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="min-h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3 z-30">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
             <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate">
+              <h1 className="text-[13px] sm:text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate max-w-[120px] sm:max-w-[180px] lg:max-w-none">
                 {store.company.name}
               </h1>
-              <span className="hidden sm:inline font-mono text-[10px] text-ink-400 border-l border-paper-300 pl-2">
+              <span className="hidden md:inline font-mono text-[10px] text-ink-400 border-l border-paper-300 pl-2">
                 FLOOR 01
               </span>
             </div>
           </div>
 
-          <span className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-0.5 font-mono text-[10px] text-ink-700">
+          <span className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-0.5 font-mono text-[10px] text-ink-700 shrink-0">
             <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
             {onlineCount} ONLINE / {store.directory.length}
           </span>
         </div>
 
-        {/* Center View Mode Switcher & Quick Wing Filter */}
-        <div className="flex items-center gap-2">
+        {/* Center View Mode Switcher & Quick Wing Filter (shown in Row 2 on <sm) */}
+        <div className="hidden sm:flex items-center gap-2">
           {currentRoom && (
             <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setViewMode('floor')}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
                   viewMode === 'floor'
                     ? 'bg-ink-900 text-paper-50 shadow-sm'
                     : 'text-ink-500 hover:text-ink-900',
                 )}
               >
                 <LayoutGrid className="h-3 w-3" />
-                <span>Floor Plan</span>
+                <span>Floor</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('room')}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
                   viewMode === 'room'
                     ? 'bg-ink-900 text-paper-50 shadow-sm'
                     : 'text-ink-500 hover:text-ink-900',
                 )}
               >
                 <DoorOpen className="h-3 w-3" />
-                <span>Inside Room</span>
+                <span>Room</span>
               </button>
             </div>
           )}
@@ -1692,7 +1694,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   )}
                 >
                   <Box className="h-3 w-3" />
-                  <span>3D Office</span>
+                  <span>3D</span>
                 </button>
                 <button
                   type="button"
@@ -1705,7 +1707,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   )}
                 >
                   <LayoutGrid className="h-3 w-3" />
-                  <span>2D Map</span>
+                  <span>2D</span>
                 </button>
               </div>
 
@@ -1825,13 +1827,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             {store.socketConnected ? 'LIVE' : 'SYNCING'}
           </span>
 
+          {/* People Directory (visible md+ in bar, always in mobile menu) */}
           <button
             type="button"
             onClick={() => setDirectoryOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
           >
             <Users className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">People</span>
+            <span className="hidden lg:inline">People</span>
           </button>
 
           {/* 1:1 Direct Messages */}
@@ -1857,7 +1860,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setStandupOpen(true)}
             title="Daily Standup & Quick Tasks"
-            className="hidden sm:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden xl:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
           >
             <ClipboardList className="h-3.5 w-3.5" />
           </button>
@@ -1867,7 +1870,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setScheduleOpen(true)}
             title="Room Bookings & Calendar Sync"
-            className="hidden sm:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden xl:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
           >
             <Calendar className="h-3.5 w-3.5" />
           </button>
@@ -1877,7 +1880,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             type="button"
             onClick={() => setAnnouncementsOpen(true)}
             title="Company Notice Board"
-            className="relative inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="hidden md:inline-flex relative items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
           >
             <Megaphone className="h-3.5 w-3.5" />
             {announcements.length > 0 && (
@@ -1906,7 +1909,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   : 'Enable desktop notifications for knocks & DMs'
               }
               className={cn(
-                'hidden sm:inline-flex items-center rounded-md border px-2 py-1.5 text-xs',
+                'hidden xl:inline-flex items-center rounded-md border px-2 py-1.5 text-xs',
                 notifState === 'granted'
                   ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
                   : 'border-paper-300 bg-paper-50 text-ink-500 hover:bg-paper-200',
@@ -1925,7 +1928,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               type="button"
               onClick={() => void enterRoom(verandaRoom.id, floorDimension === '3d')}
               title="Step out to Veranda"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-[#C6D5C4] bg-[#F1F5F0] px-2.5 py-1.5 text-xs font-medium text-[#2E5438] hover:bg-[#E4EDE3]"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-[#C6D5C4] bg-[#F1F5F0] px-2.5 py-1.5 text-xs font-medium text-[#2E5438] hover:bg-[#E4EDE3]"
             >
               <Trees className="h-3.5 w-3.5" />
               Veranda
@@ -1937,7 +1940,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               type="button"
               onClick={() => void enterRoom(canteenRoom.id, floorDimension === '3d')}
               title="Visit Canteen"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA]"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-[#DFCEBC] bg-[#FAF4ED] px-2.5 py-1.5 text-xs font-medium text-[#7F5225] hover:bg-[#F3E7DA]"
             >
               <Coffee className="h-3.5 w-3.5" />
               Canteen
@@ -1948,10 +1951,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             <button
               type="button"
               onClick={() => setCreateRoomOpen(true)}
-              className="inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100"
+              className="hidden lg:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100"
             >
               <Plus className="h-3.5 w-3.5 text-studio-emerald" />
-              <span className="hidden md:inline">New Room</span>
+              <span className="hidden xl:inline">New Room</span>
             </button>
           )}
 
@@ -1964,7 +1967,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
             }
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors',
+              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-semibold transition-colors',
               isHrmsLeadership
                 ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
                 : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
@@ -1977,10 +1980,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           {canAccessAdmin && (
             <Link
               href={`/w/${store.company.slug}/admin`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700"
             >
               <Shield className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Admin</span>
+              <span className="hidden md:inline">Admin</span>
             </Link>
           )}
 
@@ -1988,14 +1991,24 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             <button
               type="button"
               onClick={() => setMobileInspectorOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900"
+              className="lg:hidden inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-900"
             >
               <MessageSquare className="h-3.5 w-3.5" />
-              Chat
+              <span className="hidden xs:inline sm:inline">Chat</span>
             </button>
           )}
 
-          <div className="flex items-center gap-1.5 pl-1 border-l border-paper-300">
+          {/* Mobile / Tablet Workspace Menu (exposes every tool on <xl screens) */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            title="Workspace tools & navigation"
+            className="xl:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-1.5 text-ink-800 hover:bg-paper-200"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+
+          <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-paper-300">
             <button
               type="button"
               onClick={() => setProfileOpen(true)}
@@ -2021,6 +2034,93 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           </div>
         </div>
       </header>
+
+      {/* Compact Mobile/Tablet Sub-Toolbar: 3D/2D + Floor/Room on <sm, Wing Filters on <xl */}
+      <div className="xl:hidden shrink-0 border-b border-paper-300 bg-paper-50/95 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar z-20">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {currentRoom && (
+            <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('floor')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium',
+                  viewMode === 'floor' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                )}
+              >
+                <LayoutGrid className="h-3 w-3" /> Floor
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('room')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium',
+                  viewMode === 'room' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                )}
+              >
+                <DoorOpen className="h-3 w-3" /> Room
+              </button>
+            </div>
+          )}
+
+          {viewMode === 'floor' && (
+            <>
+              <div className="sm:hidden inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setFloorDimension('3d')}
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] font-medium',
+                    floorDimension === '3d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                  )}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFloorDimension('2d')}
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] font-medium',
+                    floorDimension === '2d' ? 'bg-ink-900 text-paper-50' : 'text-ink-600',
+                  )}
+                >
+                  2D
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { key: 'ALL', label: 'All Wings' },
+                    { key: 'EXECUTIVE', label: 'Cabins' },
+                    { key: 'WORKSPACE', label: 'Work Bays' },
+                    { key: 'SOCIAL', label: 'Break Areas' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setZoneFilter(tab.key)}
+                    className={cn(
+                      'rounded border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors',
+                      zoneFilter === tab.key
+                        ? 'border-ink-900 bg-ink-900 text-paper-50'
+                        : 'border-paper-300 bg-white text-ink-600',
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <span className="lg:hidden inline-flex items-center gap-1 font-mono text-[10px] text-ink-600 whitespace-nowrap shrink-0">
+          <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
+          {onlineCount}/{store.directory.length}
+        </span>
+      </div>
 
       {/* Pinned Company Notice Banner */}
       {(() => {
@@ -2060,7 +2160,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
       {/* Main Split Body: Connected Architectural Office Building / Inside Room Stage + Room Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        <main className="flex-1 drafting-floor overflow-y-auto p-3.5 sm:p-5">
+        <main className="flex-1 drafting-floor overflow-y-auto p-2.5 sm:p-4 lg:p-5">
           {viewMode === 'room' && currentRoom && (
             <RoomInteriorView
               room={currentRoom}
@@ -2284,6 +2384,218 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             >
               Clock In
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile & Tablet Workspace Tools Drawer (100% feature access on small screens) */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end xl:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-72 max-w-[88vw] h-full bg-white border-l border-paper-300 shadow-dock flex flex-col"
+          >
+            <div className="px-4 py-3 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Avatar
+                  name={store.membership.user.fullName}
+                  avatarUrl={store.membership.user.avatarUrl}
+                  seed={store.membership.id}
+                  size="xs"
+                  status={selfPresence?.status ?? 'AVAILABLE'}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-ink-900 truncate">
+                    {store.membership.user.fullName}
+                  </p>
+                  <p className="text-[10px] text-ink-500 truncate">
+                    {store.membership.role?.name ?? 'Member'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded p-1 text-ink-400 hover:bg-paper-200 hover:text-ink-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs">
+              <p className="px-2 pt-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400">
+                Collaboration &amp; Office
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setDirectoryOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <Users className="h-4 w-4 text-ink-500" />
+                People Directory ({store.directory.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setStandupOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <ClipboardList className="h-4 w-4 text-ink-500" />
+                Daily Standup &amp; Tasks
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setScheduleOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <Calendar className="h-4 w-4 text-ink-500" />
+                Room Bookings &amp; Calendar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAnnouncementsOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <Megaphone className="h-4 w-4 text-ink-500" />
+                Company Notice Board ({announcements.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAttendanceOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <Clock className="h-4 w-4 text-ink-500" />
+                Attendance &amp; Leave Log
+              </button>
+
+              {(verandaRoom || canteenRoom) && (
+                <>
+                  <p className="px-2 pt-3 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400">
+                    Break Spaces
+                  </p>
+                  {verandaRoom && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void enterRoom(verandaRoom.id, floorDimension === '3d');
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[#2E5438] hover:bg-[#F1F5F0]"
+                    >
+                      <Trees className="h-4 w-4" />
+                      Step out to Veranda
+                    </button>
+                  )}
+                  {canteenRoom && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void enterRoom(canteenRoom.id, floorDimension === '3d');
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[#7F5225] hover:bg-[#FAF4ED]"
+                    >
+                      <Coffee className="h-4 w-4" />
+                      Visit Canteen
+                    </button>
+                  )}
+                </>
+              )}
+
+              <p className="px-2 pt-3 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400">
+                Management &amp; Account
+              </p>
+              <Link
+                href={`/w/${store.company.slug}/hrms`}
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-studio-emerald hover:bg-[#ECF6F0]"
+              >
+                <Briefcase className="h-4 w-4" />
+                {isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal'}
+              </Link>
+              {canAccessAdmin && (
+                <Link
+                  href={`/w/${store.company.slug}/admin`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-ink-900 hover:bg-paper-100"
+                >
+                  <Shield className="h-4 w-4" />
+                  Admin Console
+                </Link>
+              )}
+              {canManageRooms && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCreateRoomOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+                >
+                  <Plus className="h-4 w-4 text-studio-emerald" />
+                  Create New Room
+                </button>
+              )}
+              {notifState !== 'unsupported' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await requestDesktopNotifications();
+                    setNotifState(res);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+                >
+                  {notifState === 'granted' ? (
+                    <Bell className="h-4 w-4 text-studio-emerald" />
+                  ) : (
+                    <BellOff className="h-4 w-4 text-ink-500" />
+                  )}
+                  {notifState === 'granted' ? 'Desktop Alerts Active' : 'Enable Desktop Alerts'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setProfileOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <Building2 className="h-4 w-4 text-ink-500" />
+                Edit Profile &amp; 3D Avatar
+              </button>
+            </div>
+
+            <div className="p-3 border-t border-paper-200 safe-pb">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void handleLogout();
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs font-medium text-studio-brick"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
           </div>
         </div>
       )}

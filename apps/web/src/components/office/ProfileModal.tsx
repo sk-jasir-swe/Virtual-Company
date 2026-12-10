@@ -85,9 +85,9 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-lg border border-paper-300 bg-white shadow-dock overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-lg max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-sm font-semibold text-ink-900">Your Profile &amp; 3D Avatar</h2>
             <p className="text-[11px] text-ink-500">
@@ -128,7 +128,7 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="p-5 space-y-3.5 max-h-[75vh] overflow-y-auto">
+        <form onSubmit={handleSave} className="p-4 sm:p-5 space-y-3.5 flex-1 overflow-y-auto">
           {error && (
             <div className="rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick">
               {error}

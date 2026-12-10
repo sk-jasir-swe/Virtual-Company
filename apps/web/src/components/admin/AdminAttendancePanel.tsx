@@ -402,13 +402,13 @@ export function AdminAttendancePanel({
   return (
     <div className="space-y-5">
       {/* Top Toolbar: Mode Switcher + Date/Month Pickers + Export CSV */}
-      <div className="rounded-lg border border-paper-300 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
+      <div className="rounded-lg border border-paper-300 bg-white p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center gap-0.5 rounded-md border border-paper-300 bg-paper-50 p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setView('daily')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 font-medium whitespace-nowrap shrink-0 transition-colors',
               view === 'daily'
                 ? 'bg-ink-900 text-paper-50 shadow-sm'
                 : 'text-ink-600 hover:text-ink-900',
@@ -421,7 +421,7 @@ export function AdminAttendancePanel({
             type="button"
             onClick={() => setView('monthly')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 font-medium whitespace-nowrap shrink-0 transition-colors',
               view === 'monthly'
                 ? 'bg-ink-900 text-paper-50 shadow-sm'
                 : 'text-ink-600 hover:text-ink-900',
@@ -434,7 +434,7 @@ export function AdminAttendancePanel({
             type="button"
             onClick={() => setView('leaves')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 font-medium whitespace-nowrap shrink-0 transition-colors',
               view === 'leaves'
                 ? 'bg-ink-900 text-paper-50 shadow-sm'
                 : 'text-ink-600 hover:text-ink-900',
@@ -447,7 +447,7 @@ export function AdminAttendancePanel({
             type="button"
             onClick={() => setView('settings')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded px-2.5 sm:px-3 py-1.5 font-medium whitespace-nowrap shrink-0 transition-colors',
               view === 'settings'
                 ? 'bg-ink-900 text-paper-50 shadow-sm'
                 : 'text-ink-600 hover:text-ink-900',

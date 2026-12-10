@@ -220,8 +220,8 @@ export function RoomWhiteboard({
 
   return (
     <div className="rounded-lg border-2 border-[#38332D] bg-[#FDFCF9] overflow-hidden shadow-room">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-300 bg-paper-50 px-3 py-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-300 bg-paper-50 px-2.5 sm:px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setTool('pen')}
@@ -317,7 +317,7 @@ export function RoomWhiteboard({
         onPointerMove={handlePointerMove}
         onPointerUp={() => void handlePointerUp()}
         onPointerCancel={() => void handlePointerUp()}
-        className="w-full h-[500px] sm:h-[560px] touch-none cursor-crosshair block"
+        className="w-full h-[50dvh] min-h-[280px] sm:h-[520px] lg:h-[560px] touch-none cursor-crosshair block"
       />
     </div>
   );

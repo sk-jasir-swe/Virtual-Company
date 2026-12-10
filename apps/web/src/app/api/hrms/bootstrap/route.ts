@@ -11,6 +11,7 @@ import {
   PayrollRecordModel,
   PerformanceGoalModel,
   RoleModel,
+  RoomModel,
   UserModel,
 } from '@vo/db';
 import { getAuthContext } from '@/lib/auth';
@@ -22,6 +23,7 @@ import {
   serializeDepartment,
   serializeMembership,
   serializeRole,
+  serializeRoom,
 } from '@/lib/serializers';
 
 export const runtime = 'nodejs';
@@ -45,6 +47,7 @@ export async function GET() {
       memberships,
       roles,
       departments,
+      rooms,
       myLeaves,
       todayAttendance,
       pendingLeavesCount,
@@ -59,6 +62,10 @@ export async function GET() {
       MembershipModel.find({ companyId, statusState: 'ACTIVE' }).sort({ joinedAt: 1 }),
       RoleModel.find({ companyId }).sort({ hierarchyLevel: -1 }),
       DepartmentModel.find({ companyId }).sort({ name: 1 }),
+      RoomModel.find({ companyId, isArchived: false }).sort({
+        'layout.gridY': 1,
+        'layout.gridX': 1,
+      }),
       LeaveRequestModel.find({ companyId, membershipId: auth.membership._id }),
       AttendanceRecordModel.find({ companyId, date: todayDate }),
       canManage
@@ -164,6 +171,7 @@ export async function GET() {
       directory,
       departments: departments.map(serializeDepartment),
       roles: roles.map(serializeRole),
+      rooms: rooms.map(serializeRoom),
       myLeaveBalances,
       overview: {
         headcount: directory.length,

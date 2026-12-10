@@ -46,10 +46,10 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen drafting-floor p-6 flex items-center justify-center">
+    <div className="min-h-[100dvh] drafting-floor p-4 sm:p-6 flex items-center justify-center">
       <div className="w-full max-w-3xl grid md:grid-cols-12 rounded-lg border border-paper-300 bg-white overflow-hidden shadow-room">
         {/* Left Form */}
-        <div className="md:col-span-7 p-7 sm:p-8">
+        <div className="md:col-span-7 p-5 sm:p-8">
           <Link href="/" className="inline-flex items-center gap-2 mb-6">
             <span className="h-6 w-6 rounded bg-ink-900 text-paper-50 flex items-center justify-center">
               <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -84,7 +84,7 @@ export default function RegisterPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-ink-700 mb-1">Your Name</label>
                 <input
@@ -155,7 +155,7 @@ export default function RegisterPage() {
         </div>
 
         {/* Right Provisioning Spec Summary */}
-        <div className="md:col-span-5 bg-paper-50 border-t md:border-t-0 md:border-l border-paper-300 p-7 flex flex-col justify-between">
+        <div className="md:col-span-5 bg-paper-50 border-t md:border-t-0 md:border-l border-paper-300 p-5 sm:p-7 flex flex-col justify-between">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
               Included on Provisioning

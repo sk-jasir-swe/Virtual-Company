@@ -594,7 +594,7 @@ export function HrmsChecklistsPanel({
           onSubmit={handleCreate}
           className="rounded-lg border border-paper-300 bg-white p-4 flex flex-wrap items-end gap-3"
         >
-          <div className="flex-1 min-w-[180px]">
+          <div className="w-full sm:flex-1 sm:min-w-[180px]">
             <label className="block text-[11px] font-medium text-ink-700 mb-1">Employee</label>
             <select
               value={membershipId || directory[0]?.id || ''}
@@ -1075,14 +1075,14 @@ export function HrmsPoliciesHelpdeskPanel({
 
           {canManageHrms && (
             <form onSubmit={handleAddPolicy} className="space-y-2 border-b border-paper-200 pb-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="text"
                   required
                   value={pTitle}
                   onChange={(e) => setPTitle(e.target.value)}
                   placeholder="Policy title (e.g. Leave & Break Policy)"
-                  className="col-span-2 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs"
+                  className="sm:col-span-2 rounded border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs"
                 />
                 <select
                   value={pCategory}
@@ -1161,7 +1161,7 @@ export function HrmsPoliciesHelpdeskPanel({
           </div>
 
           <form onSubmit={handleRaiseTicket} className="space-y-2 border-b border-paper-200 pb-3">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select
                 value={tCategory}
                 onChange={(e) => setTCategory(e.target.value as HrTicketCategory)}
@@ -1269,8 +1269,8 @@ export function HrmsPoliciesHelpdeskPanel({
 
       {/* Policy Reader Modal */}
       {viewingPolicy && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-paper-300 bg-white shadow-xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-2.5 sm:p-4">
+          <div className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-xl border border-paper-300 bg-white shadow-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-paper-200 bg-paper-50 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-ink-900">{viewingPolicy.title}</h3>

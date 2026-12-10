@@ -270,14 +270,14 @@ export function AttendanceModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88vh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
       >
         {/* Modal Header */}
-        <div className="px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-ink-900 flex items-center gap-2">
               <Clock className="h-4 w-4 text-studio-emerald" />
@@ -328,7 +328,7 @@ export function AttendanceModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
           {modalTab === 'leaves' ? (
             <div className="space-y-5">
               <form
@@ -390,7 +390,7 @@ export function AttendanceModal({
                     value={leaveReason}
                     onChange={(e) => setLeaveReason(e.target.value)}
                     placeholder="Reason (e.g. Family function / medical appointment)"
-                    className="flex-1 min-w-[200px] rounded border border-paper-300 bg-white px-3 py-1.5 text-xs text-ink-900"
+                    className="w-full sm:flex-1 min-w-0 rounded border border-paper-300 bg-white px-3 py-1.5 text-xs text-ink-900"
                   />
                   <button
                     type="submit"

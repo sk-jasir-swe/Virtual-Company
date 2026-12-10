@@ -705,7 +705,7 @@ export function OfficeFloor3D({
       </div>
 
       {/* Main Full-Building 3D Cutaway Viewport */}
-      <div className="relative w-full h-[600px] sm:h-[670px] rounded-lg border-2 border-[#38332D] bg-[#24221F] overflow-hidden shadow-[0_18px_48px_rgba(26,25,23,0.16)] select-none">
+      <div className="relative w-full h-[56dvh] min-h-[340px] sm:h-[62dvh] lg:h-[670px] max-h-[760px] rounded-lg border-2 border-[#38332D] bg-[#24221F] overflow-hidden shadow-[0_18px_48px_rgba(26,25,23,0.16)] select-none">
         <div ref={containerRef} className="w-full h-full" />
 
         {/* Projected Floating Architectural Room Plaques */}
@@ -796,21 +796,21 @@ export function OfficeFloor3D({
         </div>
 
         {/* Top-Left Lighting & Reset Camera Controls */}
-        <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+        <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setLightingMood((m) => (m === 'daylight' ? 'evening' : 'daylight'))}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 text-[11px] font-medium text-paper-100 backdrop-blur-md hover:bg-ink-900"
           >
             {lightingMood === 'daylight' ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-[#F6C86E]" />
-                <span>Daylight HQ</span>
+                <span className="hidden sm:inline">Daylight HQ</span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5 text-[#9BC4FF]" />
-                <span>Evening Mode</span>
+                <span className="hidden sm:inline">Evening Mode</span>
               </>
             )}
           </button>
@@ -819,7 +819,7 @@ export function OfficeFloor3D({
             type="button"
             onClick={() => controllerRef.current?.focusWing('ALL')}
             title="Reset 3D overview"
-            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:text-white"
+            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 text-[11px] text-paper-200 backdrop-blur-md hover:text-white"
           >
             <RotateCcw className="h-3 w-3" />
             <span className="hidden sm:inline">Reset View</span>
@@ -827,12 +827,12 @@ export function OfficeFloor3D({
         </div>
 
         {/* Top-Right Hallway Status Pill */}
-        <div className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2.5 py-1.5 font-mono text-[10px] text-paper-100 backdrop-blur-md">
+        <div className="pointer-events-none absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-ink-900/82 px-2 sm:px-2.5 py-1.5 font-mono text-[10px] text-paper-100 backdrop-blur-md">
           <Users className="h-3 w-3 text-[#7ED4A3]" />
           <span>
             {corridorMembers.length > 0
-              ? `${corridorMembers.length} IN HALLWAY`
-              : `${rooms.length} 3D ROOMS LIVE`}
+              ? `${corridorMembers.length} HALLWAY`
+              : `${rooms.length} ROOMS`}
           </span>
         </div>
 
@@ -851,18 +851,22 @@ export function OfficeFloor3D({
         )}
 
         {/* Bottom Camera Controls Hint */}
-        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
-          <span className="rounded-md border border-white/15 bg-ink-900/80 px-2.5 py-1 font-mono text-[9.5px] text-paper-200 backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+          <span className="hidden md:inline rounded-md border border-white/15 bg-ink-900/80 px-2.5 py-1 font-mono text-[9.5px] text-paper-200 backdrop-blur-md">
             DRAG TO ROTATE · RIGHT-DRAG TO PAN · SCROLL TO ZOOM
+          </span>
+          <span className="md:hidden rounded-md border border-white/15 bg-ink-900/80 px-2 py-1 font-mono text-[9.5px] text-paper-200 backdrop-blur-md">
+            DRAG TO ORBIT · TAP ROOM
           </span>
           {activeRoomId && (
             <button
               type="button"
               onClick={() => onZoomIntoRoom(activeRoomId)}
-              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md bg-[#2F8F5B] hover:bg-[#26784B] px-3 py-1.5 text-[11px] font-semibold text-white shadow-dock transition-colors"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md bg-[#2F8F5B] hover:bg-[#26784B] px-2.5 sm:px-3 py-1.5 text-[11px] font-semibold text-white shadow-dock transition-colors"
             >
               <Maximize2 className="h-3 w-3" />
-              Step Inside Your 3D Room
+              <span className="sm:hidden">Step Inside</span>
+              <span className="hidden sm:inline">Step Inside Your 3D Room</span>
             </button>
           )}
         </div>

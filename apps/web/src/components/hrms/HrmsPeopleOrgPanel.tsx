@@ -44,7 +44,10 @@ export function HrmsOrgChart({ directory }: HrmsOrgChartProps) {
     const reports = childrenByManager.get(member.id) ?? [];
 
     return (
-      <div key={member.id} className={cn(depth > 0 && 'ml-5 pl-4 border-l border-paper-300 mt-2')}>
+      <div
+        key={member.id}
+        className={cn(depth > 0 && 'ml-2.5 pl-2.5 sm:ml-5 sm:pl-4 border-l border-paper-300 mt-2')}
+      >
         <div className="rounded-md border border-paper-300 bg-white px-3 py-2 flex items-center justify-between gap-3 hover:border-ink-400 transition-colors">
           <div className="flex items-center gap-2.5 min-w-0">
             <Avatar
@@ -238,14 +241,14 @@ export function HrmsPeoplePanel({
               Assign employee IDs, reporting managers, joining dates, and monthly CTC components.
             </p>
           </div>
-          <div className="relative">
+          <div className="relative w-full sm:w-56">
             <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search employee or ID..."
-              className="rounded-md border border-paper-300 bg-white pl-8 pr-3 py-1.5 text-xs text-ink-900 w-56"
+              className="rounded-md border border-paper-300 bg-white pl-8 pr-3 py-1.5 text-xs text-ink-900 w-full"
             />
           </div>
         </div>
@@ -328,10 +331,10 @@ export function HrmsPeoplePanel({
 
       {/* Edit Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-2.5 sm:p-4">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-paper-300 bg-white shadow-xl"
+            className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-xl border border-paper-300 bg-white shadow-xl"
           >
             <div className="sticky top-0 bg-white border-b border-paper-200 px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">

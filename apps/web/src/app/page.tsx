@@ -8,43 +8,46 @@ export default async function HomePage() {
   const auth = await getAuthContext().catch(() => null);
 
   return (
-    <div className="min-h-screen bg-paper-100 text-ink-900 flex flex-col">
+    <div className="min-h-[100dvh] bg-paper-100 text-ink-900 flex flex-col">
       {/* Top Bar */}
       <header className="border-b border-paper-300 bg-paper-50/90 sticky top-0 z-20">
-        <div className="mx-auto max-w-6xl px-6 h-14 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
               <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
             </span>
-            <span className="font-semibold tracking-[-0.02em] text-[15px]">Commonfloor</span>
+            <span className="font-semibold tracking-[-0.02em] text-[14px] sm:text-[15px] truncate">
+              Commonfloor
+            </span>
             <span className="hidden sm:inline font-mono text-[11px] text-ink-400 border-l border-paper-300 pl-2.5">
               VIRTUAL OFFICE
             </span>
           </Link>
 
-          <nav className="flex items-center gap-2">
+          <nav className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {auth ? (
               <Link
                 href={`/w/${auth.company.slug}/office`}
-                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors max-w-[180px] sm:max-w-none"
               >
-                Enter {auth.company.name}
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span className="truncate">Enter {auth.company.name}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="rounded-md px-3.5 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+                  className="rounded-md px-2.5 sm:px-3.5 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors whitespace-nowrap"
                 >
-                  Create company office
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <span className="sm:hidden">Create office</span>
+                  <span className="hidden sm:inline">Create company office</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </Link>
               </>
             )}
@@ -54,39 +57,39 @@ export default async function HomePage() {
 
       {/* Main Split Editorial Hero + Live Architectural Floor Plan Preview */}
       <main className="flex-1">
-        <section className="mx-auto max-w-6xl px-6 py-14 lg:py-20">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-14 lg:py-20">
+          <div className="grid lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-start">
             {/* Left Copy */}
-            <div className="lg:col-span-5 pt-2">
-              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-500 mb-4">
+            <div className="lg:col-span-5 pt-0 sm:pt-2">
+              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-500 mb-3 sm:mb-4">
                 Persistent Remote Workplace
               </p>
-              <h1 className="text-[36px] sm:text-[42px] leading-[1.08] font-semibold tracking-[-0.03em] text-ink-900">
+              <h1 className="text-[28px] sm:text-[38px] lg:text-[42px] leading-[1.08] font-semibold tracking-[-0.03em] text-ink-900">
                 Work under the same roof, from anywhere.
               </h1>
-              <p className="mt-5 text-[15px] leading-relaxed text-ink-500">
+              <p className="mt-4 sm:mt-5 text-[14px] sm:text-[15px] leading-relaxed text-ink-500">
                 A dedicated digital floor plan for remote companies. Walk into department rooms for
                 continuous low-latency voice, knock on executive cabins before entering, chat inside
                 each room, and step out to the veranda or canteen during breaks.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <Link
                   href={auth ? `/w/${auth.company.slug}/office` : '/register'}
-                  className="inline-flex items-center gap-2 rounded-md bg-ink-900 px-4 py-2.5 text-sm font-medium text-paper-50 hover:bg-ink-700 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-ink-900 px-4 py-2.5 text-sm font-medium text-paper-50 hover:bg-ink-700 transition-colors"
                 >
                   {auth ? 'Open your floor plan' : 'Set up your office'}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-md border border-paper-400 bg-paper-50 px-4 py-2.5 text-sm font-medium text-ink-900 hover:bg-paper-200 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-paper-400 bg-paper-50 px-4 py-2.5 text-sm font-medium text-ink-900 hover:bg-paper-200 transition-colors"
                 >
                   Sign in to workspace
                 </Link>
               </div>
 
-              <div className="mt-10 pt-6 border-t border-paper-300 grid grid-cols-2 gap-4 text-xs">
+              <div className="mt-8 sm:mt-10 pt-5 sm:pt-6 border-t border-paper-300 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
                     Audio Architecture
@@ -117,9 +120,9 @@ export default async function HomePage() {
                   </span>
                 </div>
 
-                <div className="drafting-floor p-4 grid grid-cols-12 gap-2.5">
+                <div className="drafting-floor p-3 sm:p-4 grid grid-cols-12 gap-2.5">
                   {/* Executive Row */}
-                  <div className="col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
+                  <div className="col-span-6 sm:col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
                     <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
                       <span>CAB-01</span>
                       <span className="inline-flex items-center gap-1 text-studio-amber">
@@ -128,14 +131,14 @@ export default async function HomePage() {
                     </div>
                     <p className="mt-1.5 text-xs font-semibold text-ink-900">CEO Cabin</p>
                     <div className="mt-3 flex items-center gap-1.5">
-                      <span className="h-6 w-6 rounded-full bg-[#5C4B3B] text-paper-50 text-[10px] font-medium flex items-center justify-center">
+                      <span className="h-6 w-6 rounded-full bg-[#5C4B3B] text-paper-50 text-[10px] font-medium flex items-center justify-center shrink-0">
                         AM
                       </span>
-                      <span className="text-[11px] text-ink-500">Aarav</span>
+                      <span className="text-[11px] text-ink-500 truncate">Aarav</span>
                     </div>
                   </div>
 
-                  <div className="col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
+                  <div className="col-span-6 sm:col-span-4 rounded border border-[#D8CBB8] border-t-2 border-t-[#8C6239] bg-[#FDFBF7] p-3">
                     <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
                       <span>CAB-02</span>
                       <span className="inline-flex items-center gap-1 text-studio-amber">
@@ -144,14 +147,14 @@ export default async function HomePage() {
                     </div>
                     <p className="mt-1.5 text-xs font-semibold text-ink-900">CTO Cabin</p>
                     <div className="mt-3 flex items-center gap-1.5">
-                      <span className="h-6 w-6 rounded-full bg-[#2F4858] text-paper-50 text-[10px] font-medium flex items-center justify-center ring-2 ring-studio-emerald/50">
+                      <span className="h-6 w-6 rounded-full bg-[#2F4858] text-paper-50 text-[10px] font-medium flex items-center justify-center ring-2 ring-studio-emerald/50 shrink-0">
                         ML
                       </span>
-                      <span className="text-[11px] text-ink-500">Maya · Speaking</span>
+                      <span className="text-[11px] text-ink-500 truncate">Maya · Speaking</span>
                     </div>
                   </div>
 
-                  <div className="col-span-4 rounded border border-paper-300 bg-white p-3">
+                  <div className="col-span-12 sm:col-span-4 rounded border border-paper-300 bg-white p-3">
                     <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
                       <span>MTG-01</span>
                       <span className="text-ink-400">OPEN</span>
@@ -161,13 +164,13 @@ export default async function HomePage() {
                   </div>
 
                   {/* Work Bays */}
-                  <div className="col-span-7 rounded border-2 border-ink-900 bg-white p-3.5">
+                  <div className="col-span-12 sm:col-span-7 rounded border-2 border-ink-900 bg-white p-3.5">
                     <div className="flex items-center justify-between text-[10px] font-mono">
                       <span className="text-ink-500">DEV-01 · LIVE AUDIO</span>
                       <span className="text-studio-emerald">04 / 20</span>
                     </div>
                     <p className="mt-1 text-sm font-semibold text-ink-900">Developer Room</p>
-                    <div className="mt-3 flex items-center gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       {['RV', 'ER', 'MC', 'VN'].map((init, i) => (
                         <span
                           key={init}
@@ -186,7 +189,7 @@ export default async function HomePage() {
                     </div>
                   </div>
 
-                  <div className="col-span-5 rounded border border-paper-300 bg-white p-3.5">
+                  <div className="col-span-12 sm:col-span-5 rounded border border-paper-300 bg-white p-3.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-ink-400">
                       <span>DES-01</span>
                       <span>02 / 14</span>
@@ -203,7 +206,7 @@ export default async function HomePage() {
                   </div>
 
                   {/* Social Wing */}
-                  <div className="col-span-6 rounded border border-[#C6D5C4] border-b-2 border-b-dashed veranda-surface p-3">
+                  <div className="col-span-12 sm:col-span-6 rounded border border-[#C6D5C4] border-b-2 border-b-dashed veranda-surface p-3">
                     <div className="flex items-center justify-between text-[10px] font-mono text-[#3F6248]">
                       <span>VRD-01 · BREAK</span>
                       <span>01 / 20</span>
@@ -212,7 +215,7 @@ export default async function HomePage() {
                     <p className="mt-2 text-[11px] text-ink-500">Nadia · On Break</p>
                   </div>
 
-                  <div className="col-span-6 rounded border border-[#DFCEBC] canteen-surface p-3">
+                  <div className="col-span-12 sm:col-span-6 rounded border border-[#DFCEBC] canteen-surface p-3">
                     <div className="flex items-center justify-between text-[10px] font-mono text-[#8A5A2B]">
                       <span>CNT-01 · BREAK</span>
                       <span>01 / 30</span>
@@ -228,7 +231,7 @@ export default async function HomePage() {
 
         {/* Architectural Pillars Grid */}
         <section className="border-t border-paper-300 bg-paper-50">
-          <div className="mx-auto max-w-6xl px-6 py-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
             <div>
               <Headphones className="h-4 w-4 text-ink-900 mb-3" strokeWidth={1.6} />
               <h2 className="text-sm font-semibold text-ink-900">Ambient Room Audio</h2>

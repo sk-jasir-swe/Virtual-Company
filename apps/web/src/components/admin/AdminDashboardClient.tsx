@@ -3,13 +3,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
-  Activity,
   Armchair,
   ArrowLeft,
   Briefcase,
   Building2,
   Check,
-  Clock,
   Copy,
   DoorOpen,
   FileText,
@@ -30,7 +28,6 @@ import {
   type EmployeeStatus,
   type InvitationDTO,
   type MembershipDTO,
-  type PresenceStateDTO,
   type RoleDTO,
   type RoomAccessType,
   type RoomDTO,
@@ -41,15 +38,12 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
-import { AdminAttendancePanel } from './AdminAttendancePanel';
 import {
   AdminAuditLogsPanel,
   AdminIntegrationsPanel,
 } from './AdminIntegrationsAuditPanel';
 
 type AdminTab =
-  | 'overview'
-  | 'attendance'
   | 'employees'
   | 'rooms'
   | 'permissions'
@@ -70,7 +64,7 @@ const ACCESS_OPTIONS: Array<{ value: RoomAccessType; label: string; style: strin
 ];
 
 export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps) {
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>('employees');
   const [loading, setLoading] = useState(true);
   const [busyForm, setBusyForm] = useState<
     null | 'invite' | 'room' | 'role' | 'dept' | 'settings'
@@ -84,9 +78,6 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const [members, setMembers] = useState<MembershipDTO[]>([]);
   const [invitations, setInvitations] = useState<InvitationDTO[]>([]);
   const [permissions, setPermissions] = useState<RoomPermissionDTO[]>([]);
-  const [realtimeToken, setRealtimeToken] = useState<string | null>(null);
-  const [livePresence, setLivePresence] = useState<PresenceStateDTO[]>([]);
-  const [attendanceRefreshSignal, setAttendanceRefreshSignal] = useState(0);
 
   // Invite Form State
   const [inviteEmail, setInviteEmail] = useState('');
@@ -162,7 +153,6 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       setRooms(boot.rooms ?? []);
       setRoles(boot.roles ?? []);
       setDepartments(boot.departments ?? []);
-      setRealtimeToken(boot.realtimeToken ?? null);
 
       setSettingsName(boot.company.name);
       setSettingsLogoUrl(boot.company.logoUrl ?? '');
@@ -212,48 +202,6 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  // Live Occupancy SSE stream for Admin Overview (Vercel serverless native)
-  useEffect(() => {
-    if (!realtimeToken) return;
-    const es = new EventSource('/api/realtime/stream?observer=1');
-
-    es.addEventListener('office:snapshot', (ev) => {
-      try {
-        const { presence } = JSON.parse((ev as MessageEvent).data) as {
-          presence: PresenceStateDTO[];
-        };
-        setLivePresence(presence);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('office:presence_delta', (ev) => {
-      try {
-        const { member } = JSON.parse((ev as MessageEvent).data) as {
-          member: PresenceStateDTO;
-        };
-        setLivePresence((prev) => {
-          const idx = prev.findIndex((p) => p.membershipId === member.membershipId);
-          if (idx === -1) return [...prev, member];
-          const next = [...prev];
-          next[idx] = member;
-          return next;
-        });
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('attendance:updated', () => {
-      setAttendanceRefreshSignal((n) => n + 1);
-    });
-
-    return () => {
-      es.close();
-    };
-  }, [realtimeToken]);
 
   const rolePermLookup = useMemo(() => {
     const map = new Map<string, RoomPermissionDTO>();
@@ -696,52 +644,51 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     }
   }
 
-  const onlineMembers = livePresence.filter((p) => p.online);
-
   if (loading) {
     return (
-      <div className="min-h-screen bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
+      <div className="min-h-[100dvh] bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
         Loading workspace console...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-paper-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
       {/* Top Bar */}
-      <header className="h-14 border-b border-paper-300 bg-white px-5 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
+      <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Floor Plan
+            <span className="hidden sm:inline">Floor Plan</span>
           </Link>
-          <div className="h-4 w-[1px] bg-paper-300" />
-          <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-ink-900" />
-            <span className="text-sm font-semibold text-ink-900">
+          <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
+          <div className="flex items-center gap-2 min-w-0">
+            <Building2 className="h-4 w-4 text-ink-900 shrink-0" />
+            <span className="text-[13px] sm:text-sm font-semibold text-ink-900 truncate max-w-[120px] sm:max-w-none">
               {company?.name ?? companySlug}
             </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+            <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
               ADMIN CONSOLE
             </span>
           </div>
-          <div className="h-4 w-[1px] bg-paper-300" />
+          <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <Link
             href={`/w/${companySlug}/hrms`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1.5 text-xs font-semibold text-studio-emerald hover:bg-[#DCF0E4]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1.5 text-xs font-semibold text-studio-emerald hover:bg-[#DCF0E4] whitespace-nowrap shrink-0"
           >
             <Briefcase className="h-3.5 w-3.5" />
-            HRMS Suite
+            <span className="sm:hidden">HRMS</span>
+            <span className="hidden sm:inline">HRMS Suite</span>
           </Link>
         </div>
 
         {notice && (
           <div
             className={cn(
-              'rounded-md border px-3 py-1 text-xs font-medium',
+              'rounded-md border px-2.5 sm:px-3 py-1 text-xs font-medium max-w-full truncate',
               notice.tone === 'ok'
                 ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
                 : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
@@ -752,14 +699,12 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         )}
       </header>
 
-      <div className="flex-1 mx-auto w-full max-w-6xl px-5 py-6 grid md:grid-cols-12 gap-6">
-        {/* Left Navigation Rail */}
-        <aside className="md:col-span-3 lg:col-span-2">
-          <nav className="space-y-1">
+      <div className="flex-1 mx-auto w-full max-w-6xl px-3 sm:px-5 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
+        {/* Left Navigation Rail (horizontal scrollable pills on <md, sticky left rail on md+) */}
+        <aside className="md:col-span-3 lg:col-span-2 min-w-0">
+          <nav className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20">
             {(
               [
-                { id: 'overview', label: 'Live Occupancy', icon: Activity },
-                { id: 'attendance', label: 'Attendance', icon: Clock },
                 { id: 'employees', label: 'Employees & Invites', icon: Users },
                 { id: 'rooms', label: 'Office Rooms', icon: DoorOpen },
                 { id: 'permissions', label: 'Access Matrix', icon: KeyRound },
@@ -777,10 +722,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   type="button"
                   onClick={() => setTab(item.id)}
                   className={cn(
-                    'w-full flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium text-left transition-colors',
+                    'shrink-0 md:shrink md:w-full flex items-center gap-2 rounded-md border md:border-transparent px-3 py-2 text-xs font-medium text-left whitespace-nowrap transition-colors',
                     tab === item.id
-                      ? 'bg-ink-900 text-paper-50'
-                      : 'text-ink-700 hover:bg-paper-200',
+                      ? 'bg-ink-900 border-ink-900 text-paper-50'
+                      : 'bg-white md:bg-transparent border-paper-300 text-ink-700 hover:bg-paper-200',
                   )}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -788,110 +733,27 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 </button>
               );
             })}
+
+            <div className="hidden md:block pt-3 mt-3 border-t border-paper-300">
+              <Link
+                href={`/w/${companySlug}/hrms`}
+                className="block rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-3 py-2.5 text-left hover:bg-[#DCF0E4] transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-studio-emerald">
+                  <Briefcase className="h-3.5 w-3.5" />
+                  Open HRMS Suite
+                </span>
+                <span className="block text-[10.5px] text-ink-600 mt-0.5">
+                  Live Occupancy, Attendance, Break Rules, Leaves &amp; Payroll
+                </span>
+              </Link>
+            </div>
           </nav>
         </aside>
 
         {/* Main Content Column */}
-        <main className="md:col-span-9 lg:col-span-10 space-y-6">
-          {/* TAB: ATTENDANCE (LIVE DAILY SHEET, MONTHLY REPORT, CSV EXPORT & SHIFT POLICY) */}
-          {tab === 'attendance' && (
-            <AdminAttendancePanel
-              company={company}
-              refreshSignal={attendanceRefreshSignal}
-              onCompanyUpdated={(updated) => setCompany(updated)}
-              onFlash={flash}
-            />
-          )}
-
-          {/* TAB 1: LIVE OCCUPANCY OVERVIEW */}
-          {tab === 'overview' && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Online Now
-                  </p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold text-studio-emerald">
-                    {onlineMembers.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Active Employees
-                  </p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold text-ink-900">
-                    {members.filter((m) => m.statusState === 'ACTIVE').length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Office Rooms
-                  </p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold text-ink-900">
-                    {rooms.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-                    Pending Invites
-                  </p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold text-ink-900">
-                    {invitations.length}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-paper-200 bg-paper-50 flex items-center justify-between">
-                  <h2 className="text-xs font-semibold text-ink-900">Real-Time Room Occupancy</h2>
-                  <span className="font-mono text-[10px] text-ink-400">LIVE SOCKET STREAM</span>
-                </div>
-                <div className="divide-y divide-paper-200">
-                  {rooms.map((r) => {
-                    const inside = onlineMembers.filter((p) => p.roomId === r.id);
-                    const pct = Math.min(100, Math.round((inside.length / Math.max(1, r.capacity)) * 100));
-                    return (
-                      <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] text-ink-400">{r.layout.roomCode}</span>
-                            <span className="text-xs font-semibold text-ink-900">{r.name}</span>
-                            <span className="font-mono text-[10px] text-ink-400">({r.type})</span>
-                          </div>
-                          <div className="mt-1.5 h-1.5 w-full max-w-xs rounded-full bg-paper-200 overflow-hidden">
-                            <div
-                              className="h-full bg-ink-900 transition-all"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="flex -space-x-1.5">
-                            {inside.slice(0, 5).map((p) => (
-                              <Avatar
-                                key={p.membershipId}
-                                name={p.fullName}
-                                avatarUrl={p.avatarUrl}
-                                seed={p.membershipId}
-                                size="xs"
-                                isSpeaking={p.isSpeaking && !p.isMuted}
-                              />
-                            ))}
-                          </div>
-                          <span className="font-mono text-xs text-ink-700 w-12 text-right">
-                            {inside.length}/{r.capacity}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: EMPLOYEES & INVITATIONS */}
+        <main className="md:col-span-9 lg:col-span-10 space-y-6 min-w-0">
+          {/* TAB 1: EMPLOYEES & INVITATIONS */}
           {tab === 'employees' && (
             <div className="space-y-5">
               {/* Invite Form */}
@@ -900,14 +762,14 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <UserPlus className="h-4 w-4" />
                   Invite Employee
                 </h2>
-                <form onSubmit={handleInvite} className="mt-4 grid sm:grid-cols-12 gap-3">
+                <form onSubmit={handleInvite} className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
                   <input
                     type="email"
                     required
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
                     placeholder="colleague@company.com"
-                    className="sm:col-span-4 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900"
+                    className="lg:col-span-3 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900"
                   />
                   <input
                     type="text"
@@ -915,12 +777,12 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     value={inviteTitle}
                     onChange={(e) => setInviteTitle(e.target.value)}
                     placeholder="Job Title"
-                    className="sm:col-span-3 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900"
+                    className="lg:col-span-3 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900"
                   />
                   <select
                     value={inviteRoleId}
                     onChange={(e) => setInviteRoleId(e.target.value)}
-                    className="sm:col-span-2 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-2 text-xs text-ink-900"
+                    className="lg:col-span-2 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-2 text-xs text-ink-900"
                   >
                     {roles.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -931,7 +793,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <select
                     value={inviteDeptId}
                     onChange={(e) => setInviteDeptId(e.target.value)}
-                    className="sm:col-span-2 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-2 text-xs text-ink-900"
+                    className="lg:col-span-2 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-2 text-xs text-ink-900"
                   >
                     <option value="">No Dept</option>
                     {departments.map((d) => (
@@ -943,7 +805,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <button
                     type="submit"
                     disabled={busyForm === 'invite'}
-                    className="sm:col-span-1 rounded-md bg-ink-900 px-3 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
+                    className="sm:col-span-2 lg:col-span-2 rounded-md bg-ink-900 px-3 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
                   >
                     {busyForm === 'invite' ? 'Inviting...' : 'Invite'}
                   </button>
@@ -1642,7 +1504,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 onSubmit={handleCreateDepartment}
                 className="rounded-lg border border-paper-300 bg-white p-5 flex flex-wrap gap-3 items-end"
               >
-                <div className="flex-1 min-w-[180px]">
+                <div className="w-full sm:flex-1 sm:min-w-[180px]">
                   <label className="block text-[11px] font-medium text-ink-700 mb-1">
                     Department Name
                   </label>
@@ -1664,7 +1526,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     className="h-8 w-12 rounded border border-paper-300 bg-white p-0.5"
                   />
                 </div>
-                <div className="min-w-[180px]">
+                <div className="w-full sm:w-auto sm:min-w-[180px]">
                   <label className="block text-[11px] font-medium text-ink-700 mb-1">
                     Default Room
                   </label>

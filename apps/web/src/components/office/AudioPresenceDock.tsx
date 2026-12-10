@@ -116,9 +116,9 @@ export function AudioPresenceDock({
     currentRoom?.type === 'VERANDA' || currentRoom?.type === 'CANTEEN';
 
   return (
-    <div className="border-t border-paper-300 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-30">
+    <div className="border-t border-paper-300 bg-white px-2.5 sm:px-4 py-2 sm:py-2.5 safe-pb flex flex-wrap items-center justify-between gap-2 sm:gap-3 z-30">
       {/* Left: Active Room & Audio Link State */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full sm:max-w-[260px] lg:max-w-none">
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={cn(
@@ -134,9 +134,9 @@ export function AudioPresenceDock({
           />
           <div className="min-w-0">
             <p className="text-xs font-semibold text-ink-900 truncate">
-              {currentRoom ? currentRoom.name : 'Office Corridor (Not in a room)'}
+              {currentRoom ? currentRoom.name : 'Office Corridor'}
             </p>
-            <p className="font-mono text-[10px] text-ink-400 truncate">
+            <p className="hidden sm:block font-mono text-[10px] text-ink-400 truncate">
               {currentRoom
                 ? audioStatus === 'connected'
                   ? isMuted
@@ -162,22 +162,22 @@ export function AudioPresenceDock({
       </div>
 
       {/* Center: Audio & Microphone Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onToggleMute}
           disabled={!currentRoom}
           title="Toggle Microphone (M)"
           className={cn(
-            'inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
+            'inline-flex items-center gap-1.5 sm:gap-2 rounded-md border px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
             isMuted
               ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick hover:bg-[#F7E0DC]'
               : 'border-ink-900 bg-ink-900 text-paper-50 hover:bg-ink-700',
           )}
         >
           {isMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-          <span>{isMuted ? 'Unmute' : 'Mic On'}</span>
-          <kbd className="hidden sm:inline font-mono text-[10px] opacity-65">M</kbd>
+          <span className="hidden xs:inline sm:inline">{isMuted ? 'Unmute' : 'Mic On'}</span>
+          <kbd className="hidden md:inline font-mono text-[10px] opacity-65">M</kbd>
         </button>
 
         <button
@@ -230,7 +230,7 @@ export function AudioPresenceDock({
           </button>
 
           {deviceMenuOpen && (
-            <div className="absolute bottom-11 right-0 w-72 rounded-lg border border-paper-300 bg-white p-3.5 shadow-dock space-y-3 z-50">
+            <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:absolute sm:bottom-11 sm:right-0 sm:w-72 max-w-[calc(100vw-1.5rem)] rounded-lg border border-paper-300 bg-white p-3.5 shadow-dock space-y-3 z-50">
               <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
                 Audio Devices (Zero Recording)
               </p>
@@ -278,15 +278,15 @@ export function AudioPresenceDock({
               setStatusMenuOpen((o) => !o);
               setDeviceMenuOpen(false);
             }}
-            className="inline-flex items-center gap-2 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200"
+            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-md border border-paper-300 bg-paper-50 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-200"
           >
-            <span className={cn('h-2 w-2 rounded-full', STATUS_META[status].dotClass)} />
-            <span>{STATUS_META[status].label}</span>
+            <span className={cn('h-2 w-2 rounded-full shrink-0', STATUS_META[status].dotClass)} />
+            <span className="hidden sm:inline">{STATUS_META[status].label}</span>
             <ChevronUp className="h-3 w-3 text-ink-400" />
           </button>
 
           {statusMenuOpen && (
-            <div className="absolute bottom-11 right-0 w-48 rounded-lg border border-paper-300 bg-white p-1.5 shadow-dock z-50">
+            <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:absolute sm:bottom-11 sm:right-0 sm:w-48 max-w-[calc(100vw-1.5rem)] rounded-lg border border-paper-300 bg-white p-1.5 shadow-dock z-50">
               {SELECTABLE_STATUSES.map((s) => (
                 <button
                   key={s}
@@ -381,7 +381,7 @@ export function AudioPresenceDock({
           type="button"
           onClick={onOpenProfile}
           title="Edit Profile"
-          className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200"
         >
           <User className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Profile</span>
@@ -391,10 +391,11 @@ export function AudioPresenceDock({
           <button
             type="button"
             onClick={onLeaveRoom}
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-studio-brick hover:bg-[#FBEFED]"
+            title="Leave room"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2 sm:px-2.5 py-1.5 text-xs font-medium text-studio-brick hover:bg-[#FBEFED]"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span>Leave room</span>
+            <span className="hidden sm:inline">Leave room</span>
           </button>
         )}
       </div>

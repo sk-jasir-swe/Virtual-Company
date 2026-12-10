@@ -154,9 +154,9 @@ export default function GuestPortalPage({
   }
 
   return (
-    <div className="min-h-screen drafting-floor flex flex-col justify-between p-6">
-      <div className="mx-auto w-full max-w-md pt-10">
-        <div className="inline-flex items-center gap-2.5 mb-8">
+    <div className="min-h-[100dvh] drafting-floor flex flex-col justify-between p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-md pt-4 sm:pt-10">
+        <div className="inline-flex items-center gap-2.5 mb-6 sm:mb-8">
           <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center">
             <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </span>
@@ -165,7 +165,7 @@ export default function GuestPortalPage({
           </span>
         </div>
 
-        <div className="rounded-lg border border-paper-300 bg-white p-7 shadow-room">
+        <div className="rounded-lg border border-paper-300 bg-white p-5 sm:p-7 shadow-room">
           {loadError ? (
             <div className="text-center py-4 space-y-2">
               <p className="text-sm font-semibold text-studio-brick">Guest Link Unavailable</p>
@@ -211,30 +211,30 @@ export default function GuestPortalPage({
                 {statusMessage && <p className="mt-1 text-[11px] text-ink-500">{statusMessage}</p>}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => void handleToggleMute()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 py-2 text-xs font-medium text-ink-900 hover:bg-paper-200"
+                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-2.5 text-[11px] sm:text-xs font-medium text-ink-900 hover:bg-paper-200"
                 >
-                  {isMuted ? <MicOff className="h-3.5 w-3.5 text-studio-brick" /> : <Mic className="h-3.5 w-3.5" />}
-                  {isMuted ? 'Unmute' : 'Mic On'}
+                  {isMuted ? <MicOff className="h-3.5 w-3.5 text-studio-brick shrink-0" /> : <Mic className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{isMuted ? 'Unmute' : 'Mic On'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleDeafen}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 py-2 text-xs font-medium text-ink-900 hover:bg-paper-200"
+                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-2.5 text-[11px] sm:text-xs font-medium text-ink-900 hover:bg-paper-200"
                 >
-                  {isDeafened ? <VolumeX className="h-3.5 w-3.5 text-studio-brick" /> : <Headphones className="h-3.5 w-3.5" />}
-                  {isDeafened ? 'Muted' : 'Audio'}
+                  {isDeafened ? <VolumeX className="h-3.5 w-3.5 text-studio-brick shrink-0" /> : <Headphones className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{isDeafened ? 'Muted' : 'Audio'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleLeave()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#E5B8B3] bg-[#FBEFED] py-2 text-xs font-medium text-studio-brick hover:bg-[#F7E0DC]"
+                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-2 py-2.5 text-[11px] sm:text-xs font-medium text-studio-brick hover:bg-[#F7E0DC]"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Leave
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Leave</span>
                 </button>
               </div>
             </div>

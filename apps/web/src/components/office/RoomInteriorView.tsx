@@ -39,7 +39,7 @@ const OfficeRoom3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[560px] sm:h-[620px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
+      <div className="h-[54dvh] min-h-[320px] sm:h-[60dvh] lg:h-[620px] rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
         Loading 3D office room...
       </div>
     ),
@@ -145,7 +145,7 @@ export function RoomInteriorView({
       onClick={() => setSelectedMemberId(null)}
     >
       {/* Top Room Architectural Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-paper-300 bg-white px-4 py-3 shadow-room">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-md border border-paper-300 bg-white px-3 sm:px-4 py-2.5 sm:py-3 shadow-room">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -336,7 +336,7 @@ export function RoomInteriorView({
           {/* 400:260 Proportional Room Floor Canvas — guarantees pixel-exact furniture/seat alignment */}
           <div
             className={cn(
-              'relative w-full aspect-[400/260] min-h-[340px] overflow-visible',
+              'relative w-full aspect-[400/260] sm:min-h-[340px] overflow-visible',
               theme.floorClass,
             )}
           >

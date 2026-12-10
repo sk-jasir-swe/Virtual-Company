@@ -42,16 +42,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen drafting-floor flex flex-col justify-between p-6">
-      <div className="mx-auto w-full max-w-md pt-10">
-        <Link href="/" className="inline-flex items-center gap-2.5 mb-8">
+    <div className="min-h-[100dvh] drafting-floor flex flex-col justify-between p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-md pt-4 sm:pt-10">
+        <Link href="/" className="inline-flex items-center gap-2.5 mb-6 sm:mb-8">
           <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center">
             <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </span>
           <span className="font-semibold tracking-[-0.02em] text-[15px]">Commonfloor</span>
         </Link>
 
-        <div className="rounded-lg border border-paper-300 bg-white p-7 shadow-room">
+        <div className="rounded-lg border border-paper-300 bg-white p-5 sm:p-7 shadow-room">
           <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-400">
             Workspace Access
           </p>
@@ -131,7 +131,7 @@ export default function LoginPage() {
           <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400 mb-1.5">
             Seeded Demo Workspace (run npm run seed)
           </p>
-          <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
             <button
               type="button"
               onClick={() => {

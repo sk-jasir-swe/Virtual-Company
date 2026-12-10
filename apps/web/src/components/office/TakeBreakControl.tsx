@@ -152,8 +152,8 @@ export function TakeBreakControl({
       {open && (
         <div
           className={cn(
-            'absolute right-0 w-72 rounded-xl border border-paper-300 bg-white p-3.5 shadow-dock z-50 space-y-3',
-            placement === 'top' ? 'top-10' : 'bottom-11',
+            'fixed inset-x-3 sm:inset-x-auto sm:absolute sm:right-0 sm:w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-paper-300 bg-white p-3.5 shadow-dock z-50 space-y-3',
+            placement === 'top' ? 'top-14 sm:top-10' : 'bottom-20 sm:bottom-11',
           )}
         >
           <div className="flex items-center justify-between">
