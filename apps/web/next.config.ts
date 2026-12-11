@@ -19,6 +19,14 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  async headers() {
+    return [
+      {
+        source: '/:section(api|w|guest|invite|login|register)/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+    ];
+  },
   experimental: {
     staleTimes: {
       dynamic: 60,

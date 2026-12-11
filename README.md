@@ -1,4 +1,4 @@
-# Commonfloor — Production Virtual Office SaaS (100% Vercel Fullstack)
+# RemoteAtrium — Production Virtual Office SaaS (100% Vercel Fullstack)
 
 A multi-tenant, audio-first Virtual Office SaaS built with **TypeScript, Next.js (App Router), MongoDB, Redis Pub/Sub SSE, and audio-only LiveKit WebRTC** — engineered to deploy **100% fullstack on Vercel** with zero extra backend servers.
 
@@ -50,7 +50,7 @@ npm run dev     # Starts fullstack app on http://localhost:3000
    - `LIVEKIT_API_SECRET`
    - `JWT_ACCESS_SECRET` *(generate with `openssl rand -hex 32`)*
    - `JWT_REFRESH_SECRET` *(generate with `openssl rand -hex 32`)*
-   - `NEXT_PUBLIC_APP_URL` *(your live `https://...vercel.app` URL)*
+   - `NEXT_PUBLIC_APP_URL` *(`https://remoteatrium.vercel.app` in production)*
    - Optional: `RESEND_API_KEY`, `EMAIL_FROM`
 4. In **MongoDB Atlas → Network Access**, allow `0.0.0.0/0`.
 5. Deploy — verify `/api/health` returns `mongodb: "connected"`, `redis: "connected"`, `audio: "livekit-sfu"`.

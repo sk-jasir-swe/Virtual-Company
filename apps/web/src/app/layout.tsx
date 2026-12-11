@@ -1,10 +1,19 @@
 import type { Metadata, Viewport } from 'next';
+import { SITE_NAME, SITE_URL } from '@/lib/site';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Commonfloor — Virtual Office for Remote Companies',
-  description:
-    'A persistent spatial virtual office where remote teams work side-by-side with 3D & 2D floor plans, room-isolated live audio, door knocking, role-based access, shared whiteboards, and social break spaces.',
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/brand/remoteatrium.svg', type: 'image/svg+xml', sizes: 'any' },
+    ],
+    apple: { url: '/brand/apple-touch-icon.png', sizes: '180x180' },
+  },
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

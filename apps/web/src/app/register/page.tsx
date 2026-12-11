@@ -1,9 +1,10 @@
 'use client';
 
+import { BrandLockup } from '@/components/landing/BrandMark';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Building2, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 
@@ -54,10 +55,7 @@ export default function RegisterPage() {
         {/* Left Form */}
         <div className="md:col-span-7 p-5 sm:p-8">
           <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <span className="h-6 w-6 rounded bg-ink-900 text-paper-50 flex items-center justify-center">
-              <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </span>
-            <span className="font-semibold tracking-[-0.02em] text-sm">Commonfloor</span>
+            <BrandLockup />
           </Link>
 
           <h1 className="text-xl font-semibold tracking-[-0.02em] text-ink-900">

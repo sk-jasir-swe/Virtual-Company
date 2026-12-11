@@ -538,7 +538,7 @@ export function HrmsPayrollPanel({
               <div className="flex items-start justify-between border-b border-paper-300 pb-4">
                 <div>
                   <h3 className="text-base font-bold text-ink-900">
-                    {company?.name ?? 'Virtual Company'}
+                    {company?.name ?? 'Company'}
                   </h3>
                   <p className="text-[11px] text-ink-500">
                     Salary Statement for Pay Period {activePayslip.month}

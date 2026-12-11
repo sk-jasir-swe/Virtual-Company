@@ -1,5 +1,6 @@
 'use client';
 
+import { BrandMark } from '@/components/landing/BrandMark';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -129,7 +130,7 @@ const OfficeFloor3D = dynamic(
     ssr: false,
     loading: () => (
       <div className="w-full h-full flex-1 min-h-0 rounded-lg border-2 border-[#38332D] bg-[#24221F] flex items-center justify-center font-mono text-xs text-paper-300">
-        Loading 3D virtual company headquarters...
+        Loading your 3D office…
       </div>
     ),
   },
@@ -400,7 +401,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }, []);
 
   useEffect(() => {
-    const baseTitle = store.company?.name ? `${store.company.name} · Virtual Office` : 'Virtual Office';
+    const baseTitle = store.company?.name ? `${store.company.name} · RemoteAtrium` : 'RemoteAtrium';
     document.title = unreadTabAlerts > 0 ? `(${unreadTabAlerts}) ${baseTitle}` : baseTitle;
   }, [unreadTabAlerts, store.company?.name]);
 
@@ -2102,9 +2103,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       <header className="h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 flex items-center justify-between gap-2 sm:gap-3 z-30">
         {/* Left: Company Identity + Live Presence Count */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
-          <div className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center shrink-0">
-            <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </div>
+          <BrandMark className="h-7 w-7" />
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-[13px] sm:text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate max-w-[115px] xs:max-w-[160px] sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
               {store.company.name}

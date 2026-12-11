@@ -1,5 +1,6 @@
 'use client';
 
+import { BrandMark } from '@/components/landing/BrandMark';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -7,7 +8,6 @@ import {
   Armchair,
   ArrowLeft,
   Briefcase,
-  Building2,
   Check,
   Copy,
   DoorOpen,
@@ -722,7 +722,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           </Link>
           <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <div className="flex items-center gap-2 min-w-0">
-            <Building2 className="h-4 w-4 text-ink-900 shrink-0" />
+            <BrandMark className="h-6 w-6" />
             <span className="text-[13px] sm:text-sm font-semibold text-ink-900 truncate max-w-[120px] sm:max-w-none">
               {company?.name ?? companySlug}
             </span>

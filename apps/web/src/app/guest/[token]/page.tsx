@@ -1,8 +1,8 @@
 'use client';
 
+import { BrandMark } from '@/components/landing/BrandMark';
 import { use, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Building2,
   DoorOpen,
   Headphones,
   Loader2,
@@ -157,11 +157,9 @@ export default function GuestPortalPage({
     <div className="min-h-[100dvh] drafting-floor flex flex-col justify-between p-4 sm:p-6">
       <div className="mx-auto w-full max-w-md pt-4 sm:pt-10">
         <div className="inline-flex items-center gap-2.5 mb-6 sm:mb-8">
-          <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center">
-            <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </span>
+          <BrandMark className="h-7 w-7" />
           <span className="font-semibold tracking-[-0.02em] text-[15px]">
-            {info?.companyName ?? 'Commonfloor Guest'}
+            {info?.companyName ?? 'RemoteAtrium Guest'}
           </span>
         </div>
 

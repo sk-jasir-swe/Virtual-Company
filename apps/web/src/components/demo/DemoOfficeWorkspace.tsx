@@ -1050,9 +1050,9 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
         <div className="flex items-center gap-3">
           <BrandMark className="h-8 w-8" />
           <div>
-            <p className="text-sm font-semibold tracking-[-0.02em]">Meridian Labs — Interactive Demo</p>
-            <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
-              Preparing 3D &amp; 2D virtual floor plan...
+            <h1 className="text-sm font-semibold tracking-[-0.02em]">RemoteAtrium virtual office demo</h1>
+            <p className="mt-1 max-w-xs text-xs text-ink-500">
+              Explore the Meridian Labs floor plan, knock on a cabin door, and try the shared whiteboard.
             </p>
           </div>
         </div>
@@ -1218,9 +1218,10 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
           <Link href="/" className="flex items-center gap-2 min-w-0">
             <BrandMark className="h-7 w-7" />
             <div className="min-w-0 leading-tight">
-              <p className="text-[13px] font-semibold tracking-[-0.02em] text-ink-900 truncate">
+              <h1 className="text-[13px] font-semibold tracking-[-0.02em] text-ink-900 truncate">
+                <span className="sr-only">RemoteAtrium virtual office demo · </span>
                 {DEMO_COMPANY.name}
-              </p>
+              </h1>
               <p className="font-mono text-[9.5px] text-ink-400 truncate">
                 {Object.values(presenceByMemberId).filter((p) => p.online).length} ONLINE ·{' '}
                 {persona === 'ceo' ? 'CEO ACCESS' : 'DEVELOPER RBAC'}

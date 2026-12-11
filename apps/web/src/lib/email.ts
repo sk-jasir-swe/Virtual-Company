@@ -6,7 +6,7 @@ export async function sendInvitationEmail(params: {
   inviteUrl: string;
 }): Promise<{ delivered: boolean }> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? 'Virtual Office <noreply@localhost>';
+  const from = process.env.EMAIL_FROM ?? 'RemoteAtrium <noreply@localhost>';
 
   if (!apiKey) {
     console.info(

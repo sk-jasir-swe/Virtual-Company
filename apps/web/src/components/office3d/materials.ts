@@ -360,7 +360,7 @@ function createMonitorScreenTexture(variant: MonitorVariant): THREE.CanvasTextur
     ctx.fillText('Quarterly Roadmap & Live Sync', 36, 86);
     ctx.fillStyle = '#94A3B8';
     ctx.font = '400 14px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Virtual Company HQ · Live Audio Connected', 36, 114);
+    ctx.fillText('RemoteAtrium HQ · Live Audio Connected', 36, 114);
 
     // Three clean roadmap cards
     const cards = [

@@ -1,11 +1,11 @@
-import type { Metadata } from 'next';
 import { DemoOfficeWorkspace } from '@/components/demo/DemoOfficeWorkspace';
+import { publicPageMetadata } from '@/lib/site';
 
-export const metadata: Metadata = {
-  title: 'Interactive Demo — Commonfloor Virtual Office',
-  description:
-    'Experience Commonfloor live without signing up: explore the 3D headquarters and 2D floor plan, knock on executive cabins, draw on the room whiteboard, chat with simulated colleagues, and test RBAC roles.',
-};
+export const metadata = publicPageMetadata(
+  '/demo',
+  'Virtual Office Demo | RemoteAtrium',
+  'Tour the Meridian Labs demo office in RemoteAtrium. Switch between the 2D and 3D floor plans, knock on a cabin door, and try the whiteboard without signing up.',
+);
 
 export default async function DemoPage({
   searchParams,

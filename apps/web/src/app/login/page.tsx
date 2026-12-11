@@ -1,9 +1,10 @@
 'use client';
 
+import { BrandLockup } from '@/components/landing/BrandMark';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 
@@ -48,10 +49,7 @@ export default function LoginPage() {
     <div className="min-h-[100dvh] drafting-floor flex flex-col justify-between p-4 sm:p-6">
       <div className="mx-auto w-full max-w-md pt-4 sm:pt-10">
         <Link href="/" className="inline-flex items-center gap-2.5 mb-6 sm:mb-8">
-          <span className="h-7 w-7 rounded border border-ink-900 bg-ink-900 text-paper-50 flex items-center justify-center">
-            <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </span>
-          <span className="font-semibold tracking-[-0.02em] text-[15px]">Commonfloor</span>
+          <BrandLockup />
         </Link>
 
         <div className="rounded-lg border border-paper-300 bg-white p-5 sm:p-7 shadow-room">

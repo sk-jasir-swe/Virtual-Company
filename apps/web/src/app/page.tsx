@@ -12,11 +12,45 @@ import {
 } from 'lucide-react';
 import { CompanyModel, connectDB } from '@vo/db';
 import { getAuthContext, getFastAuthClaims } from '@/lib/auth';
-import { BrandMark } from '@/components/landing/BrandMark';
+import { BrandLockup } from '@/components/landing/BrandMark';
 import { LandingInteractiveFloor } from '@/components/landing/LandingInteractiveFloor';
 import { LandingShowcase } from '@/components/landing/LandingShowcase';
+import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME, SITE_URL, publicPageMetadata } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
+export const metadata = publicPageMetadata('/', HOME_TITLE, HOME_DESCRIPTION);
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/brand/remoteatrium-logo.png`,
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+    {
+      '@type': 'WebApplication',
+      '@id': `${SITE_URL}/#app`,
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      description: HOME_DESCRIPTION,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web browser',
+      image: `${SITE_URL}/brand/remoteatrium-social.png`,
+      isPartOf: { '@id': `${SITE_URL}/#website` },
+      featureList: ['2D and 3D office floor plans', 'Room audio', 'Door knocking', 'Shared whiteboards'],
+    },
+  ],
+};
 
 async function getHomeCompany(): Promise<{ name: string; slug: string } | null> {
   try {
@@ -120,14 +154,12 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-[100dvh] bg-paper-100 text-ink-900 flex flex-col">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       {/* Sticky Architectural Top Bar */}
       <header className="sticky top-0 z-30 border-b border-paper-300 bg-paper-50/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5 min-w-0 group">
-            <BrandMark className="h-7 w-7 transition-transform group-hover:scale-[1.03]" />
-            <span className="font-semibold tracking-[-0.025em] text-[15px] text-ink-900 truncate">
-              Commonfloor
-            </span>
+            <BrandLockup />
             <span className="hidden md:inline font-mono text-[10.5px] tracking-[0.08em] text-ink-400 border-l border-paper-300 pl-2.5">
               VIRTUAL OFFICE
             </span>
@@ -148,19 +180,19 @@ export default async function HomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 xs:gap-2 shrink-0">
             <Link
               href="/demo"
-              className="inline-flex items-center gap-1.5 rounded-md border border-ink-900/20 bg-paper-100 px-3 py-1.5 sm:py-2 text-xs font-semibold text-ink-900 hover:border-ink-900 hover:bg-paper-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ink-900/20 bg-paper-100 px-2 xs:px-3 py-1.5 sm:py-2 text-xs font-semibold text-ink-900 hover:border-ink-900 hover:bg-paper-200 transition-colors whitespace-nowrap"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-studio-brick" />
+              <span className="hidden xs:block h-1.5 w-1.5 rounded-full bg-studio-brick" />
               <span>Demo</span>
             </Link>
 
             {company ? (
               <Link
                 href={`/w/${company.slug}/office`}
-                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors max-w-[175px] sm:max-w-none"
+                className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-2 xs:px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors max-w-[76px] xs:max-w-[135px] sm:max-w-none"
               >
                 <span className="truncate">Enter {company.name}</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -169,17 +201,17 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/login"
-                  className="hidden xs:inline-flex rounded-md px-2.5 sm:px-3 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap"
+                  className="hidden sm:inline-flex rounded-md px-3 py-2 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors whitespace-nowrap"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ink-900 px-2 xs:px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-paper-50 hover:bg-ink-800 transition-colors whitespace-nowrap"
                 >
-                  <span className="sm:hidden">Create office</span>
+                  <span className="sm:hidden">Create<span className="max-[379px]:sr-only"> office</span></span>
                   <span className="hidden sm:inline">Create company office</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  <ArrowRight className="hidden xs:block h-3.5 w-3.5 shrink-0" />
                 </Link>
               </>
             )}
@@ -194,21 +226,14 @@ export default async function HomePage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-start">
               {/* Left Editorial Copy */}
               <div className="lg:col-span-5 min-w-0 pt-0 lg:pt-3">
-                <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-500">
-                  <span className="h-[1px] w-5 bg-ink-900" />
-                  <span>Persistent Spatial Workplace</span>
-                </div>
-
-                <h1 className="mt-4 sm:mt-5 font-serif text-[44px] xs:text-[52px] sm:text-[62px] lg:text-[64px] leading-[0.98] tracking-[-0.02em] text-ink-900">
-                  Work under the{' '}
-                  <span className="italic text-studio-walnut">same roof,</span>{' '}
-                  from anywhere.
+                <h1 className="font-serif text-[44px] xs:text-[52px] sm:text-[62px] lg:text-[64px] leading-[0.98] tracking-[-0.02em] text-ink-900">
+                  A virtual office for your{' '}
+                  <span className="italic text-studio-walnut">remote team.</span>
                 </h1>
 
                 <p className="mt-5 sm:mt-6 text-[14.5px] sm:text-[15.5px] leading-[1.68] text-ink-500 max-w-[46ch]">
-                  A dedicated architectural floor plan for remote companies. Walk into department
-                  bays for continuous low-latency voice, knock on executive cabins before entering,
-                  sketch on room whiteboards, and step out to the veranda or canteen during breaks.
+                  Open RemoteAtrium to see who’s at their desk. Step into a room to talk,
+                  knock when the door is closed, or sketch an idea together on the whiteboard.
                 </p>
 
                 {/* Primary + Interactive Demo + Sign-in Action Row */}
@@ -436,8 +461,7 @@ export default async function HomePage() {
       <footer className="border-t border-paper-300 bg-paper-50">
         <div className="mx-auto max-w-7xl 3xl:max-w-[1520px] px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ink-500">
           <div className="flex items-center gap-2.5">
-            <BrandMark className="h-6 w-6" />
-            <span className="font-semibold text-ink-900">Commonfloor</span>
+            <BrandLockup />
             <span className="font-mono text-[10px] text-ink-400">
               · AUDIO-ONLY SPATIAL VIRTUAL OFFICE
             </span>

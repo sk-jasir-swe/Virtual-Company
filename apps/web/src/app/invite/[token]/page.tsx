@@ -1,9 +1,10 @@
 'use client';
 
+import { BrandLockup } from '@/components/landing/BrandMark';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 
@@ -75,10 +76,7 @@ export default function AcceptInvitePage() {
     <div className="min-h-[100dvh] drafting-floor p-4 sm:p-6 flex items-center justify-center">
       <div className="w-full max-w-md rounded-lg border border-paper-300 bg-white p-5 sm:p-7 shadow-room">
         <Link href="/" className="inline-flex items-center gap-2 mb-6">
-          <span className="h-6 w-6 rounded bg-ink-900 text-paper-50 flex items-center justify-center">
-            <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </span>
-          <span className="font-semibold tracking-[-0.02em] text-sm">Commonfloor</span>
+          <BrandLockup />
         </Link>
 
         {loadError ? (

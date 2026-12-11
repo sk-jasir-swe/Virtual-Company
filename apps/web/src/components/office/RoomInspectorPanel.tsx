@@ -100,7 +100,7 @@ export function RoomInspectorPanel({
   async function handleCreateGuestLink() {
     if (!room || creatingGuestPass) return;
     if (demoMode) {
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://commonfloor.app';
+      const origin = window.location.origin;
       const url = `${origin}/guest/demo-${room.slug}-${Math.random().toString(36).slice(2, 6)}`;
       setGuestPassUrl(url);
       if (navigator.clipboard) {
