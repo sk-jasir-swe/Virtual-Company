@@ -1,7 +1,12 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { MembershipModel, RoleModel, RoomPermissionModel } from '@vo/db';
-import { createRoleSchema } from '@vo/shared';
+import { createRoleSchema, workspacePermissionsSchema } from '@vo/shared';
+
+const updateRoleSchema = createRoleSchema.partial().extend({
+  workspacePermissions: workspacePermissionsSchema.partial().optional(),
+});
 import { getAuthContext, notifyRealtime, requirePermissionOr403 } from '@/lib/auth';
+import { hasWorkspacePermission } from '@vo/rbac';
 import { serializeRole } from '@/lib/serializers';
 
 export async function PATCH(
@@ -12,12 +17,30 @@ export async function PATCH(
     const auth = await getAuthContext();
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const forbidden = requirePermissionOr403(auth, 'manageRoles');
-    if (forbidden) return forbidden;
+    const canEditRoles =
+      hasWorkspacePermission(
+        {
+          statusState: auth.membership.statusState,
+          isSystemAdmin: auth.role.isSystemAdmin,
+          workspacePermissions: auth.role.workspacePermissions,
+        },
+        'manageRoles',
+      ) ||
+      hasWorkspacePermission(
+        {
+          statusState: auth.membership.statusState,
+          isSystemAdmin: auth.role.isSystemAdmin,
+          workspacePermissions: auth.role.workspacePermissions,
+        },
+        'manageCompany',
+      );
+    if (!canEditRoles) {
+      return NextResponse.json({ error: 'Forbidden: Missing role management permission' }, { status: 403 });
+    }
 
     const { roleId } = await context.params;
     const body = await request.json();
-    const parsed = createRoleSchema.partial().safeParse(body);
+    const parsed = updateRoleSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? 'Invalid role update' },
@@ -32,9 +55,17 @@ export async function PATCH(
       await RoleModel.updateMany({ companyId: auth.company._id }, { $set: { isDefault: false } });
     }
 
+    const patchData: Record<string, unknown> = { ...parsed.data };
+    if (parsed.data.workspacePermissions) {
+      patchData.workspacePermissions = {
+        ...existing.workspacePermissions,
+        ...parsed.data.workspacePermissions,
+      };
+    }
+
     const updated = await RoleModel.findOneAndUpdate(
       { _id: roleId, companyId: auth.company._id },
-      { $set: parsed.data },
+      { $set: patchData },
       { new: true },
     );
     if (!updated) return NextResponse.json({ error: 'Role not found' }, { status: 404 });

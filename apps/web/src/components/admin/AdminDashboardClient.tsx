@@ -247,6 +247,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     manageRooms: false,
     managePermissions: false,
     viewLiveDashboard: false,
+    enterFullRooms: false,
   });
 
   // Department Form State
@@ -786,6 +787,49 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       flash('ok', `Custom role "${created.name}" created`);
     } finally {
       setBusyForm(null);
+    }
+  }
+
+  async function handleToggleRoleFullRoom(role: RoleDTO) {
+    const nextValue = !Boolean(role.workspacePermissions.enterFullRooms);
+    const prevRoles = roles;
+    setRoles((prev) =>
+      prev.map((r) =>
+        r.id === role.id
+          ? {
+              ...r,
+              workspacePermissions: { ...r.workspacePermissions, enterFullRooms: nextValue },
+            }
+          : r,
+      ),
+    );
+
+    try {
+      const res = await fetch(`/api/admin/roles/${role.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspacePermissions: { enterFullRooms: nextValue },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRoles(prevRoles);
+        flash('err', data.error ?? 'Could not update role setting');
+        return;
+      }
+      if (data.role) {
+        setRoles((prev) => prev.map((r) => (r.id === role.id ? (data.role as RoleDTO) : r)));
+      }
+      flash(
+        'ok',
+        nextValue
+          ? `${role.name} can now enter full rooms (standing)`
+          : `${role.name} now requires an open seat to enter`,
+      );
+    } catch {
+      setRoles(prevRoles);
+      flash('err', 'Network error updating role setting');
     }
   }
 
@@ -1902,15 +1946,25 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   />
                 </div>
                 <div className="flex flex-wrap gap-4 text-xs text-ink-700">
-                  {(Object.keys(rolePerms) as Array<keyof typeof rolePerms>).map((k) => (
-                    <label key={k} className="inline-flex items-center gap-1.5">
+                  {(
+                    [
+                      ['manageCompany', 'Manage Company'],
+                      ['manageEmployees', 'Manage Employees'],
+                      ['manageRoles', 'Manage Roles'],
+                      ['manageRooms', 'Manage Rooms'],
+                      ['managePermissions', 'Manage Access Matrix'],
+                      ['viewLiveDashboard', 'View Live Dashboard'],
+                      ['enterFullRooms', 'Enter Full Rooms (Standing)'],
+                    ] as Array<[keyof typeof rolePerms, string]>
+                  ).map(([k, label]) => (
+                    <label key={k} className="inline-flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={rolePerms[k]}
                         onChange={(e) => setRolePerms((p) => ({ ...p, [k]: e.target.checked }))}
                         className="accent-ink-900"
                       />
-                      {k}
+                      {label}
                     </label>
                   ))}
                 </div>
@@ -1925,7 +1979,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
 
               <div className="rounded-lg border border-paper-300 bg-white divide-y divide-paper-200 text-xs">
                 {roles.map((r) => (
-                  <div key={r.id} className="px-4 py-3 flex items-center justify-between">
+                  <div
+                    key={r.id}
+                    className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+                  >
                     <div>
                       <p className="font-semibold text-ink-900">
                         {r.name}{' '}
@@ -1939,25 +1996,42 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         Level {r.hierarchyLevel} · Slug: {r.slug}
                       </p>
                     </div>
-                    {!r.isSystemAdmin && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          setPendingConfirm({
-                            title: `Delete role "${r.name}"?`,
-                            description:
-                              'Make sure no active employees still depend on this custom role. Its room permission entries will also be removed.',
-                            confirmLabel: 'Delete role',
-                            onConfirm: () => handleDeleteRole(r.id),
-                          })
-                        }
-                        aria-label={`Delete role ${r.name}`}
-                        title={`Delete ${r.name}`}
-                        className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
+                        onClick={() => void handleToggleRoleFullRoom(r)}
+                        title="Toggle whether this role can enter standing when all seats in a room are full"
+                        className={cn(
+                          'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                          r.workspacePermissions.enterFullRooms
+                            ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
+                            : 'border-paper-300 bg-paper-50 text-ink-600 hover:bg-paper-200',
+                        )}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {r.workspacePermissions.enterFullRooms
+                          ? 'Full Room: Standing Allowed'
+                          : 'Full Room: Seat Required'}
                       </button>
-                    )}
+                      {!r.isSystemAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: `Delete role "${r.name}"?`,
+                              description:
+                                'Make sure no active employees still depend on this custom role. Its room permission entries will also be removed.',
+                              confirmLabel: 'Delete role',
+                              onConfirm: () => handleDeleteRole(r.id),
+                            })
+                          }
+                          aria-label={`Delete role ${r.name}`}
+                          title={`Delete ${r.name}`}
+                          className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2074,9 +2148,10 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
 
           {/* TAB 7: OFFICE SETTINGS */}
           {tab === 'settings' && (
+            <div className="space-y-5 max-w-2xl">
             <form
               onSubmit={handleSaveSettings}
-              className="rounded-lg border border-paper-300 bg-white p-6 space-y-4 max-w-2xl"
+              className="rounded-lg border border-paper-300 bg-white p-6 space-y-4"
             >
               <h2 className="text-sm font-semibold text-ink-900">Workspace &amp; Audio Settings</h2>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -2187,6 +2262,54 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 </button>
               </div>
             </form>
+
+            {/* Strict Seat Policy & Full-Room Standing Override Roles */}
+            <div className="rounded-lg border border-paper-300 bg-white p-6 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-ink-900">
+                  Room Seat Limit &amp; Full-Room Standing Access
+                </h3>
+                <p className="mt-1 text-xs text-ink-500 leading-relaxed">
+                  Rooms strictly limit regular employee entry to their available seats. Enable roles
+                  below (such as <strong>CEO</strong>, <strong>CTO</strong>, and <strong>HR</strong>)
+                  so they can still enter a full room and appear standing inside.
+                </p>
+              </div>
+
+              <div className="divide-y divide-paper-200 rounded-md border border-paper-200 overflow-hidden">
+                {roles.map((r) => {
+                  const allowed = Boolean(r.workspacePermissions.enterFullRooms);
+                  return (
+                    <div
+                      key={r.id}
+                      className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink-900 truncate">{r.name}</p>
+                        <p className="text-[11px] text-ink-500">
+                          {allowed
+                            ? 'Can enter full rooms and stand inside'
+                            : 'Blocked once all room seats are occupied'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleRoleFullRoom(r)}
+                        className={cn(
+                          'shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors',
+                          allowed
+                            ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
+                            : 'border-paper-300 bg-paper-50 text-ink-700 hover:bg-paper-200',
+                        )}
+                      >
+                        {allowed ? 'Allowed (Standing)' : 'Seats Only'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            </div>
           )}
         </main>
       </div>

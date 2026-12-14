@@ -110,6 +110,7 @@ export const workspacePermissionsSchema = z.object({
   manageRooms: z.boolean().default(false),
   managePermissions: z.boolean().default(false),
   viewLiveDashboard: z.boolean().default(false),
+  enterFullRooms: z.boolean().optional(),
 });
 
 export const createRoleSchema = z.object({

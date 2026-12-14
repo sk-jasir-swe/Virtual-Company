@@ -54,6 +54,9 @@ function buildFurnitureItem(item: FurnitureItem3D): THREE.Object3D {
       break;
     case 'conference-table':
       obj = createConferenceTable(item.length, item.width);
+      if (item.rotationY) {
+        obj.rotation.y = item.rotationY;
+      }
       break;
     case 'cafe-table':
       obj = createCafeTable(item.radius, item.outdoor);

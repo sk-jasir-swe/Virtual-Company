@@ -125,6 +125,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: true,
       managePermissions: true,
       viewLiveDashboard: true,
+      enterFullRooms: true,
     },
   },
   {
@@ -140,6 +141,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: true,
       managePermissions: true,
       viewLiveDashboard: true,
+      enterFullRooms: true,
     },
   },
   {
@@ -155,6 +157,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: false,
       managePermissions: false,
       viewLiveDashboard: true,
+      enterFullRooms: true,
     },
   },
   {
@@ -170,6 +173,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: false,
       managePermissions: false,
       viewLiveDashboard: false,
+      enterFullRooms: false,
     },
   },
   {
@@ -185,6 +189,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: false,
       managePermissions: false,
       viewLiveDashboard: false,
+      enterFullRooms: false,
     },
   },
   {
@@ -200,6 +205,7 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       manageRooms: false,
       managePermissions: false,
       viewLiveDashboard: false,
+      enterFullRooms: false,
     },
   },
 ];

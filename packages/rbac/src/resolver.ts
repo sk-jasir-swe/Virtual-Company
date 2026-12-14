@@ -227,6 +227,28 @@ export function canManageHrms(
   return HRMS_LEADERSHIP_ROLE_REGEX.test(combinedRole);
 }
 
+const DEFAULT_FULL_ROOM_ROLE_REGEX = /\b(ceo|founder|owner|cto|hr|human\s*resource)\b/i;
+
+/**
+ * Determines whether a role is allowed to enter a room even when all physical seats are occupied
+ * (they enter standing inside the room).
+ * Explicit `workspacePermissions.enterFullRooms` always takes precedence when configured;
+ * otherwise defaults to true for CEO, CTO, HR, and System Admins, and false for regular employees.
+ */
+export function canEnterFullRoom(role: {
+  isSystemAdmin?: boolean;
+  slug?: string | null;
+  name?: string | null;
+  workspacePermissions?: Partial<WorkspacePermissions> | null;
+}): boolean {
+  if (typeof role.workspacePermissions?.enterFullRooms === 'boolean') {
+    return role.workspacePermissions.enterFullRooms;
+  }
+  if (role.isSystemAdmin) return true;
+  const combined = `${role.slug ?? ''} ${role.name ?? ''}`;
+  return DEFAULT_FULL_ROOM_ROLE_REGEX.test(combined);
+}
+
 /**
  * Computes the lower-bound timestamp for room chat visibility.
  * For temporary knock guests in private cabins, history before joinedAt is hidden at the DB query layer.

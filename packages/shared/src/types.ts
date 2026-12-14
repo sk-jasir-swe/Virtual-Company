@@ -59,6 +59,7 @@ export interface WorkspacePermissions {
   manageRooms: boolean;
   managePermissions: boolean;
   viewLiveDashboard: boolean;
+  enterFullRooms?: boolean;
 }
 
 export interface AttendanceSettings {

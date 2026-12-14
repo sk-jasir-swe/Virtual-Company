@@ -296,6 +296,7 @@ const roleSchema = new Schema<RoleDoc>(
       manageRooms: { type: Boolean, default: false },
       managePermissions: { type: Boolean, default: false },
       viewLiveDashboard: { type: Boolean, default: false },
+      enterFullRooms: { type: Boolean, default: undefined },
     },
   },
   { timestamps: true, collection: 'roles' },

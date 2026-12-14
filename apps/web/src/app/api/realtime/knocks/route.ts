@@ -9,7 +9,9 @@ import {
   UserModel,
   connectDB,
 } from '@vo/db';
+import { canEnterFullRoom } from '@vo/rbac';
 import {
+  getDefaultSeatCountForRoomType,
   knockRequestSchema,
   type KnockActionResult,
   type KnockRequestDTO,
@@ -103,6 +105,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json<KnockActionResult>(
         { ok: false, status: 'RESTRICTED', error: 'This room is restricted and does not accept knocks.' },
         { status: 403 },
+      );
+    }
+
+    const seatLimit = room.seatCount ?? getDefaultSeatCountForRoomType(room.type);
+    const otherOccupantsCount = occupants.filter((o) => o.membershipId !== membershipId).length;
+    if (otherOccupantsCount >= seatLimit && !canEnterFullRoom(knockerRole)) {
+      return NextResponse.json<KnockActionResult>(
+        {
+          ok: false,
+          error: `${room.name} is full (${otherOccupantsCount}/${seatLimit} seats occupied).`,
+        },
+        { status: 409 },
       );
     }
 

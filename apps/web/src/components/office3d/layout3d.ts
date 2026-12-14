@@ -53,6 +53,7 @@ export type FurnitureItem3D =
       z: number;
       length: number;
       width: number;
+      rotationY?: number;
     }
   | {
       kind: 'cafe-table';
@@ -176,17 +177,42 @@ export function buildRoom3DPlan(
   // =========================================================================
   if (room.type === 'CABIN') {
     const extraSeats = Math.max(0, seatCount - 3);
-    const width = extraSeats > 0 ? Math.min(9.2, 6.2 + Math.ceil(extraSeats / 2) * 0.85) : 5.6;
-    const depth = extraSeats > 3 ? 6.2 : 5.2;
+    const useMultiTables = extraSeats >= 4;
+    const numTables = !useMultiTables ? 0 : extraSeats <= 14 ? 1 : extraSeats <= 26 ? 2 : 3;
+    const seatPitch = 0.88;
+    const maxPerTable = numTables > 0 ? Math.ceil(extraSeats / numTables) : 0;
+    const maxPerSide = numTables > 0 ? Math.ceil(maxPerTable / 2) : 0;
+    const sideTableLen = numTables > 0 ? Math.max(1.8, maxPerSide * seatPitch + 0.55) : 0;
+    const execBayW = 4.0;
+    const tablePitchX = 3.35;
 
-    // Executive desk slightly north of center (or shifted left if extra lounge meeting area)
-    const deskX = extraSeats > 0 ? -width * 0.16 : 0;
+    const width =
+      extraSeats === 0
+        ? 5.6
+        : !useMultiTables
+          ? 7.4
+          : Math.max(8.2, execBayW + numTables * tablePitchX + 0.9);
+    const depth =
+      extraSeats === 0
+        ? 5.2
+        : !useMultiTables
+          ? 5.6
+          : Math.max(6.0, sideTableLen + 2.2);
+
+    // Executive desk centered for small cabins, or in dedicated west executive bay for large suites
+    const deskX = extraSeats === 0 ? 0 : !useMultiTables ? -width * 0.2 : -width / 2 + 2.15;
     const deskZ = -0.65;
 
     furniture.push(
       { kind: 'rug', x: deskX, z: 0.15, width: 3.4, depth: 2.9, color: '#D6CEC1' },
       { kind: 'executive-desk', x: deskX, z: deskZ, rotationY: 0 },
-      { kind: 'credenza', x: deskX, z: -depth / 2 + 0.36, rotationY: 0, width: 2.3 },
+      {
+        kind: 'credenza',
+        x: deskX,
+        z: Math.max(-depth / 2 + 0.38, deskZ - 1.65),
+        rotationY: 0,
+        width: 2.3,
+      },
       { kind: 'plant', x: -width / 2 + 0.55, z: -depth / 2 + 0.55, scale: 1.15 },
       { kind: 'plant', x: width / 2 - 0.55, z: -depth / 2 + 0.55, scale: 0.95 },
     );
@@ -222,12 +248,11 @@ export function buildRoom3DPlan(
       }
     }
 
-    // Any additional cabin seats (>3): sleek side meeting table / lounge seats inside cabin
+    // Any additional cabin seats (>3): lounge coffee table (4-6) or clean briefing conference tables (7-40)
     if (extraSeats > 0) {
-      const sideX = width * 0.28;
-      const sideZ = 0.25;
-      if (extraSeats <= 3) {
-        // Side coffee table + armchairs
+      if (!useMultiTables) {
+        const sideX = width * 0.24;
+        const sideZ = 0.25;
         furniture.push({ kind: 'coffee-table', x: sideX, z: sideZ, width: 0.95, depth: 0.95 });
         const angles = [Math.PI, -Math.PI / 2, 0];
         for (let i = 0; i < extraSeats; i += 1) {
@@ -245,43 +270,59 @@ export function buildRoom3DPlan(
           });
         }
       } else {
-        // Mini side conference table inside larger cabin
-        const tableLen = Math.max(1.8, Math.ceil(extraSeats / 2) * 0.9);
-        furniture.push({
-          kind: 'conference-table',
-          x: sideX,
-          z: sideZ,
-          length: 1.15,
-          width: Math.min(depth - 1.8, tableLen),
-        });
-        const leftCount = Math.ceil(extraSeats / 2);
-        const rightCount = extraSeats - leftCount;
-        const span = Math.min(depth - 2.1, tableLen);
-        for (let i = 0; i < leftCount; i += 1) {
-          const t = leftCount === 1 ? 0 : (i / (leftCount - 1) - 0.5) * (span - 0.5);
-          seats.push({
-            id: nextId(seats.length, 'cab-side'),
-            label: nextLabel(seats.length, `Side Table ${seats.length + 1}`),
-            kind: 'conference',
-            x: sideX - 0.95,
-            z: sideZ + t,
+        const firstTableX = -width / 2 + execBayW + tablePitchX / 2;
+        const basePerTable = Math.floor(extraSeats / numTables);
+        const rem = extraSeats % numTables;
+
+        for (let t = 0; t < numTables; t += 1) {
+          const seatsAtTable = basePerTable + (t < rem ? 1 : 0);
+          const leftCount = Math.ceil(seatsAtTable / 2);
+          const rightCount = seatsAtTable - leftCount;
+          const thisTableLen = Math.max(
+            1.8,
+            Math.max(leftCount, rightCount) * seatPitch + 0.55,
+          );
+          const tx = firstTableX + t * tablePitchX;
+
+          // Rotated 90° so table length, pedestals & power tray run along North-South (Z) cleanly
+          furniture.push({
+            kind: 'conference-table',
+            x: tx,
+            z: 0,
+            length: thisTableLen,
+            width: 1.12,
             rotationY: Math.PI / 2,
-            seatHeight: SEAT_HEIGHT_BY_KIND.conference,
-            hasDeskInFront: true,
           });
-        }
-        for (let i = 0; i < rightCount; i += 1) {
-          const t = rightCount === 1 ? 0 : (i / (rightCount - 1) - 0.5) * (span - 0.5);
-          seats.push({
-            id: nextId(seats.length, 'cab-side'),
-            label: nextLabel(seats.length, `Side Table ${seats.length + 1}`),
-            kind: 'conference',
-            x: sideX + 0.95,
-            z: sideZ + t,
-            rotationY: -Math.PI / 2,
-            seatHeight: SEAT_HEIGHT_BY_KIND.conference,
-            hasDeskInFront: true,
-          });
+
+          const leftSpan = Math.max(0, (leftCount - 1) * seatPitch);
+          for (let i = 0; i < leftCount; i += 1) {
+            const z = leftCount === 1 ? 0 : -leftSpan / 2 + i * seatPitch;
+            seats.push({
+              id: nextId(seats.length, 'cab-side'),
+              label: nextLabel(seats.length, `Briefing Seat ${seats.length + 1}`),
+              kind: 'conference',
+              x: tx - 0.88,
+              z,
+              rotationY: Math.PI / 2,
+              seatHeight: SEAT_HEIGHT_BY_KIND.conference,
+              hasDeskInFront: true,
+            });
+          }
+
+          const rightSpan = Math.max(0, (rightCount - 1) * seatPitch);
+          for (let i = 0; i < rightCount; i += 1) {
+            const z = rightCount === 1 ? 0 : -rightSpan / 2 + i * seatPitch;
+            seats.push({
+              id: nextId(seats.length, 'cab-side'),
+              label: nextLabel(seats.length, `Briefing Seat ${seats.length + 1}`),
+              kind: 'conference',
+              x: tx + 0.88,
+              z,
+              rotationY: -Math.PI / 2,
+              seatHeight: SEAT_HEIGHT_BY_KIND.conference,
+              hasDeskInFront: true,
+            });
+          }
         }
       }
     }
@@ -437,11 +478,34 @@ export function buildRoom3DPlan(
     const tableLength = Math.max(2.4, maxSide * seatPitch + 0.7);
     const tableWidth = isConf ? 1.75 : 1.45;
 
-    const galleryExtraWidth = gallerySeats > 0 ? 2.2 : 0;
-    const width = Math.max(isConf ? 7.6 : 6.0, tableLength + 3.2 + galleryExtraWidth);
-    const depth = Math.max(isConf ? 6.0 : 5.0, tableWidth + 3.6);
+    // Gallery rows expand cleanly in both columns AND depth so up to 40 seats never squeeze or overlap
+    const galleryCols =
+      gallerySeats === 0
+        ? 0
+        : gallerySeats <= 5
+          ? 1
+          : gallerySeats <= 12
+            ? 2
+            : gallerySeats <= 21
+              ? 3
+              : 4;
+    const perCol = galleryCols > 0 ? Math.ceil(gallerySeats / galleryCols) : 0;
+    const galleryRowPitchZ = 0.9;
+    const galleryColPitchX = 1.05;
+    const galleryDepthNeeded = perCol > 0 ? (perCol - 1) * galleryRowPitchZ + 2.2 : 0;
 
-    const tableCenterX = gallerySeats > 0 ? -galleryExtraWidth * 0.35 : 0;
+    const leftPad = hasHead ? 2.15 : 1.55;
+    const rightPad =
+      gallerySeats > 0
+        ? (hasFoot ? 1.85 : 1.15) + (galleryCols - 1) * galleryColPitchX + 1.25
+        : hasFoot
+          ? 1.85
+          : 1.45;
+
+    const width = Math.max(isConf ? 7.6 : 6.0, leftPad + tableLength + rightPad);
+    const depth = Math.max(isConf ? 6.0 : 5.0, tableWidth + 3.6, galleryDepthNeeded);
+
+    const tableCenterX = gallerySeats > 0 ? -width / 2 + leftPad + tableLength / 2 : 0;
     const tableCenterZ = 0.05;
 
     furniture.push(
@@ -533,23 +597,20 @@ export function buildRoom3DPlan(
       });
     }
 
-    // Optional East Gallery Seating for large Conference halls (>20 seats)
-    if (gallerySeats > 0) {
-      const galleryCols = gallerySeats > 6 ? 2 : 1;
-      const perCol = Math.ceil(gallerySeats / galleryCols);
-      const colStartX = width / 2 - 1.15 - (galleryCols - 1) * 0.95;
+    // Optional East Gallery Seating for large Meeting / Conference halls (17-40 seats)
+    if (gallerySeats > 0 && galleryCols > 0) {
+      const colStartX = tableCenterX + tableLength / 2 + (hasFoot ? 1.85 : 1.15);
       let gIdx = 0;
       for (let col = 0; col < galleryCols; col += 1) {
         const countInCol = Math.min(perCol, gallerySeats - gIdx);
-        const spanZ = Math.min(depth - 1.8, (countInCol - 1) * 0.88);
+        const spanZ = Math.max(0, (countInCol - 1) * galleryRowPitchZ);
         for (let r = 0; r < countInCol; r += 1) {
-          const gz =
-            countInCol === 1 ? tableCenterZ : tableCenterZ - spanZ / 2 + (r / (countInCol - 1)) * spanZ;
+          const gz = countInCol === 1 ? tableCenterZ : tableCenterZ - spanZ / 2 + r * galleryRowPitchZ;
           seats.push({
             id: nextId(seats.length, 'cnf-gal'),
             label: nextLabel(seats.length, `Gallery Seat ${gIdx + 1}`),
             kind: 'visitor',
-            x: colStartX + col * 0.95,
+            x: colStartX + col * galleryColPitchX,
             z: gz,
             rotationY: -Math.PI / 2,
             seatHeight: SEAT_HEIGHT_BY_KIND.visitor,
@@ -577,93 +638,135 @@ export function buildRoom3DPlan(
   // 4. COMMON ROOM / CENTRAL LOUNGE
   // =========================================================================
   if (room.type === 'COMMON') {
-    const sofaSeats = Math.min(seatCount, Math.min(4, Math.max(2, Math.ceil(seatCount * 0.4))));
+    const isLargeLounge = seatCount > 14;
+    const loungeClusters = isLargeLounge ? (seatCount >= 24 ? 2 : 1) : 1;
+    const sofaSeats = isLargeLounge
+      ? loungeClusters * 5
+      : Math.min(seatCount, Math.min(4, Math.max(2, Math.ceil(seatCount * 0.4))));
     const barSeats = Math.max(0, seatCount - sofaSeats);
-    const barLength = Math.max(2.2, Math.ceil(barSeats / 2) * 0.95 + 0.5);
+    const barIslands =
+      barSeats === 0 ? 0 : !isLargeLounge || barSeats <= 12 ? 1 : barSeats <= 22 ? 2 : 3;
 
-    const width = Math.max(7.6, 5.2 + Math.ceil(barSeats / 4) * 1.1);
-    const depth = Math.max(5.8, barLength + 2.4);
+    const stoolPitch = 0.88;
+    const maxPerIsland = barIslands > 0 ? Math.ceil(barSeats / barIslands) : 0;
+    const maxPerSide = barIslands > 0 ? Math.ceil(maxPerIsland / 2) : 0;
+    const barLength = barIslands > 0 ? Math.max(2.2, maxPerSide * stoolPitch + 0.5) : 0;
 
-    // West side: warm plush lounge rug + L-sofa + coffee table
-    const loungeX = -width * 0.2;
-    const loungeZ = 0;
+    const loungeZoneW = 4.4;
+    const islandPitchX = 3.25;
+    const width = isLargeLounge
+      ? Math.max(8.4, loungeZoneW + barIslands * islandPitchX + 0.9)
+      : Math.max(7.6, 5.2 + Math.ceil(barSeats / 4) * 1.1);
+    const depth = Math.max(
+      loungeClusters === 2 ? 8.8 : 5.8,
+      barLength + 2.4,
+    );
+
+    // West side: warm plush lounge rug(s) + sofa(s) + coffee table(s)
+    const loungeX = isLargeLounge ? -width / 2 + 2.25 : -width * 0.2;
+    const clusterZs = loungeClusters === 2 ? [-2.15, 2.15] : [0];
+
     furniture.push(
-      { kind: 'rug', x: loungeX, z: loungeZ, width: 3.6, depth: 3.2, color: '#D8CFC2' },
-      { kind: 'sofa-module', x: loungeX, z: loungeZ - 1.05, rotationY: 0, width: 2.5 },
-      { kind: 'coffee-table', x: loungeX, z: loungeZ + 0.05, width: 1.4, depth: 0.78 },
       { kind: 'plant', x: -width / 2 + 0.55, z: -depth / 2 + 0.55, scale: 1.2 },
       { kind: 'plant', x: width / 2 - 0.55, z: -depth / 2 + 0.55, scale: 1.05 },
     );
 
-    // Place sofa seats (3 along sofa + lounge armchairs across coffee table)
-    const onSofa = Math.min(3, sofaSeats);
-    for (let i = 0; i < onSofa; i += 1) {
-      const sx = loungeX + (onSofa === 1 ? 0 : (i / (onSofa - 1) - 0.5) * 1.65);
-      seats.push({
-        id: nextId(seats.length, 'com-sofa'),
-        label: nextLabel(seats.length, `Lounge Sofa ${i + 1}`),
-        kind: 'sofa',
-        x: sx,
-        z: loungeZ - 0.95,
-        rotationY: 0,
-        seatHeight: SEAT_HEIGHT_BY_KIND.sofa,
-        hasDeskInFront: false,
-      });
-    }
-    for (let i = onSofa; i < sofaSeats; i += 1) {
-      const idx = i - onSofa;
-      seats.push({
-        id: nextId(seats.length, 'com-arm'),
-        label: nextLabel(seats.length, `Lounge Chair ${idx + 1}`),
-        kind: 'visitor',
-        x: loungeX + (idx % 2 === 0 ? -0.68 : 0.68),
-        z: loungeZ + 1.05,
-        rotationY: Math.PI,
-        seatHeight: SEAT_HEIGHT_BY_KIND.visitor,
-        hasDeskInFront: false,
-      });
-    }
+    let remainingSofaSeats = sofaSeats;
+    clusterZs.forEach((loungeZ, cIdx) => {
+      const clusterBudget =
+        cIdx === clusterZs.length - 1
+          ? remainingSofaSeats
+          : Math.min(5, remainingSofaSeats);
+      remainingSofaSeats -= clusterBudget;
 
-    // East side: high coworking bar island + stools
-    if (barSeats > 0) {
-      const barX = width * 0.24;
-      furniture.push({
-        kind: 'bar-counter',
-        x: barX,
-        z: 0,
-        rotationY: 0,
-        length: 0.9,
-        depth: Math.min(depth - 1.8, barLength),
-      });
-      const westBar = Math.ceil(barSeats / 2);
-      const eastBar = barSeats - westBar;
-      const span = Math.min(depth - 2.2, barLength - 0.5);
+      furniture.push(
+        { kind: 'rug', x: loungeX, z: loungeZ, width: 3.6, depth: 3.2, color: '#D8CFC2' },
+        { kind: 'sofa-module', x: loungeX, z: loungeZ - 1.05, rotationY: 0, width: 2.5 },
+        { kind: 'coffee-table', x: loungeX, z: loungeZ + 0.05, width: 1.4, depth: 0.78 },
+      );
 
-      for (let i = 0; i < westBar; i += 1) {
-        const z = westBar === 1 ? 0 : -span / 2 + (i / (westBar - 1)) * span;
+      const onSofa = Math.min(3, clusterBudget);
+      for (let i = 0; i < onSofa; i += 1) {
+        const sx = loungeX + (onSofa === 1 ? 0 : (i / (onSofa - 1) - 0.5) * 1.65);
         seats.push({
-          id: nextId(seats.length, 'com-bar'),
-          label: nextLabel(seats.length, `Work Bar ${seats.length + 1}`),
-          kind: 'stool',
-          x: barX - 0.78,
-          z,
-          rotationY: Math.PI / 2,
-          seatHeight: SEAT_HEIGHT_BY_KIND.stool,
-          hasDeskInFront: true,
+          id: nextId(seats.length, 'com-sofa'),
+          label: nextLabel(seats.length, `Lounge Sofa ${seats.length + 1}`),
+          kind: 'sofa',
+          x: sx,
+          z: loungeZ - 0.95,
+          rotationY: 0,
+          seatHeight: SEAT_HEIGHT_BY_KIND.sofa,
+          hasDeskInFront: false,
         });
       }
-      for (let i = 0; i < eastBar; i += 1) {
-        const z = eastBar === 1 ? 0 : -span / 2 + (i / (eastBar - 1)) * span;
+      for (let i = onSofa; i < clusterBudget; i += 1) {
+        const idx = i - onSofa;
         seats.push({
-          id: nextId(seats.length, 'com-bar'),
-          label: nextLabel(seats.length, `Work Bar ${seats.length + 1}`),
-          kind: 'stool',
-          x: barX + 0.78,
-          z,
-          rotationY: -Math.PI / 2,
-          seatHeight: SEAT_HEIGHT_BY_KIND.stool,
-          hasDeskInFront: true,
+          id: nextId(seats.length, 'com-arm'),
+          label: nextLabel(seats.length, `Lounge Chair ${seats.length + 1}`),
+          kind: 'visitor',
+          x: loungeX + (idx % 2 === 0 ? -0.68 : 0.68),
+          z: loungeZ + 1.05,
+          rotationY: Math.PI,
+          seatHeight: SEAT_HEIGHT_BY_KIND.visitor,
+          hasDeskInFront: false,
         });
+      }
+    });
+
+    // East side: high coworking bar island(s) + stools
+    if (barSeats > 0 && barIslands > 0) {
+      const basePerIsland = Math.floor(barSeats / barIslands);
+      const rem = barSeats % barIslands;
+      const firstIslandX = isLargeLounge
+        ? -width / 2 + loungeZoneW + islandPitchX / 2
+        : width * 0.24;
+
+      for (let island = 0; island < barIslands; island += 1) {
+        const stoolsHere = basePerIsland + (island < rem ? 1 : 0);
+        const westBar = Math.ceil(stoolsHere / 2);
+        const eastBar = stoolsHere - westBar;
+        const thisBarLen = Math.max(2.2, Math.max(westBar, eastBar) * stoolPitch + 0.5);
+        const barX = isLargeLounge ? firstIslandX + island * islandPitchX : firstIslandX;
+
+        furniture.push({
+          kind: 'bar-counter',
+          x: barX,
+          z: 0,
+          rotationY: 0,
+          length: 0.9,
+          depth: Math.min(depth - 1.8, thisBarLen),
+        });
+
+        const westSpan = Math.max(0, (westBar - 1) * stoolPitch);
+        for (let i = 0; i < westBar; i += 1) {
+          const z = westBar === 1 ? 0 : -westSpan / 2 + i * stoolPitch;
+          seats.push({
+            id: nextId(seats.length, 'com-bar'),
+            label: nextLabel(seats.length, `Work Bar ${seats.length + 1}`),
+            kind: 'stool',
+            x: barX - 0.78,
+            z,
+            rotationY: Math.PI / 2,
+            seatHeight: SEAT_HEIGHT_BY_KIND.stool,
+            hasDeskInFront: true,
+          });
+        }
+
+        const eastSpan = Math.max(0, (eastBar - 1) * stoolPitch);
+        for (let i = 0; i < eastBar; i += 1) {
+          const z = eastBar === 1 ? 0 : -eastSpan / 2 + i * stoolPitch;
+          seats.push({
+            id: nextId(seats.length, 'com-bar'),
+            label: nextLabel(seats.length, `Work Bar ${seats.length + 1}`),
+            kind: 'stool',
+            x: barX + 0.78,
+            z,
+            rotationY: -Math.PI / 2,
+            seatHeight: SEAT_HEIGHT_BY_KIND.stool,
+            hasDeskInFront: true,
+          });
+        }
       }
     }
 
@@ -690,7 +793,7 @@ export function buildRoom3DPlan(
     const cols = Math.min(4, Math.max(2, tablesNeeded));
     const rows = Math.max(1, Math.ceil(tablesNeeded / cols));
 
-    const width = Math.max(7.6, cols * 2.5 + 1.6);
+    const width = Math.max(7.6, cols * 2.65 + 1.8);
     const depth = Math.max(5.8, 2.5 + rows * 2.4 + 0.8);
 
     // North wall espresso bar counter
@@ -727,7 +830,7 @@ export function buildRoom3DPlan(
       const col = t % cols;
       const row = Math.floor(t / cols);
       const countInRow = row === rows - 1 ? tablesNeeded - row * cols : cols;
-      const tx = countInRow === 1 ? 0 : (col - (countInRow - 1) / 2) * 2.55;
+      const tx = countInRow === 1 ? 0 : (col - (countInRow - 1) / 2) * 2.65;
       const tz = barZ + 2.25 + row * 2.35;
 
       furniture.push({ kind: 'cafe-table', x: tx, z: tz, radius: 0.56 });

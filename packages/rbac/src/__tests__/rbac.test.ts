@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canEnterFullRoom,
   computeChatVisibleFrom,
   hasWorkspacePermission,
   resolveRoomAccess,
@@ -183,5 +184,31 @@ describe('Backend RBAC Room Access Resolver', () => {
     };
     assert.equal(hasWorkspacePermission(hrMember, 'manageEmployees'), true);
     assert.equal(hasWorkspacePermission(hrMember, 'manageRooms'), false);
+  });
+
+  it('enforces full-room standing override defaults and explicit role settings', () => {
+    assert.equal(canEnterFullRoom({ slug: 'ceo', name: 'CEO / Founder', isSystemAdmin: true }), true);
+    assert.equal(canEnterFullRoom({ slug: 'cto', name: 'CTO', isSystemAdmin: true }), true);
+    assert.equal(canEnterFullRoom({ slug: 'hr-manager', name: 'HR Manager', isSystemAdmin: false }), true);
+    assert.equal(canEnterFullRoom({ slug: 'developer', name: 'Developer', isSystemAdmin: false }), false);
+
+    assert.equal(
+      canEnterFullRoom({
+        slug: 'cto',
+        name: 'CTO',
+        isSystemAdmin: true,
+        workspacePermissions: { enterFullRooms: false },
+      }),
+      false,
+    );
+    assert.equal(
+      canEnterFullRoom({
+        slug: 'developer',
+        name: 'Developer',
+        isSystemAdmin: false,
+        workspacePermissions: { enterFullRooms: true },
+      }),
+      true,
+    );
   });
 });

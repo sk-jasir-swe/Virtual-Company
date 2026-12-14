@@ -108,7 +108,7 @@ export function OfficeRoom3D({
     resetCamera: (mode: RoomCameraMode) => void;
   } | null>(null);
 
-  // Structural fingerprint of who is in which seat & their avatar config (triggers human mesh rebuild only when needed)
+  // Structural fingerprint of who is in which seat (or standing overflow) & their avatar config
   const seatingKey = useMemo(() => {
     const parts: string[] = [cameraMode];
     for (const seat of plan.seats) {
@@ -118,8 +118,13 @@ export function OfficeRoom3D({
         `${seat.id}:${occ.membershipId}:${occ.fullName}:${JSON.stringify(occ.avatarConfig ?? null)}`,
       );
     }
+    for (const st of assignment.overflow) {
+      parts.push(
+        `standing:${st.membershipId}:${st.fullName}:${JSON.stringify(st.avatarConfig ?? null)}`,
+      );
+    }
     return parts.join('|');
-  }, [plan.seats, assignment.occupantBySeatId, cameraMode]);
+  }, [plan.seats, assignment.occupantBySeatId, assignment.overflow, cameraMode]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -189,8 +194,10 @@ export function OfficeRoom3D({
     controls.minDistance = 2.0;
     controls.maxDistance = Math.max(plan.width, plan.depth) * 1.9;
 
+    const roomSpan = Math.max(plan.width, plan.depth);
+
     // Exterior city skyline visible through daylight windows & veranda terrace
-    const backdrop = buildExteriorCityBackdrop(26);
+    const backdrop = buildExteriorCityBackdrop(Math.max(26, roomSpan * 1.6));
     scene.add(backdrop);
 
     // Subtle exterior corridor slab outside the glass doorway so peeking out feels real
@@ -215,8 +222,8 @@ export function OfficeRoom3D({
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(isMobileGpu ? 512 : 1024, isMobileGpu ? 512 : 1024);
     sunLight.shadow.camera.near = 1;
-    sunLight.shadow.camera.far = 34;
-    const shadowExtent = Math.max(plan.width, plan.depth) * 0.85;
+    sunLight.shadow.camera.far = Math.max(36, roomSpan * 2.6);
+    const shadowExtent = roomSpan * 0.85;
     sunLight.shadow.camera.left = -shadowExtent;
     sunLight.shadow.camera.right = shadowExtent;
     sunLight.shadow.camera.top = shadowExtent;
@@ -224,7 +231,7 @@ export function OfficeRoom3D({
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    const interiorWarmLight = new THREE.PointLight('#FFE7C2', 0.9, 18, 1.5);
+    const interiorWarmLight = new THREE.PointLight('#FFE7C2', 0.9, Math.max(18, roomSpan * 1.65), 1.4);
     interiorWarmLight.position.set(0, plan.height - 0.4, 0.2);
     scene.add(interiorWarmLight);
 
@@ -232,10 +239,13 @@ export function OfficeRoom3D({
     fillLight.position.set(-5, 5, 6);
     scene.add(fillLight);
 
+    const fogNear = Math.max(26, roomSpan * 2.1);
+    const fogFar = Math.max(70, roomSpan * 5.0);
+
     const applyLighting = (mood: LightingMood) => {
       if (mood === 'evening') {
         scene.background = new THREE.Color('#1B2230');
-        scene.fog = new THREE.Fog('#1B2230', 22, 62);
+        scene.fog = new THREE.Fog('#1B2230', fogNear, fogFar);
         hemiLight.intensity = 0.45;
         hemiLight.color.set('#7C96BF');
         sunLight.intensity = 0.45;
@@ -245,7 +255,7 @@ export function OfficeRoom3D({
         renderer.toneMappingExposure = 1.02;
       } else {
         scene.background = new THREE.Color(plan.isOutdoor ? '#CFE2F2' : '#E7E4DC');
-        scene.fog = new THREE.Fog(plan.isOutdoor ? '#CFE2F2' : '#E7E4DC', 24, 68);
+        scene.fog = new THREE.Fog(plan.isOutdoor ? '#CFE2F2' : '#E7E4DC', fogNear, fogFar);
         hemiLight.intensity = 0.9;
         hemiLight.color.set('#F7FAFF');
         sunLight.intensity = 1.45;
@@ -288,6 +298,39 @@ export function OfficeRoom3D({
         humansGroup.add(rig.root);
         humanRigs.push(rig);
       }
+
+      // Render authorized full-room visitors (e.g. CEO, CTO, HR) standing neatly inside the room
+      const standingList = currAssign.overflow;
+      standingList.forEach((person, idx) => {
+        const isSelf = person.membershipId === selfId;
+        const rig = buildRealisticHuman({
+          person,
+          seatKind: 'standing',
+          seatId: null,
+          isSelf,
+          hideHeadForFpv: false,
+        });
+        const halfW = Math.max(1.4, plan.width * 0.4);
+        const halfD = Math.max(1.2, plan.depth * 0.4);
+        let sx = 0;
+        let sz = halfD;
+        if (idx < 6) {
+          const rowCount = Math.min(6, standingList.length);
+          const span = Math.min(halfW * 1.7, (rowCount - 1) * 0.85);
+          sx = rowCount === 1 ? 0 : -span / 2 + (idx / (rowCount - 1)) * span;
+          sz = halfD - 0.18;
+        } else {
+          const sideIdx = idx - 6;
+          const isLeft = sideIdx % 2 === 0;
+          const slot = Math.floor(sideIdx / 2);
+          sx = (isLeft ? -1 : 1) * (halfW - 0.15);
+          sz = halfD - 0.85 - slot * 0.8;
+        }
+        rig.root.position.set(sx, 0, sz);
+        rig.root.rotation.y = Math.atan2(-sx, -sz);
+        humansGroup.add(rig.root);
+        humanRigs.push(rig);
+      });
     };
     rebuildHumans();
 
@@ -687,6 +730,7 @@ export function OfficeRoom3D({
         {occupants.map((person) => {
           const isSelf = person.membershipId === selfMembershipId;
           const isSpeaking = person.isSpeaking && !person.isMuted;
+          const isStanding = !assignment.seatByMemberId[person.membershipId];
           const firstName = person.fullName.split(' ')[0] ?? person.fullName;
           const isHandRaised = Boolean(raisedHandsByMember[person.membershipId]);
           const activeReaction = activeReactionsByMember[person.membershipId];
@@ -749,6 +793,11 @@ export function OfficeRoom3D({
                   {firstName}
                   {isSelf ? ' (you)' : ''}
                 </span>
+                {isStanding && (
+                  <span className="rounded bg-[#FDF5E8] border border-[#E8D0AC] px-1 py-0.5 font-mono text-[8.5px] font-semibold uppercase tracking-[0.04em] text-[#8A500B] leading-none">
+                    Standing
+                  </span>
+                )}
                 {(person.isMuted || person.isDeafened) && (
                   <span className="text-[#E06C65]">
                     {person.isDeafened ? (

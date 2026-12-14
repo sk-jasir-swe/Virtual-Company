@@ -381,10 +381,10 @@ function FloorRoomChamber({
           );
         })}
 
-        {/* Overflow occupants if room exceeds primary drawn chair count */}
+        {/* Standing overflow visitors if room exceeds drawn chair count (e.g. CEO / CTO / HR) */}
         {assignment.overflow.length > 0 && (
-          <div className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 rounded border border-paper-300 bg-white/95 px-2 py-0.5 font-mono text-[10px] text-ink-700 shadow-sm">
-            +{assignment.overflow.length} seated
+          <div className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 rounded border border-[#E8D0AC] bg-[#FDF5E8]/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#8A500B] shadow-sm">
+            +{assignment.overflow.length} standing
           </div>
         )}
 

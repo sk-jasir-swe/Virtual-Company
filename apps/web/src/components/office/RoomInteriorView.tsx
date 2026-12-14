@@ -391,6 +391,7 @@ export function RoomInteriorView({
             {assignment.seats.map((seat) => {
               const occupant = assignment.occupantBySeatId[seat.id];
               if (occupant) return null;
+              const isDenseRoom = seatCount > 16;
 
               return (
                 <button
@@ -406,10 +407,18 @@ export function RoomInteriorView({
                     top: `${seat.y}%`,
                   }}
                   title={`Move to ${seat.label}`}
-                  className="group/seat absolute -translate-x-1/2 -translate-y-1/2 z-10 h-11 w-11 rounded-full flex items-center justify-center focus:outline-none"
+                  className={cn(
+                    'group/seat absolute -translate-x-1/2 -translate-y-1/2 z-10 rounded-full flex items-center justify-center focus:outline-none',
+                    isDenseRoom ? 'h-8 w-8' : 'h-11 w-11',
+                  )}
                 >
-                  <span className="h-8 w-8 rounded-full border border-dashed border-ink-700/0 group-hover/seat:border-ink-900/55 group-hover/seat:bg-white/60 transition-all duration-150" />
-                  <span className="pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-ink-900 px-1.5 py-0.5 font-mono text-[9px] text-paper-50 opacity-0 group-hover/seat:opacity-100 transition-opacity shadow-sm">
+                  <span
+                    className={cn(
+                      'rounded-full border border-dashed border-ink-700/0 group-hover/seat:border-ink-900/55 group-hover/seat:bg-white/60 transition-all duration-150',
+                      isDenseRoom ? 'h-6 w-6' : 'h-8 w-8',
+                    )}
+                  />
+                  <span className="pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-ink-900 px-1.5 py-0.5 font-mono text-[9px] text-paper-50 opacity-0 group-hover/seat:opacity-100 transition-opacity shadow-sm z-30">
                     Sit · {seat.label}
                   </span>
                 </button>
@@ -427,6 +436,7 @@ export function RoomInteriorView({
                   person={person}
                   isSelf={person.membershipId === selfMembershipId}
                   scale="interior"
+                  compact={seatCount > 16}
                   x={seat.x}
                   y={seat.y}
                   seatLabel={seat.label}
@@ -442,16 +452,28 @@ export function RoomInteriorView({
               );
             })}
 
-            {/* Overflow Gallery Strip if more occupants than drawn chairs */}
+            {/* Standing Visitors Strip (e.g. CEO / CTO / HR standing in a full room) */}
             {assignment.overflow.length > 0 && (
-              <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 rounded-md border border-paper-300 bg-white/95 px-2.5 py-1.5 shadow-sm max-w-[260px]">
-                <span className="font-mono text-[9.5px] uppercase text-ink-400 mr-1">
-                  Also in room:
+              <div className="absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-1.5 rounded-md border border-[#E8D0AC] bg-white/95 px-2.5 py-1.5 shadow-sm max-w-[300px]">
+                <span className="font-mono text-[9.5px] font-semibold uppercase text-[#8A500B] mr-1">
+                  Standing in room:
                 </span>
                 {assignment.overflow.map((p) => (
-                  <span
+                  <button
                     key={p.membershipId}
-                    className="inline-flex items-center gap-1 rounded-full border border-paper-200 bg-paper-50 pl-0.5 pr-1.5 py-0.5 text-[10px] text-ink-900"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedMemberId((prev) =>
+                        prev === p.membershipId ? null : p.membershipId,
+                      );
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border pl-0.5 pr-2 py-0.5 text-[10px] transition-colors',
+                      p.isSpeaking && !p.isMuted
+                        ? 'border-[#58C48B] bg-[#ECF6F0] text-studio-emerald font-semibold'
+                        : 'border-paper-200 bg-paper-50 text-ink-900 hover:border-ink-400',
+                    )}
                   >
                     <Avatar
                       name={p.fullName}
@@ -460,8 +482,13 @@ export function RoomInteriorView({
                       size="xs"
                       status={p.status}
                     />
-                    {p.fullName.split(' ')[0]}
-                  </span>
+                    <span>{p.fullName.split(' ')[0]}</span>
+                    {p.roleName && (
+                      <span className="font-mono text-[8.5px] text-ink-400">
+                        · {p.roleName.split(' ')[0]}
+                      </span>
+                    )}
+                  </button>
                 ))}
               </div>
             )}

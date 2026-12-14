@@ -11,8 +11,13 @@ import {
   UserModel,
   connectDB,
 } from '@vo/db';
-import { computeChatVisibleFrom } from '@vo/rbac';
-import type { EmployeeStatus, PresenceStateDTO, RoomEnterResult } from '@vo/shared';
+import { canEnterFullRoom, computeChatVisibleFrom } from '@vo/rbac';
+import {
+  getDefaultSeatCountForRoomType,
+  type EmployeeStatus,
+  type PresenceStateDTO,
+  type RoomEnterResult,
+} from '@vo/shared';
 import { resolveLoadedRoomAccess } from '@/lib/accessEvaluator';
 import { syncAttendanceBreakState } from '@/lib/attendance';
 import { resolveAuthClaims } from '@/lib/auth';
@@ -128,12 +133,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (existingOccupants.length >= room.capacity) {
+    const seatLimit = room.seatCount ?? getDefaultSeatCountForRoomType(room.type);
+    const allowStandingOverride = canEnterFullRoom(role);
+    const standingSafetyLimit = Math.max(room.capacity, seatLimit + 25);
+
+    if (existingOccupants.length >= seatLimit && !allowStandingOverride) {
       return NextResponse.json<RoomEnterResult>(
         {
           ok: false,
           code: 'ROOM_FULL',
-          error: `${room.name} is currently at full capacity (${room.capacity}).`,
+          error: `${room.name} is full (${existingOccupants.length}/${seatLimit} seats occupied). Only authorized roles (CEO, CTO, HR) can enter standing when seats are full.`,
+        },
+        { status: 409 },
+      );
+    }
+
+    if (existingOccupants.length >= standingSafetyLimit) {
+      return NextResponse.json<RoomEnterResult>(
+        {
+          ok: false,
+          code: 'ROOM_FULL',
+          error: `${room.name} has reached maximum standing capacity (${standingSafetyLimit}).`,
         },
         { status: 409 },
       );

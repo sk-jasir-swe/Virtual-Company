@@ -29,6 +29,7 @@ import type {
   TimesheetEntryDoc,
   UserDoc,
 } from '@vo/db';
+import { canEnterFullRoom } from '@vo/rbac';
 import {
   DEFAULT_ATTENDANCE_SETTINGS,
   DEFAULT_EMPLOYEE_HR_PROFILE,
@@ -262,7 +263,10 @@ export function serializeRole(doc: RoleDoc): RoleDTO {
     isSystemAdmin: doc.isSystemAdmin,
     isDefault: doc.isDefault,
     hierarchyLevel: doc.hierarchyLevel,
-    workspacePermissions: { ...doc.workspacePermissions },
+    workspacePermissions: {
+      ...doc.workspacePermissions,
+      enterFullRooms: canEnterFullRoom(doc),
+    },
   };
 }
 

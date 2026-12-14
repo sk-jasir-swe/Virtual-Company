@@ -2,8 +2,9 @@
 
 import type { RoomDTO } from '@vo/shared';
 import {
-  getRoomSeats,
+  getRoom2DLayout,
   resolveWorkVariant,
+  type Dynamic2DFurniture,
   type SeatAnchor,
   type SeatFacing,
 } from './roomGeometry';
@@ -36,18 +37,21 @@ function facingRotation(facing: SeatFacing): number {
 function PlanChair({
   seat,
   occupied,
+  scale = 1,
 }: {
   seat: SeatAnchor;
   occupied: boolean;
+  scale?: number;
 }) {
   const cx = seat.x * 4;
   const cy = seat.y * 2.6;
   const rot = facingRotation(seat.facing);
+  const s = scale === 1 ? '' : ` scale(${scale})`;
 
   if (seat.kind === 'sofa' || seat.kind === 'bench') {
     // Cushioned spot marker on sofa/bench — ultra-clean subtle depression line
     return (
-      <g transform={`translate(${cx}, ${cy}) rotate(${rot})`} opacity={occupied ? 0.35 : 0.7}>
+      <g transform={`translate(${cx}, ${cy}) rotate(${rot})${s}`} opacity={occupied ? 0.35 : 0.7}>
         <rect
           x="-13"
           y="-9"
@@ -65,7 +69,7 @@ function PlanChair({
 
   if (seat.kind === 'stool') {
     return (
-      <g transform={`translate(${cx}, ${cy})`}>
+      <g transform={`translate(${cx}, ${cy})${s}`}>
         <circle
           cx="0"
           cy="0"
@@ -81,7 +85,7 @@ function PlanChair({
 
   if (seat.kind === 'executive') {
     return (
-      <g transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
+      <g transform={`translate(${cx}, ${cy}) rotate(${rot})${s}`}>
         {/* Subtle drop shadow */}
         <ellipse cx="0" cy="2" rx="15" ry="13" fill="rgba(26,25,23,0.08)" />
         {/* Armrests */}
@@ -115,7 +119,7 @@ function PlanChair({
 
   if (seat.kind === 'cafe') {
     return (
-      <g transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
+      <g transform={`translate(${cx}, ${cy}) rotate(${rot})${s}`}>
         <circle
           cx="0"
           cy="1"
@@ -147,7 +151,7 @@ function PlanChair({
   const backFill = seat.kind === 'visitor' ? '#7E6E5D' : '#57524A';
 
   return (
-    <g transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
+    <g transform={`translate(${cx}, ${cy}) rotate(${rot})${s}`}>
       <ellipse cx="0" cy="2" rx="12" ry="10.5" fill="rgba(26,25,23,0.06)" />
       {/* Seat pan */}
       <rect
@@ -214,17 +218,20 @@ function WorkstationRig({
   facing = 'S',
   dual = true,
   hasMug = false,
+  scale = 1,
 }: {
   x: number;
   y: number;
   facing?: 'N' | 'S';
   dual?: boolean;
   hasMug?: boolean;
+  scale?: number;
 }) {
   // facing='S' means person sits north of desk looking south (+Y)
   const flip = facing === 'N' ? 180 : 0;
+  const s = scale === 1 ? '' : ` scale(${scale})`;
   return (
-    <g transform={`translate(${x}, ${y}) rotate(${flip})`}>
+    <g transform={`translate(${x}, ${y}) rotate(${flip})${s}`}>
       {/* Monitor(s) toward the back edge of desk */}
       {dual ? (
         <>
@@ -265,12 +272,425 @@ function WorkstationRig({
   );
 }
 
+function renderDynamicFloorItem(item: Dynamic2DFurniture, idx: number) {
+  switch (item.kind) {
+    case 'rug':
+      return (
+        <g key={`rug-${idx}`}>
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="5"
+            fill={item.color ?? '#E7DEC9'}
+            fillOpacity="0.65"
+            stroke="#C7BCA6"
+            strokeWidth="0.9"
+          />
+        </g>
+      );
+    case 'sofa':
+      return (
+        <g key={`sofa-${idx}`}>
+          <rect
+            x={item.x + 1.5}
+            y={item.y + 2}
+            width={item.width}
+            height={item.height}
+            rx="4"
+            fill="rgba(26,25,23,0.08)"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="4"
+            fill="#DFD8CA"
+            stroke="#6F685C"
+            strokeWidth="1.05"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={6.5}
+            rx="2.5"
+            fill="#C7BEB0"
+            stroke="#6F685C"
+            strokeWidth="0.8"
+          />
+          <line
+            x1={item.x + item.width / 3}
+            y1={item.y + 6.5}
+            x2={item.x + item.width / 3}
+            y2={item.y + item.height}
+            stroke="#9B9283"
+            strokeWidth="0.7"
+          />
+          <line
+            x1={item.x + (item.width * 2) / 3}
+            y1={item.y + 6.5}
+            x2={item.x + (item.width * 2) / 3}
+            y2={item.y + item.height}
+            stroke="#9B9283"
+            strokeWidth="0.7"
+          />
+        </g>
+      );
+    case 'terrace-bench':
+      return (
+        <g key={`bench-${idx}`}>
+          <rect
+            x={item.x + 1.5}
+            y={item.y + 2}
+            width={item.width}
+            height={item.height}
+            rx="3.5"
+            fill="rgba(26,25,23,0.08)"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="3.5"
+            fill="#C9AD86"
+            stroke="#6B563A"
+            strokeWidth="1.05"
+          />
+          <line
+            x1={item.x + 4}
+            y1={item.y + item.height * 0.35}
+            x2={item.x + item.width - 4}
+            y2={item.y + item.height * 0.35}
+            stroke="#9D835F"
+            strokeWidth="0.7"
+          />
+          <line
+            x1={item.x + 4}
+            y1={item.y + item.height * 0.68}
+            x2={item.x + item.width - 4}
+            y2={item.y + item.height * 0.68}
+            stroke="#9D835F"
+            strokeWidth="0.7"
+          />
+        </g>
+      );
+    case 'presentation-wall':
+      return (
+        <g key={`pwall-${idx}`}>
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="2"
+            fill="#25282D"
+          />
+          <rect
+            x={item.x + item.width}
+            y={item.y + 10}
+            width="2"
+            height={Math.max(20, item.height - 20)}
+            fill="#4C7496"
+            opacity="0.45"
+          />
+        </g>
+      );
+    case 'whiteboard':
+      return (
+        <g key={`wb-${idx}`}>
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="1.5"
+            fill="#FFFFFF"
+            stroke="#8C99A6"
+            strokeWidth="0.95"
+          />
+          <line
+            x1={item.x + item.width / 2}
+            y1={item.y + 16}
+            x2={item.x + item.width / 2}
+            y2={item.y + item.height - 24}
+            stroke="#2B5B84"
+            strokeWidth="0.75"
+            opacity="0.5"
+          />
+        </g>
+      );
+    case 'plant':
+      return <ArchitecturalPlant key={`plant-${idx}`} cx={item.cx} cy={item.cy} scale={item.scale} />;
+    default:
+      return null;
+  }
+}
+
+function renderDynamicTopFurniture(
+  item: Dynamic2DFurniture,
+  idx: number,
+  isFull: boolean,
+) {
+  switch (item.kind) {
+    case 'workbench': {
+      const cellW = item.width / Math.max(1, item.cols);
+      const rigScale = Math.min(0.95, (cellW - 4) / 42, (item.height - 4) / 22);
+      return (
+        <g key={`wb-${idx}`}>
+          <rect
+            x={item.x + 1.5}
+            y={item.y + 2}
+            width={item.width}
+            height={item.height}
+            rx="2.5"
+            fill="rgba(26,25,23,0.07)"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="2.5"
+            fill="#DEC8AB"
+            stroke="#78634B"
+            strokeWidth="1.05"
+          />
+          {Array.from({ length: item.cols - 1 }).map((_, divIdx) => {
+            const dx = item.x + (divIdx + 1) * cellW;
+            return (
+              <line
+                key={divIdx}
+                x1={dx}
+                y1={item.y}
+                x2={dx}
+                y2={item.y + item.height}
+                stroke="#9C876E"
+                strokeWidth="0.7"
+              />
+            );
+          })}
+          {Array.from({ length: item.cols }).map((_, cIdx) => (
+            <WorkstationRig
+              key={cIdx}
+              x={item.x + (cIdx + 0.5) * cellW}
+              y={item.y + item.height / 2}
+              facing={item.facing}
+              dual={item.dual}
+              hasMug={isFull && cIdx % 3 === 0}
+              scale={rigScale}
+            />
+          ))}
+        </g>
+      );
+    }
+    case 'exec-desk': {
+      const left = item.x - item.width / 2;
+      const top = item.y - item.height / 2;
+      return (
+        <g key={`exec-${idx}`}>
+          <rect
+            x={left + 2}
+            y={top + 2.5}
+            width={item.width}
+            height={item.height}
+            rx="3"
+            fill="rgba(26,25,23,0.1)"
+          />
+          <rect
+            x={left}
+            y={top}
+            width={item.width}
+            height={item.height}
+            rx="3"
+            fill="#B3895E"
+            stroke="#5C4227"
+            strokeWidth="1.15"
+          />
+          <rect
+            x={item.x - item.width * 0.24}
+            y={top + 5}
+            width={item.width * 0.48}
+            height={item.height - 10}
+            rx="1.5"
+            fill="#3B3530"
+            opacity="0.82"
+          />
+          <rect
+            x={item.x - 14}
+            y={top + item.height - 9}
+            width="28"
+            height="3.2"
+            rx="1"
+            fill="#1F2226"
+          />
+          <circle cx={left + item.width - 10} cy={top + 10} r="4" fill="#D4A95B" stroke="#7A5A22" strokeWidth="0.75" />
+        </g>
+      );
+    }
+    case 'conference-table': {
+      const left = item.x - item.width / 2;
+      const top = item.y - item.height / 2;
+      return (
+        <g key={`conf-${idx}`}>
+          <rect
+            x={left + 2}
+            y={top + 2.5}
+            width={item.width}
+            height={item.height}
+            rx={item.rx}
+            fill="rgba(26,25,23,0.09)"
+          />
+          <rect
+            x={left}
+            y={top}
+            width={item.width}
+            height={item.height}
+            rx={item.rx}
+            fill="#CEB08A"
+            stroke="#685139"
+            strokeWidth="1.15"
+          />
+          {item.width > 36 && item.height > 36 && (
+            <rect
+              x={left + 8}
+              y={top + 8}
+              width={item.width - 16}
+              height={item.height - 16}
+              rx={Math.max(4, item.rx - 6)}
+              fill="none"
+              stroke="#B6956E"
+              strokeWidth="0.65"
+            />
+          )}
+          {item.hasHubs && (
+            <>
+              <rect x={item.x - 36} y={item.y - 6} width="26" height="12" rx="6" fill="#32353B" />
+              <rect x={item.x + 10} y={item.y - 6} width="26" height="12" rx="6" fill="#32353B" />
+            </>
+          )}
+        </g>
+      );
+    }
+    case 'round-table':
+      return (
+        <g key={`round-${idx}`}>
+          <circle cx={item.cx + 1.5} cy={item.cy + 2} r={item.r} fill="rgba(26,25,23,0.08)" />
+          <circle
+            cx={item.cx}
+            cy={item.cy}
+            r={item.r}
+            fill={item.outdoor ? '#D5BE9A' : '#D7B892'}
+            stroke="#6E5336"
+            strokeWidth="1.05"
+          />
+          <circle
+            cx={item.cx}
+            cy={item.cy}
+            r={Math.max(4, item.r - 4.5)}
+            fill="none"
+            stroke="#B6966F"
+            strokeWidth="0.55"
+          />
+          {isFull && (
+            <>
+              <circle cx={item.cx - 4} cy={item.cy - 2} r="2.2" fill="#FAF8F4" stroke="#8C6239" strokeWidth="0.6" />
+              <circle cx={item.cx + 4.5} cy={item.cy + 2.5} r="2.2" fill="#FAF8F4" stroke="#8C6239" strokeWidth="0.6" />
+            </>
+          )}
+        </g>
+      );
+    case 'coffee-table':
+      return (
+        <g key={`ct-${idx}`}>
+          <rect
+            x={item.x + 1.5}
+            y={item.y + 2}
+            width={item.width}
+            height={item.height}
+            rx="6"
+            fill="rgba(26,25,23,0.08)"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="6"
+            fill="#BA9369"
+            stroke="#63482B"
+            strokeWidth="1"
+          />
+          <circle
+            cx={item.x + item.width * 0.68}
+            cy={item.y + item.height / 2}
+            r="5"
+            fill="#E6DFD2"
+            stroke="#9C8F7C"
+            strokeWidth="0.6"
+          />
+        </g>
+      );
+    case 'bar-counter':
+      return (
+        <g key={`bar-${idx}`}>
+          <rect
+            x={item.x + 1.5}
+            y={item.y + 2}
+            width={item.width}
+            height={item.height}
+            rx="3.5"
+            fill="rgba(26,25,23,0.08)"
+          />
+          <rect
+            x={item.x}
+            y={item.y}
+            width={item.width}
+            height={item.height}
+            rx="3.5"
+            fill={item.isEspresso ? '#E6DAC8' : '#DEC8AA'}
+            stroke="#755E44"
+            strokeWidth="1.05"
+          />
+          {item.isEspresso ? (
+            <>
+              <rect
+                x={item.x}
+                y={item.y + item.height - 9}
+                width={item.width}
+                height="9"
+                rx="1.5"
+                fill="#C9A882"
+                stroke="#7A6247"
+                strokeWidth="0.75"
+              />
+              <rect x={item.x + 22} y={item.y + 5} width="38" height="14" rx="2" fill="#3B3D40" />
+              <rect x={item.x + 144} y={item.y + 5} width="58" height="14" rx="2" fill="#F6F2EB" stroke="#9C8E7A" strokeWidth="0.7" />
+              <rect x={item.x + 258} y={item.y + 5} width="38" height="14" rx="2.5" fill="#D5DADE" stroke="#7A828A" strokeWidth="0.7" />
+            </>
+          ) : (
+            <>
+              <rect x={item.x + 4} y={item.y + item.height * 0.25} width={item.width - 8} height="10" rx="1.2" fill="#2E3238" opacity="0.82" />
+              <rect x={item.x + 4} y={item.y + item.height * 0.65} width={item.width - 8} height="10" rx="1.2" fill="#2E3238" opacity="0.82" />
+            </>
+          )}
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
 export function RoomArchitecturalInterior({
   room,
   detail = 'plan',
   occupiedSeatIds,
 }: RoomArchitecturalInteriorProps) {
-  const seats = getRoomSeats(room);
+  const layout = getRoom2DLayout(room);
+  const seats = layout.seats;
   const occupied = occupiedSeatIds ?? new Set<string>();
   const isFull = detail === 'full';
   const workVariant = room.type === 'WORK' ? resolveWorkVariant(room) : null;
@@ -298,6 +718,49 @@ export function RoomArchitecturalInterior({
         </linearGradient>
       </defs>
 
+      {/* ================================================================ */}
+      {/* DYNAMIC SCALED ARCHITECTURAL LAYOUT (when seatCount > template)  */}
+      {/* Guarantees all 1–40 seats align cleanly with matching furniture  */}
+      {/* ================================================================ */}
+      {layout.isDynamic ? (
+        <g>
+          {room.type === 'VERANDA' ? (
+            <rect x="0" y="0" width="400" height="260" fill={`url(#terraceSun-${room.slug})`} />
+          ) : (
+            <>
+              <rect x="76" y="4" width="248" height="84" fill={`url(#sunWash-${room.slug})`} />
+              <rect x="86" y="1" width="228" height="5" fill="#DCE6EB" stroke="#6E7880" strokeWidth="0.8" />
+            </>
+          )}
+
+          {/* Layer 1: Floor rugs, sofas, benches, wall boards & plants */}
+          {layout.furniture.map((item, idx) => renderDynamicFloorItem(item, idx))}
+
+          {/* Layer 2: Every single seat chair (scaled cleanly for density) */}
+          {seats.map((seat) => (
+            <PlanChair
+              key={seat.id}
+              seat={seat}
+              occupied={occupied.has(seat.id)}
+              scale={layout.chairScale}
+            />
+          ))}
+
+          {/* Layer 3: Desks, tables & counters over tucked chair fronts */}
+          {layout.furniture.map((item, idx) => renderDynamicTopFurniture(item, idx, isFull))}
+
+          {/* Southern Glass Balcony Railing for scaled Veranda */}
+          {room.type === 'VERANDA' && (
+            <g>
+              <rect x="12" y="245" width="376" height="7" rx="1.5" fill="#D9E5DF" stroke="#4D6659" strokeWidth="1" />
+              {[56, 114, 172, 228, 286, 344].map((px) => (
+                <rect key={px} x={px - 2} y="243.5" width="4" height="10" rx="1" fill="#3E4B44" />
+              ))}
+            </g>
+          )}
+        </g>
+      ) : (
+        <>
       {/* ================================================================ */}
       {/* CABIN: Executive Walnut Desk, Woven Rug, Credenza, Window Light  */}
       {/* ================================================================ */}
@@ -807,6 +1270,8 @@ export function RoomArchitecturalInterior({
             </g>
           ))}
         </g>
+      )}
+        </>
       )}
     </svg>
   );

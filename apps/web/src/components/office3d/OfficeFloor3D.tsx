@@ -113,6 +113,11 @@ export function OfficeFloor3D({
           );
         }
       }
+      for (const st of assign.overflow) {
+        tokens.push(
+          `${pr.room.id}:standing:${st.membershipId}:${JSON.stringify(st.avatarConfig ?? null)}`,
+        );
+      }
     }
     for (const c of corridorMembers) {
       tokens.push(`corridor:${c.membershipId}:${JSON.stringify(c.avatarConfig ?? null)}`);
@@ -406,6 +411,33 @@ export function OfficeFloor3D({
           peopleGroup.add(rig.root);
           humanRigs.push({ rig, roomId: pr.room.id });
         }
+
+        // Standing overflow visitors inside full rooms (e.g. CEO, CTO, HR)
+        assign.overflow.forEach((person, idx) => {
+          const isSelfMember = person.membershipId === selfId;
+          const rig = buildRealisticHuman({
+            person,
+            seatKind: 'standing',
+            isSelf: isSelfMember,
+          });
+          rig.root.scale.setScalar(overviewHumanScale);
+          addPresenceRing(rig.root, isSelfMember);
+          const halfW = Math.max(1.2, pr.plan.width * 0.36);
+          const halfD = Math.max(1.0, pr.plan.depth * 0.38);
+          const rowCount = Math.min(6, assign.overflow.length);
+          const span = Math.min(halfW * 1.6, Math.max(0, (rowCount - 1) * 0.78));
+          const sx =
+            idx < 6
+              ? rowCount === 1
+                ? 0
+                : -span / 2 + (idx / Math.max(1, rowCount - 1)) * span
+              : ((idx - 6) % 2 === 0 ? -1 : 1) * halfW;
+          const sz = idx < 6 ? halfD : halfD - 0.75 - Math.floor((idx - 6) / 2) * 0.75;
+          rig.root.position.set(pr.worldX + sx, 0, pr.worldZ + sz);
+          rig.root.rotation.y = Math.atan2(-sx, -sz);
+          peopleGroup.add(rig.root);
+          humanRigs.push({ rig, roomId: pr.room.id });
+        });
       }
 
       // Corridor walkers (online employees currently in the main reception hallway)

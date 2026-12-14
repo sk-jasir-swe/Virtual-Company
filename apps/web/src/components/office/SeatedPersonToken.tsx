@@ -13,6 +13,8 @@ interface SeatedPersonTokenProps {
   x: number;
   y: number;
   seatLabel?: string;
+  /** Compact sizing for high-capacity rooms (17–40 seats) so avatars stay crisp without crowding */
+  compact?: boolean;
   /** Optional volume control in interior view */
   volume?: number;
   onVolumeChange?: (volume: number) => void;
@@ -27,6 +29,7 @@ export function SeatedPersonToken({
   x,
   y,
   seatLabel,
+  compact = false,
   volume = 1,
   onVolumeChange,
   selected = false,
@@ -36,6 +39,7 @@ export function SeatedPersonToken({
   const firstName = person.fullName.split(' ')[0] ?? person.fullName;
 
   const isPlan = scale === 'plan';
+  const useTight = isPlan || compact;
 
   return (
     <div
@@ -65,14 +69,14 @@ export function SeatedPersonToken({
               aria-hidden="true"
               className={cn(
                 'pointer-events-none absolute rounded-full border border-studio-emerald/55 bg-studio-emerald/10 voice-wave-1',
-                isPlan ? 'h-8 w-8' : 'h-12 w-12',
+                useTight ? 'h-8 w-8' : 'h-12 w-12',
               )}
             />
             <span
               aria-hidden="true"
               className={cn(
                 'pointer-events-none absolute rounded-full border border-studio-emerald/40 voice-wave-2',
-                isPlan ? 'h-8 w-8' : 'h-12 w-12',
+                useTight ? 'h-8 w-8' : 'h-12 w-12',
               )}
             />
           </>
@@ -94,7 +98,7 @@ export function SeatedPersonToken({
             name={person.fullName}
             avatarUrl={person.avatarUrl}
             seed={person.membershipId}
-            size={isPlan ? 'xs' : 'md'}
+            size={isPlan ? 'xs' : compact ? 'sm' : 'md'}
             status={person.status}
             isSpeaking={false}
           />
@@ -105,13 +109,13 @@ export function SeatedPersonToken({
           <span
             className={cn(
               'absolute -top-1 -right-1 flex items-center justify-center rounded-full border border-white bg-[#FAF6F4] text-studio-brick shadow-sm',
-              isPlan ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5 p-0.5',
+              useTight ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5 p-0.5',
             )}
           >
             {person.isDeafened ? (
-              <VolumeX className={isPlan ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
+              <VolumeX className={useTight ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
             ) : (
-              <MicOff className={isPlan ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
+              <MicOff className={useTight ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
             )}
           </span>
         )}
@@ -120,7 +124,8 @@ export function SeatedPersonToken({
       {/* Crisp Architectural Nameplate */}
       <div
         className={cn(
-          'mt-0.5 flex items-center gap-1 rounded px-1 sm:px-1.5 py-[1px] border shadow-[0_1px_2px_rgba(26,25,23,0.08)] max-w-[74px] sm:max-w-[110px]',
+          'mt-0.5 flex items-center gap-1 rounded px-1 sm:px-1.5 py-[1px] border shadow-[0_1px_2px_rgba(26,25,23,0.08)]',
+          useTight ? 'max-w-[68px]' : 'max-w-[74px] sm:max-w-[110px]',
           isSelf
             ? 'bg-ink-900 border-ink-900 text-paper-50'
             : isActivelySpeaking
@@ -131,10 +136,10 @@ export function SeatedPersonToken({
         <span
           className={cn(
             'truncate font-medium leading-tight',
-            isPlan ? 'text-[9.5px]' : 'text-[11px]',
+            useTight ? 'text-[9.5px]' : 'text-[11px]',
           )}
         >
-          {isPlan ? firstName : person.fullName}
+          {useTight ? firstName : person.fullName}
         </span>
         {isSelf && (
           <span className="font-mono text-[8px] uppercase opacity-75 shrink-0">
@@ -143,8 +148,8 @@ export function SeatedPersonToken({
         )}
       </div>
 
-      {/* Job title subtitle in zoomed-in interior mode */}
-      {!isPlan && (
+      {/* Job title subtitle in zoomed-in interior mode (hidden in dense 17–40 seat rooms to avoid overlap) */}
+      {!isPlan && !compact && (
         <span className="mt-0.5 max-w-[120px] truncate rounded bg-white/80 px-1.5 py-[0.5px] font-mono text-[9px] text-ink-500">
           {person.jobTitle || person.roleName}
         </span>

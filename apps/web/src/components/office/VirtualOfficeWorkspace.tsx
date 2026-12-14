@@ -65,7 +65,7 @@ import {
   type RoomReactionDTO,
   type WhiteboardStrokeDTO,
 } from '@vo/shared';
-import { canManageHrms, hasAnyAdminPermission } from '@vo/rbac';
+import { canEnterFullRoom, canManageHrms, hasAnyAdminPermission } from '@vo/rbac';
 import type {
   AudioDeviceOption,
   ScreenShareState,
@@ -108,7 +108,7 @@ import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
 import { QuickStartChecklist } from './QuickStartChecklist';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
-import { getRoomTheme } from './roomGeometry';
+import { getRoomTheme, resolveRoomSeatCount } from './roomGeometry';
 
 const AnnouncementsModal = dynamic(
   () => import('./AnnouncementsModal').then((m) => m.AnnouncementsModal),
@@ -868,6 +868,30 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       const effectiveAccess = targetRoom
         ? (targetRoom.effectiveAccess ?? targetRoom.defaultAccess)
         : null;
+
+      // Instant client-side strict seat limit check (backend enforces authoritatively too)
+      let enteringStanding = false;
+      if (targetRoom && prevActiveRoomId !== roomId) {
+        const seatLimit = resolveRoomSeatCount(targetRoom);
+        const currentRoomOccs = Object.values(s0.presenceByMemberId).filter(
+          (p) => p.online && p.roomId === roomId && p.membershipId !== selfId,
+        );
+        if (currentRoomOccs.length >= seatLimit) {
+          const allowedStanding = s0.membership?.role
+            ? canEnterFullRoom(s0.membership.role)
+            : false;
+          if (!allowedStanding) {
+            s0.pushToast({
+              tone: 'warning',
+              title: `${targetRoom.name} is full`,
+              description: `All ${seatLimit} seats are occupied. Only authorized roles (CEO, CTO, HR) can enter standing.`,
+            });
+            return;
+          }
+          enteringStanding = true;
+        }
+      }
+
       const canOptimisticEnter =
         Boolean(targetRoom) &&
         (forceOptimistic ||
@@ -1010,7 +1034,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           );
         }
 
-        if (res.room.type === 'VERANDA' || res.room.type === 'CANTEEN') {
+        if (enteringStanding) {
+          s.pushToast({
+            tone: 'neutral',
+            title: `Entered ${res.room.name} (Standing)`,
+            description: `All ${resolveRoomSeatCount(res.room)} seats are occupied — you are standing inside the room.`,
+          });
+        } else if (res.room.type === 'VERANDA' || res.room.type === 'CANTEEN') {
           s.pushToast({
             tone: 'neutral',
             title: `Stepped into ${res.room.name}`,
