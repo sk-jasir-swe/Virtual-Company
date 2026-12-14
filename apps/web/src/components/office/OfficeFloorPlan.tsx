@@ -43,6 +43,7 @@ interface OfficeFloorPlanProps {
   onZoomIntoRoom: (roomId: string) => void;
   onKnockRoom: (roomId: string, note: string) => void;
   onCancelKnock: () => void;
+  onRestrictedRoomClick?: (room: RoomDTO) => void;
 }
 
 /**
@@ -163,6 +164,7 @@ interface FloorRoomChamberProps {
   onZoomIntoRoom: (roomId: string) => void;
   onKnock: (roomId: string, note: string) => void;
   onCancelKnock: () => void;
+  onRestrictedClick?: (room: RoomDTO) => void;
 }
 
 function FloorRoomChamber({
@@ -181,6 +183,7 @@ function FloorRoomChamber({
   onZoomIntoRoom,
   onKnock,
   onCancelKnock,
+  onRestrictedClick,
 }: FloorRoomChamberProps) {
   const [knockComposerOpen, setKnockComposerOpen] = useState(false);
   const [knockNote, setKnockNote] = useState('');
@@ -208,7 +211,10 @@ function FloorRoomChamber({
       onZoomIntoRoom(room.id);
       return;
     }
-    if (isRestricted) return;
+    if (isRestricted) {
+      onRestrictedClick?.(room);
+      return;
+    }
     if (isKnockRequired) {
       if (!isKnockingThisRoom) {
         setKnockComposerOpen(true);
@@ -511,6 +517,7 @@ export function OfficeFloorPlan({
   onZoomIntoRoom,
   onKnockRoom,
   onCancelKnock,
+  onRestrictedRoomClick,
 }: OfficeFloorPlanProps) {
   // Partition rooms spatially into the building's 3 physical architectural bands
   const wings = useMemo(() => {
@@ -614,6 +621,7 @@ export function OfficeFloorPlan({
                   onZoomIntoRoom={onZoomIntoRoom}
                   onKnock={onKnockRoom}
                   onCancelKnock={onCancelKnock}
+                  onRestrictedClick={onRestrictedRoomClick}
                 />
               ))}
             </div>
@@ -718,6 +726,7 @@ export function OfficeFloorPlan({
                     onZoomIntoRoom={onZoomIntoRoom}
                     onKnock={onKnockRoom}
                     onCancelKnock={onCancelKnock}
+                    onRestrictedClick={onRestrictedRoomClick}
                   />
                 );
               })}
@@ -758,6 +767,7 @@ export function OfficeFloorPlan({
                     onZoomIntoRoom={onZoomIntoRoom}
                     onKnock={onKnockRoom}
                     onCancelKnock={onCancelKnock}
+                    onRestrictedClick={onRestrictedRoomClick}
                   />
                 ))}
               </div>

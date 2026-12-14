@@ -236,13 +236,46 @@ export class VirtualOfficeAudioEngine {
     }
   }
 
-  async setMuted(muted: boolean): Promise<void> {
+  async setMuted(muted: boolean): Promise<boolean> {
     this.muted = muted;
     if (this.lkRoom) {
-      await this.lkRoom.localParticipant.setMicrophoneEnabled(!muted);
+      try {
+        await this.lkRoom.localParticipant.setMicrophoneEnabled(!muted);
+        if (!muted) {
+          this.callbacks.onMicPermissionChange(true);
+          this.callbacks.onStatusChange('connected');
+        }
+      } catch {
+        this.muted = true;
+        this.callbacks.onMicPermissionChange(false);
+        this.callbacks.onStatusChange(
+          'permission-denied',
+          'Microphone access is blocked. Allow microphone permission in your browser bar and click Retry.',
+        );
+        this.callbacks.onLocalSpeakingChange(false);
+        return false;
+      }
     }
     if (muted) {
       this.callbacks.onLocalSpeakingChange(false);
+    }
+    return true;
+  }
+
+  async retryMicrophone(): Promise<boolean> {
+    if (!this.lkRoom) return false;
+    try {
+      await this.lkRoom.localParticipant.setMicrophoneEnabled(!this.muted);
+      this.callbacks.onMicPermissionChange(true);
+      this.callbacks.onStatusChange('connected');
+      return true;
+    } catch {
+      this.callbacks.onMicPermissionChange(false);
+      this.callbacks.onStatusChange(
+        'permission-denied',
+        'Still unable to access microphone. Check browser site permissions and try again.',
+      );
+      return false;
     }
   }
 

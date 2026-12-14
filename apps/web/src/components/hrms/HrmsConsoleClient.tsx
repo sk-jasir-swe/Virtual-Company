@@ -75,6 +75,29 @@ type HrmsTab =
   | 'performance'
   | 'policies';
 
+const VALID_HRMS_TABS: readonly HrmsTab[] = [
+  'overview',
+  'occupancy',
+  'attendance',
+  'shifts',
+  'timesheets',
+  'people',
+  'leaves',
+  'payroll',
+  'letters',
+  'expenses',
+  'assets',
+  'checklists',
+  'performance',
+  'policies',
+];
+
+const MANAGER_ONLY_TABS: readonly HrmsTab[] = ['occupancy', 'attendance', 'people', 'letters'];
+
+function isHrmsTab(value: string | null): value is HrmsTab {
+  return Boolean(value && VALID_HRMS_TABS.includes(value as HrmsTab));
+}
+
 interface HrmsOverviewStats {
   headcount: number;
   departmentsCount: number;
@@ -118,6 +141,33 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const [tab, setTab] = useState<HrmsTab>('overview');
   const [loading, setLoading] = useState(() => !cachedBoot?.company);
   const [canManageHrms, setCanManageHrms] = useState(() => Boolean(cachedBoot?.canManageHrms));
+
+  const selectTab = useCallback((next: HrmsTab) => {
+    setTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, []);
+
+  // Sync active tab with ?tab=... in URL so refresh / Back preserves position
+  useEffect(() => {
+    const readFromUrl = () => {
+      const param = new URLSearchParams(window.location.search).get('tab');
+      if (isHrmsTab(param)) setTab(param);
+    };
+    readFromUrl();
+    window.addEventListener('popstate', readFromUrl);
+    return () => window.removeEventListener('popstate', readFromUrl);
+  }, []);
+
+  // Fall back to overview if a non-manager lands on a manager-only ?tab=... URL
+  useEffect(() => {
+    if (!loading && !canManageHrms && MANAGER_ONLY_TABS.includes(tab)) {
+      selectTab('overview');
+    }
+  }, [loading, canManageHrms, tab, selectTab]);
   const [company, setCompany] = useState<CompanyDTO | null>(() => cachedBoot?.company ?? null);
   const [selfMembership, setSelfMembership] = useState<MembershipDTO | null>(
     () => cachedBoot?.selfMembership ?? null,
@@ -325,24 +375,49 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
-        Loading HRMS suite...
+      <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
+        <div className="h-[56px] border-b border-paper-300 bg-white px-4 sm:px-6 flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-3">
+            <div className="h-7 w-24 rounded-md bg-paper-200" />
+            <div className="h-5 w-40 rounded bg-paper-200" />
+          </div>
+          <div className="h-7 w-20 rounded-md bg-paper-100" />
+        </div>
+        <div className="flex-1 mx-auto w-full max-w-[1680px] px-4 sm:px-6 py-6 grid md:grid-cols-12 gap-6 animate-pulse">
+          <div className="md:col-span-3 xl:col-span-2 space-y-2">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((idx) => (
+              <div key={idx} className="h-9 rounded-md bg-white border border-paper-200" />
+            ))}
+          </div>
+          <div className="md:col-span-9 xl:col-span-10 space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[1, 2, 3, 4].map((idx) => (
+                <div key={idx} className="h-24 rounded-lg bg-white border border-paper-200" />
+              ))}
+            </div>
+            <div className="h-72 rounded-lg bg-white border border-paper-200" />
+          </div>
+        </div>
       </div>
     );
   }
+
+  type NavGroupKey = 'overview' | 'time' | 'people' | 'pay';
 
   const navItems: Array<{
     id: HrmsTab;
     label: string;
     icon: typeof LayoutDashboard;
+    group: NavGroupKey;
     badge?: number;
     managerOnly?: boolean;
   }> = [
-    { id: 'overview', label: 'Overview & Org Chart', icon: LayoutDashboard },
+    { id: 'overview', label: 'Overview & Org Chart', icon: LayoutDashboard, group: 'overview' },
     {
       id: 'occupancy',
       label: 'Live Occupancy',
       icon: Activity,
+      group: 'overview',
       badge: onlineMembers.length,
       managerOnly: true,
     },
@@ -350,43 +425,60 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       id: 'attendance',
       label: 'Attendance & Break Policy',
       icon: Clock,
+      group: 'time',
       badge: overview?.pendingRegularizations,
       managerOnly: true,
     },
-    { id: 'shifts', label: 'Shift Roster', icon: Clock },
-    { id: 'timesheets', label: 'Timesheets & Hours', icon: Timer },
-    { id: 'people', label: 'People & HR Master', icon: Users, managerOnly: true },
+    { id: 'shifts', label: 'Shift Roster', icon: Clock, group: 'time' },
+    { id: 'timesheets', label: 'Timesheets & Hours', icon: Timer, group: 'time' },
     {
       id: 'leaves',
       label: 'Leaves & Balances',
       icon: CalendarDays,
+      group: 'time',
       badge: overview?.pendingLeavesCount,
     },
-    { id: 'payroll', label: 'Payroll & Payslips', icon: Wallet },
-    { id: 'letters', label: 'Offer & HR Letters', icon: FileSignature, managerOnly: true },
-    {
-      id: 'expenses',
-      label: 'Expenses & Claims',
-      icon: Receipt,
-      badge: overview?.pendingExpensesCount,
-    },
-    { id: 'assets', label: 'Company Assets', icon: Laptop },
+    { id: 'people', label: 'People & HR Master', icon: Users, group: 'people', managerOnly: true },
     {
       id: 'checklists',
       label: 'Onboarding & Exit',
       icon: CheckSquare,
+      group: 'people',
       badge: overview?.activeChecklistsCount,
     },
-    { id: 'performance', label: 'Goals & Appraisals', icon: Target },
+    { id: 'performance', label: 'Goals & Appraisals', icon: Target, group: 'people' },
+    {
+      id: 'letters',
+      label: 'Offer & HR Letters',
+      icon: FileSignature,
+      group: 'people',
+      managerOnly: true,
+    },
+    { id: 'payroll', label: 'Payroll & Payslips', icon: Wallet, group: 'pay' },
+    {
+      id: 'expenses',
+      label: 'Expenses & Claims',
+      icon: Receipt,
+      group: 'pay',
+      badge: overview?.pendingExpensesCount,
+    },
+    { id: 'assets', label: 'Company Assets', icon: Laptop, group: 'pay' },
     {
       id: 'policies',
       label: 'Policies & Helpdesk',
       icon: BookOpen,
+      group: 'pay',
       badge: overview?.openTicketsCount,
     },
   ];
 
   const visibleNav = navItems.filter((item) => !item.managerOnly || canManageHrms);
+  const navGroups: Array<{ key: NavGroupKey; title: string }> = [
+    { key: 'overview', title: 'Overview & Live' },
+    { key: 'time', title: 'Time & Leaves' },
+    { key: 'people', title: 'People & Growth' },
+    { key: 'pay', title: 'Pay, Claims & Policies' },
+  ];
 
   return (
     <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
@@ -451,29 +543,30 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
       </header>
 
       <div className="flex-1 mx-auto w-full max-w-[1680px] 3xl:max-w-[2040px] px-3 sm:px-5 lg:px-6 3xl:px-8 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
-        {/* Left Navigation Rail (horizontal swipe pill strip on <md, sticky left rail on md+) */}
+        {/* Left Navigation Rail (horizontal swipe pill strip on <md, grouped sticky left rail on md+) */}
         <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 min-w-0 print:hidden">
-          <p className="hidden md:block px-3 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
-            {canManageHrms ? 'HRMS Modules' : 'Self-Service HR'}
-          </p>
-          <nav className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20">
+          {/* Mobile horizontal pill strip */}
+          <nav
+            aria-label="HRMS sections"
+            className="flex md:hidden gap-1.5 overflow-x-auto no-scrollbar pb-1"
+          >
             {visibleNav.map((item) => {
               const Icon = item.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
+                  onClick={() => selectTab(item.id)}
                   className={cn(
-                    'shrink-0 md:shrink md:w-full flex items-center justify-between gap-2 rounded-md border md:border-transparent px-3 py-2 text-xs font-medium text-left whitespace-nowrap transition-colors',
+                    'shrink-0 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs font-medium text-left whitespace-nowrap transition-colors',
                     tab === item.id
                       ? 'bg-ink-900 border-ink-900 text-paper-50'
-                      : 'bg-white md:bg-transparent border-paper-300 text-ink-700 hover:bg-paper-200',
+                      : 'bg-white border-paper-300 text-ink-700 hover:bg-paper-200',
                   )}
                 >
-                  <span className="flex items-center gap-2 min-w-0">
+                  <span className="flex items-center gap-2">
                     <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="md:truncate">{item.label}</span>
+                    <span>{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
@@ -491,6 +584,54 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
               );
             })}
           </nav>
+
+          {/* Desktop categorized left sidebar */}
+          <nav aria-label="HRMS modules" className="hidden md:block space-y-4 md:sticky md:top-20">
+            {navGroups.map((group) => {
+              const groupItems = visibleNav.filter((item) => item.group === group.key);
+              if (groupItems.length === 0) return null;
+              return (
+                <div key={group.key} className="space-y-1">
+                  <p className="px-3 pb-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-400">
+                    {group.title}
+                  </p>
+                  {groupItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectTab(item.id)}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-medium text-left transition-colors',
+                          tab === item.id
+                            ? 'bg-ink-900 text-paper-50 shadow-sm'
+                            : 'text-ink-700 hover:bg-paper-200',
+                        )}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge !== undefined && item.badge > 0 && (
+                          <span
+                            className={cn(
+                              'rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold shrink-0',
+                              tab === item.id
+                                ? 'bg-paper-50/20 text-paper-50'
+                                : 'bg-[#FDF5E8] text-studio-amber',
+                            )}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </nav>
         </aside>
 
         {/* Main Content Column */}
@@ -498,18 +639,27 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {/* TAB 1: OVERVIEW & ORG CHART */}
           {tab === 'overview' && (
             <div className="space-y-5">
-              {/* Top KPI Strip */}
+              {/* Top Clickable KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                <button
+                  type="button"
+                  onClick={() => selectTab(canManageHrms ? 'people' : 'overview')}
+                  className="rounded-lg border border-paper-300 bg-white p-4 text-left hover:border-ink-400 hover:shadow-sm transition-all"
+                >
                   <p className="font-mono text-[10px] uppercase text-ink-400">Active Headcount</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-ink-900">
                     {overview?.headcount ?? directory.length}
                   </p>
                   <p className="text-[11px] text-ink-500 mt-0.5">
                     {overview?.departmentsCount ?? departments.length} departments
+                    {canManageHrms ? ' · View →' : ''}
                   </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab(canManageHrms ? 'attendance' : 'timesheets')}
+                  className="rounded-lg border border-paper-300 bg-white p-4 text-left hover:border-ink-400 hover:shadow-sm transition-all"
+                >
                   <p className="font-mono text-[10px] uppercase text-ink-400">Clocked In / Break</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-studio-emerald">
                     {overview?.clockedInToday ?? 0}
@@ -518,10 +668,18 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                     </span>
                   </p>
                   <p className="text-[11px] text-ink-500 mt-0.5">
-                    Shift {attPolicy.shiftStartTime}–{attPolicy.shiftEndTime}
+                    Shift {attPolicy.shiftStartTime}–{attPolicy.shiftEndTime} · Open →
                   </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if ((overview?.pendingLeavesCount ?? 0) > 0) selectTab('leaves');
+                    else if ((overview?.pendingExpensesCount ?? 0) > 0) selectTab('expenses');
+                    else selectTab(canManageHrms ? 'attendance' : 'leaves');
+                  }}
+                  className="rounded-lg border border-paper-300 bg-white p-4 text-left hover:border-ink-400 hover:shadow-sm transition-all"
+                >
                   <p className="font-mono text-[10px] uppercase text-ink-400">Pending Approvals</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-studio-amber">
                     {(overview?.pendingLeavesCount ?? 0) +
@@ -530,10 +688,14 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                   </p>
                   <p className="text-[11px] text-ink-500 mt-0.5">
                     {overview?.pendingLeavesCount ?? 0} leaves · {overview?.pendingExpensesCount ?? 0}{' '}
-                    claims
+                    claims · Review →
                   </p>
-                </div>
-                <div className="rounded-lg border border-paper-300 bg-white p-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab('payroll')}
+                  className="rounded-lg border border-paper-300 bg-white p-4 text-left hover:border-ink-400 hover:shadow-sm transition-all"
+                >
                   <p className="font-mono text-[10px] uppercase text-ink-400">
                     Payroll ({overview?.currentMonth ?? 'Month'})
                   </p>
@@ -541,9 +703,9 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                     {overview?.currentMonthPayrollCount ?? 0}
                   </p>
                   <p className="text-[11px] text-ink-500 mt-0.5">
-                    Payday: Day {hrmsSettings.payCycleDay} · {hrmsSettings.currency}
+                    Payday: Day {hrmsSettings.payCycleDay} · {hrmsSettings.currency} · Open →
                   </p>
-                </div>
+                </button>
               </div>
 
               {/* Upcoming Birthdays & Work Anniversaries Strip (Next 30 Days) */}
@@ -568,7 +730,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                         Add employee Date of Birth &amp; Joining Date in{' '}
                         <button
                           type="button"
-                          onClick={() => setTab('people')}
+                          onClick={() => selectTab('people')}
                           className="font-semibold text-studio-emerald hover:underline"
                         >
                           People &amp; HR Master
@@ -633,7 +795,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                 {canManageHrms && (
                   <button
                     type="button"
-                    onClick={() => setTab('attendance')}
+                    onClick={() => selectTab('attendance')}
                     className="rounded-md border border-[#C9AF94] bg-white px-3 py-1.5 text-xs font-medium text-[#5E3A17] hover:bg-[#F3E7DA]"
                   >
                     Configure Break Rules
@@ -649,7 +811,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setTab('leaves')}
+                    onClick={() => selectTab('leaves')}
                     className="text-[11px] font-medium text-studio-emerald hover:underline"
                   >
                     Apply / Manage Leaves →
@@ -786,7 +948,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setTab('attendance')}
+                    onClick={() => selectTab('attendance')}
                     className="text-[11px] font-medium text-studio-emerald hover:underline"
                   >
                     Open Attendance Sheet →
@@ -978,7 +1140,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
                     {canManageHrms && (
                       <button
                         type="button"
-                        onClick={() => setTab('attendance')}
+                        onClick={() => selectTab('attendance')}
                         className="text-[11px] text-studio-emerald hover:underline"
                       >
                         Manage Holidays &amp; Approvals →

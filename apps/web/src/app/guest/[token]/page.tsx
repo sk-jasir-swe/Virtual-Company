@@ -3,17 +3,24 @@
 import { BrandMark } from '@/components/landing/BrandMark';
 import { use, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   DoorOpen,
   Headphones,
   Loader2,
   LogOut,
   Mic,
   MicOff,
+  Radio,
+  RefreshCw,
   ShieldCheck,
   VolumeX,
 } from 'lucide-react';
 import type { AudioConnectionPayload } from '@vo/shared';
-import { VirtualOfficeAudioEngine, type AudioConnectionStatus } from '@/lib/audioEngine';
+import {
+  VirtualOfficeAudioEngine,
+  type AudioConnectionStatus,
+  type AudioDeviceOption,
+} from '@/lib/audioEngine';
 
 interface GuestPassInfo {
   companyName: string;
@@ -24,6 +31,15 @@ interface GuestPassInfo {
   requiresApproval: boolean;
   expiresAt: string;
 }
+
+const AUDIO_STATUS_LABELS: Record<AudioConnectionStatus, string> = {
+  disconnected: 'Not connected',
+  connecting: 'Connecting voice...',
+  connected: 'HD Voice Connected',
+  reconnecting: 'Reconnecting voice...',
+  'permission-denied': 'Microphone blocked (Listening only)',
+  error: 'Voice connection issue',
+};
 
 export default function GuestPortalPage({
   params,
@@ -42,8 +58,13 @@ export default function GuestPortalPage({
   const [phase, setPhase] = useState<'lobby' | 'waiting' | 'in-room' | 'left'>('lobby');
   const [statusMessage, setStatusMessage] = useState('');
   const [audioStatus, setAudioStatus] = useState<AudioConnectionStatus>('disconnected');
+  const [joinMuted, setJoinMuted] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
+  const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
+  const [inputDevices, setInputDevices] = useState<AudioDeviceOption[]>([]);
+  const [selectedInputId, setSelectedInputId] = useState('');
+  const [retryingMic, setRetryingMic] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +81,23 @@ export default function GuestPortalPage({
       .catch(() => {
         if (active) setLoadError('Network error loading guest link.');
       });
+
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      navigator.mediaDevices
+        .enumerateDevices()
+        .then((list) => {
+          if (!active) return;
+          setInputDevices(
+            list
+              .filter((d) => d.kind === 'audioinput')
+              .map((d, i) => ({
+                deviceId: d.deviceId,
+                label: d.label || `Microphone ${i + 1}`,
+              })),
+          );
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
@@ -113,16 +151,25 @@ export default function GuestPortalPage({
       onStatusChange: (s, detail) => {
         setAudioStatus(s);
         if (detail) setStatusMessage(detail);
+        else if (s === 'connected') setStatusMessage('');
       },
-      onLocalSpeakingChange: () => {},
+      onLocalSpeakingChange: (speaking) => setIsLocalSpeaking(speaking),
       onRemoteSpeakersChange: () => {},
       onMicPermissionChange: () => {},
     });
     engine.setSelfIdentity(data.guestId as string);
+    if (selectedInputId) {
+      await engine.setInputDevice(selectedInputId);
+    }
     audioRef.current = engine;
+    const startMuted = joinMuted || Boolean(audio.autoMutedOnJoin);
+    setIsMuted(startMuted);
     setPhase('in-room');
-    setStatusMessage('Connected to ephemeral audio room');
-    await engine.connectToRoom(info?.roomId ?? 'guest', audio);
+    setStatusMessage('');
+    await engine.connectToRoom(info?.roomId ?? 'guest', {
+      ...audio,
+      autoMutedOnJoin: startMuted,
+    });
   }
 
   function handleSubmit(e: FormEvent) {
@@ -135,7 +182,24 @@ export default function GuestPortalPage({
   async function handleToggleMute() {
     const next = !isMuted;
     setIsMuted(next);
-    await audioRef.current?.setMuted(next);
+    const ok = await audioRef.current?.setMuted(next);
+    if (ok === false) {
+      setIsMuted(true);
+    }
+  }
+
+  async function handleRetryMic() {
+    if (!audioRef.current || retryingMic) return;
+    setRetryingMic(true);
+    try {
+      const ok = await audioRef.current.retryMicrophone();
+      if (ok) {
+        setIsMuted(false);
+        setStatusMessage('');
+      }
+    } finally {
+      setRetryingMic(false);
+    }
   }
 
   function handleToggleDeafen() {
@@ -150,6 +214,7 @@ export default function GuestPortalPage({
       pollTimerRef.current = null;
     }
     await audioRef.current?.disconnectRoom();
+    setIsLocalSpeaking(false);
     setPhase('left');
   }
 
@@ -178,7 +243,7 @@ export default function GuestPortalPage({
             <div className="text-center py-6 space-y-3">
               <p className="text-sm font-semibold text-ink-900">You left {info.roomName}</p>
               <p className="text-xs text-ink-500">
-                Your ephemeral audio session has been closed. Zero audio was recorded.
+                Your live audio session has closed. Nothing was recorded.
               </p>
               <button
                 type="button"
@@ -190,46 +255,88 @@ export default function GuestPortalPage({
             </div>
           ) : phase === 'in-room' ? (
             <div className="space-y-5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-studio-emerald">
-                    GUEST AUDIO LIVE
+                  <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-studio-emerald">
+                    <Radio className="h-3 w-3" />
+                    {isLocalSpeaking && !isMuted ? 'YOU ARE SPEAKING' : 'GUEST VOICE LIVE'}
                   </p>
                   <h1 className="mt-0.5 text-lg font-semibold text-ink-900">{info.roomName}</h1>
                   <p className="text-xs text-ink-500">
                     Joined as <strong>{guestName}</strong> · {info.label}
                   </p>
                 </div>
-                <span className="h-3 w-3 rounded-full bg-studio-emerald animate-pulse" />
+                <span
+                  className={`h-3 w-3 rounded-full shrink-0 ${
+                    audioStatus === 'connected'
+                      ? isLocalSpeaking && !isMuted
+                        ? 'bg-studio-emerald ring-4 ring-[#C1DFCE]'
+                        : 'bg-studio-emerald'
+                      : audioStatus === 'permission-denied' || audioStatus === 'error'
+                        ? 'bg-studio-brick'
+                        : 'bg-studio-amber animate-pulse'
+                  }`}
+                />
               </div>
 
-              <div className="rounded-md border border-paper-200 bg-paper-50 p-3 text-xs text-ink-600">
-                Audio state:{' '}
-                <strong className="font-mono uppercase text-ink-900">{audioStatus}</strong>
-                {statusMessage && <p className="mt-1 text-[11px] text-ink-500">{statusMessage}</p>}
+              <div
+                className={`rounded-md border p-3 text-xs ${
+                  audioStatus === 'permission-denied' || audioStatus === 'error'
+                    ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick'
+                    : 'border-paper-200 bg-paper-50 text-ink-700'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    {(audioStatus === 'permission-denied' || audioStatus === 'error') && (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    {AUDIO_STATUS_LABELS[audioStatus]}
+                  </span>
+                  {audioStatus === 'permission-denied' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRetryMic()}
+                      disabled={retryingMic}
+                      className="inline-flex items-center gap-1 rounded bg-white border border-[#E5B8B3] px-2 py-1 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC]"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${retryingMic ? 'animate-spin' : ''}`} />
+                      Retry Mic
+                    </button>
+                  )}
+                </div>
+                {statusMessage && <p className="mt-1 text-[11px] opacity-90">{statusMessage}</p>}
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => void handleToggleMute()}
-                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-2.5 text-[11px] sm:text-xs font-medium text-ink-900 hover:bg-paper-200"
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2 py-2.5 text-xs font-medium transition-colors ${
+                    isMuted
+                      ? 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick hover:bg-[#F7E0DC]'
+                      : 'border-ink-900 bg-ink-900 text-paper-50 hover:bg-ink-700'
+                  }`}
                 >
-                  {isMuted ? <MicOff className="h-3.5 w-3.5 text-studio-brick shrink-0" /> : <Mic className="h-3.5 w-3.5 shrink-0" />}
+                  {isMuted ? <MicOff className="h-3.5 w-3.5 shrink-0" /> : <Mic className="h-3.5 w-3.5 shrink-0" />}
                   <span className="truncate">{isMuted ? 'Unmute' : 'Mic On'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleDeafen}
-                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-2.5 text-[11px] sm:text-xs font-medium text-ink-900 hover:bg-paper-200"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-2.5 text-xs font-medium text-ink-900 hover:bg-paper-200"
                 >
-                  {isDeafened ? <VolumeX className="h-3.5 w-3.5 text-studio-brick shrink-0" /> : <Headphones className="h-3.5 w-3.5 shrink-0" />}
-                  <span className="truncate">{isDeafened ? 'Muted' : 'Audio'}</span>
+                  {isDeafened ? (
+                    <VolumeX className="h-3.5 w-3.5 text-studio-brick shrink-0" />
+                  ) : (
+                    <Headphones className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">{isDeafened ? 'Audio Off' : 'Audio On'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleLeave()}
-                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-2 py-2.5 text-[11px] sm:text-xs font-medium text-studio-brick hover:bg-[#F7E0DC]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-2 py-2.5 text-xs font-medium text-studio-brick hover:bg-[#F7E0DC]"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Leave</span>
@@ -253,7 +360,7 @@ export default function GuestPortalPage({
             <>
               <div className="flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.08em] text-studio-emerald">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>External Guest Pass · Zero Signup</span>
+                <span>External Guest Pass · No Account Needed</span>
               </div>
               <h1 className="mt-1.5 text-xl font-semibold text-ink-900">{info.roomName}</h1>
               <p className="mt-1 text-xs text-ink-500">
@@ -262,15 +369,21 @@ export default function GuestPortalPage({
               </p>
 
               {statusMessage && (
-                <div className="mt-3 rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick">
+                <div
+                  role="alert"
+                  className="mt-3 rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick"
+                >
                   {statusMessage}
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
                 <div>
-                  <label className="block text-xs font-medium text-ink-700 mb-1">Your Name</label>
+                  <label htmlFor="guest-name" className="block text-xs font-medium text-ink-700 mb-1">
+                    Your Name
+                  </label>
                   <input
+                    id="guest-name"
                     type="text"
                     required
                     minLength={2}
@@ -278,15 +391,16 @@ export default function GuestPortalPage({
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
                     placeholder="e.g. Priya Sharma"
-                    className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                    className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2.5 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
                   />
                 </div>
                 {info.requiresApproval && (
                   <div>
-                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                    <label htmlFor="guest-note" className="block text-xs font-medium text-ink-700 mb-1">
                       Short Note <span className="text-ink-400 font-normal">(optional)</span>
                     </label>
                     <input
+                      id="guest-note"
                       type="text"
                       maxLength={120}
                       value={note}
@@ -296,6 +410,40 @@ export default function GuestPortalPage({
                     />
                   </div>
                 )}
+
+                {/* Pre-join Audio Check */}
+                <div className="rounded-md border border-paper-200 bg-paper-50 p-3 space-y-2.5">
+                  <p className="text-[11px] font-semibold text-ink-700">Pre-join Audio Setup</p>
+                  {inputDevices.length > 0 && (
+                    <div>
+                      <label htmlFor="guest-mic" className="block text-[11px] text-ink-500 mb-1">
+                        Microphone
+                      </label>
+                      <select
+                        id="guest-mic"
+                        value={selectedInputId}
+                        onChange={(e) => setSelectedInputId(e.target.value)}
+                        className="w-full rounded border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-900"
+                      >
+                        <option value="">System Default Microphone</option>
+                        {inputDevices.map((d) => (
+                          <option key={d.deviceId} value={d.deviceId}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <label className="flex items-center gap-2 text-xs text-ink-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={joinMuted}
+                      onChange={(e) => setJoinMuted(e.target.checked)}
+                      className="rounded border-paper-300 text-ink-900 focus:ring-ink-900"
+                    />
+                    <span>Join with microphone muted</span>
+                  </label>
+                </div>
 
                 <button
                   type="submit"
@@ -310,8 +458,8 @@ export default function GuestPortalPage({
         </div>
       </div>
 
-      <footer className="text-center font-mono text-[11px] text-ink-400 py-4">
-        Ephemeral microphone-only audio · Zero call recording
+      <footer className="text-center text-xs text-ink-400 py-4">
+        Live voice only · Zero call recording
       </footer>
     </div>
   );

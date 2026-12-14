@@ -44,6 +44,7 @@ interface OfficeFloor3DProps {
   onZoomIntoRoom: (roomId: string) => void;
   onKnockRoom: (roomId: string, note: string) => void;
   onCancelKnock: () => void;
+  onRestrictedRoomClick?: (room: RoomDTO) => void;
 }
 
 export function OfficeFloor3D({
@@ -64,6 +65,7 @@ export function OfficeFloor3D({
   onZoomIntoRoom,
   onKnockRoom,
   onCancelKnock,
+  onRestrictedRoomClick,
 }: OfficeFloor3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const plaqueRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -129,6 +131,7 @@ export function OfficeFloor3D({
     isVisible,
     onEnterRoom,
     onZoomIntoRoom,
+    onRestrictedRoomClick,
   });
   stateRef.current = {
     roomsById,
@@ -143,6 +146,7 @@ export function OfficeFloor3D({
     isVisible,
     onEnterRoom,
     onZoomIntoRoom,
+    onRestrictedRoomClick,
   };
 
   const controllerRef = useRef<{
@@ -561,6 +565,7 @@ export function OfficeFloor3D({
         outgoingKnock: currKnock,
         onEnterRoom: enterFn,
         onZoomIntoRoom: zoomFn,
+        onRestrictedRoomClick: restrictedFn,
       } = stateRef.current;
 
       if (room.id === currActive) {
@@ -568,7 +573,10 @@ export function OfficeFloor3D({
         return;
       }
       const access = room.effectiveAccess ?? room.defaultAccess;
-      if (access === 'RESTRICTED') return;
+      if (access === 'RESTRICTED') {
+        restrictedFn?.(room);
+        return;
+      }
       if (access === 'KNOCK_REQUIRED') {
         if (currKnock?.roomId !== room.id) {
           setKnockNote('');
@@ -830,6 +838,7 @@ export function OfficeFloor3D({
                   if (isCurrent) {
                     onZoomIntoRoom(room.id);
                   } else if (access === 'RESTRICTED') {
+                    onRestrictedRoomClick?.(room);
                     return;
                   } else if (access === 'KNOCK_REQUIRED') {
                     if (!isKnockingThis) {

@@ -12,23 +12,29 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  ChevronDown,
   ClipboardList,
   Clock,
   Coffee,
   DoorOpen,
+  Keyboard,
   LayoutGrid,
   LogOut,
   Megaphone,
   Menu,
   MessageCircle,
   MessageSquare,
+  MicOff,
   Plus,
   Search,
   Shield,
+  Sparkles,
   Trees,
+  User,
   Users,
   Wifi,
   WifiOff,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -78,6 +84,7 @@ import {
 } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   AttendanceModal,
   computeLiveAttendanceMinutes,
@@ -85,8 +92,10 @@ import {
 } from './AttendanceModal';
 import { AudioPresenceDock } from './AudioPresenceDock';
 import { InviteNotificationStack } from './InviteNotificationStack';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { KnockNotificationStack } from './KnockNotificationStack';
 import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
+import { QuickStartChecklist } from './QuickStartChecklist';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
 import { RoomInteriorView } from './RoomInteriorView';
 import { getRoomTheme } from './roomGeometry';
@@ -162,6 +171,17 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+  const [pendingNavLeave, setPendingNavLeave] = useState<{ label: string; href: string } | null>(
+    null,
+  );
+  const [joinMutedByDefault, setJoinMutedByDefault] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(true);
+  const [profileVisited, setProfileVisited] = useState(false);
+  const [unreadRoomChat, setUnreadRoomChat] = useState(0);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
   const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
@@ -169,6 +189,16 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   viewModeRef.current = viewMode;
   const [floorDimension, setFloorDimension] = useState<'3d' | '2d'>('3d');
   const [ambienceEnabled, setAmbienceEnabled] = useState(false);
+  const [prefsHydrated, setPrefsHydrated] = useState(false);
+
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const joinMutedRef = useRef(false);
+  joinMutedRef.current = joinMutedByDefault;
+  const desktopInspectorOpenRef = useRef(true);
+  desktopInspectorOpenRef.current = desktopInspectorOpen;
+  const mobileInspectorOpenRef = useRef(false);
+  mobileInspectorOpenRef.current = mobileInspectorOpen;
   const [seatOverridesByRoom, setSeatOverridesByRoom] = useState<
     Record<string, Record<string, string>>
   >({});
@@ -399,6 +429,85 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
+
+  // Hydrate persisted user UI preferences safely on client mount
+  useEffect(() => {
+    try {
+      const savedDim = window.localStorage.getItem('ra:prefs:floorDimension');
+      if (savedDim === '2d' || savedDim === '3d') setFloorDimension(savedDim);
+      const savedInsp = window.localStorage.getItem('ra:prefs:inspectorOpen');
+      if (savedInsp === 'true' || savedInsp === 'false') {
+        setDesktopInspectorOpen(savedInsp === 'true');
+      }
+      const savedAmb = window.localStorage.getItem('ra:prefs:ambienceEnabled');
+      if (savedAmb === 'true' || savedAmb === 'false') {
+        setAmbienceEnabled(savedAmb === 'true');
+      }
+      const savedMuted = window.localStorage.getItem('ra:prefs:joinMuted');
+      if (savedMuted === 'true' || savedMuted === 'false') {
+        setJoinMutedByDefault(savedMuted === 'true');
+      }
+      const dismissed =
+        window.localStorage.getItem(`ra:prefs:onboardingDismissed:${companySlug}`) === 'true';
+      setOnboardingDismissed(dismissed);
+      const visitedProfile =
+        window.localStorage.getItem(`ra:prefs:profileVisited:${companySlug}`) === 'true';
+      setProfileVisited(visitedProfile);
+    } catch {
+      // ignore storage errors in private browsing
+    } finally {
+      setPrefsHydrated(true);
+    }
+  }, [companySlug]);
+
+  useEffect(() => {
+    if (!prefsHydrated) return;
+    try {
+      window.localStorage.setItem('ra:prefs:floorDimension', floorDimension);
+      window.localStorage.setItem('ra:prefs:inspectorOpen', String(desktopInspectorOpen));
+      window.localStorage.setItem('ra:prefs:ambienceEnabled', String(ambienceEnabled));
+      window.localStorage.setItem('ra:prefs:joinMuted', String(joinMutedByDefault));
+    } catch {
+      // ignore
+    }
+  }, [prefsHydrated, floorDimension, desktopInspectorOpen, ambienceEnabled, joinMutedByDefault]);
+
+  // Close header dropdowns on outside click or Escape
+  useEffect(() => {
+    if (!toolsMenuOpen && !accountMenuOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      const target = e.target as Node | null;
+      if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
+        setToolsMenuOpen(false);
+      }
+      if (accountMenuOpen && accountMenuRef.current && !accountMenuRef.current.contains(target)) {
+        setAccountMenuOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setToolsMenuOpen(false);
+        setAccountMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolsMenuOpen, accountMenuOpen]);
+
+  // Reset unread room chat counter when room changes or inspector opens
+  useEffect(() => {
+    setUnreadRoomChat(0);
+  }, [store.activeRoomId]);
+
+  useEffect(() => {
+    if (desktopInspectorOpen || mobileInspectorOpen) {
+      setUnreadRoomChat(0);
+    }
+  }, [desktopInspectorOpen, mobileInspectorOpen]);
 
   useEffect(() => {
     const baseTitle = store.company?.name ? `${store.company.name} · RemoteAtrium` : 'RemoteAtrium';
@@ -800,13 +909,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         }
 
         if (res.audio) {
-          if (res.audio.autoMutedOnJoin) {
+          const shouldStartMuted = Boolean(res.audio.autoMutedOnJoin || joinMutedRef.current);
+          if (shouldStartMuted) {
             s.setMuted(true);
             s.patchSelfPresence({ isMuted: true, isSpeaking: false });
           }
           // Connect LiveKit audio asynchronously so UI transitions remain instant
           const targetRoomId = res.room.id;
-          const audioPayload = res.audio;
+          const audioPayload = { ...res.audio, autoMutedOnJoin: shouldStartMuted };
           void ensureAudioEngine(s.membership?.id).then((eng) =>
             eng?.connectToRoom(targetRoomId, audioPayload),
           );
@@ -1147,6 +1257,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           const firstName = selfName.split(' ')[0]?.toLowerCase() ?? '';
           const isFromOther = msg.senderMembershipId !== s.membership?.id;
           if (isFromOther) {
+            const isLargeScreen = typeof window !== 'undefined' && window.innerWidth >= 1024;
+            const inspectorVisible = isLargeScreen
+              ? desktopInspectorOpenRef.current
+              : mobileInspectorOpenRef.current;
+            if (!inspectorVisible && s.activeRoomId === msg.roomId) {
+              setUnreadRoomChat((n) => n + 1);
+            }
             const mentioned =
               (firstName && msg.content.toLowerCase().includes(`@${firstName}`)) ||
               msg.content.toLowerCase().includes('@all');
@@ -1485,18 +1602,82 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     return () => clearInterval(timer);
   }, [store.outgoingKnock, store.incomingKnocks.length]);
 
-  // Keyboard shortcuts: M = mute/unmute, D = deafen/undeafen
+  // Keyboard shortcuts: M = mute/unmute, D = deafen/undeafen, ? = shortcuts guide
   const toggleMute = useCallback(async () => {
     const s = useOfficeStore.getState();
     if (!s.activeRoomId) return;
     const next = !s.isMuted;
     s.setMuted(next);
     s.patchSelfPresence({ isMuted: next, ...(next ? { isSpeaking: false } : {}) });
-    await Promise.all([
+    const [ok] = await Promise.all([
       audioRef.current?.setMuted(next),
       sendPresencePatch({ isMuted: next }),
     ]);
+    if (ok === false) {
+      s.setMuted(true);
+      s.patchSelfPresence({ isMuted: true, isSpeaking: false });
+      void sendPresencePatch({ isMuted: true });
+    }
   }, [sendPresencePatch]);
+
+  const handleRetryAudio = useCallback(async () => {
+    const s = useOfficeStore.getState();
+    if (!s.activeRoomId) return;
+    if (s.audioStatus === 'permission-denied' && audioRef.current) {
+      const ok = await audioRef.current.retryMicrophone();
+      if (ok) {
+        s.setMuted(false);
+        s.patchSelfPresence({ isMuted: false });
+        void sendPresencePatch({ isMuted: false });
+        s.pushToast({
+          tone: 'success',
+          title: 'Microphone connected',
+          description: 'You are now live in this room.',
+        });
+      }
+      return;
+    }
+    await enterRoom(s.activeRoomId, viewModeRef.current === 'room', true);
+  }, [enterRoom, sendPresencePatch]);
+
+  const handleRestrictedRoomClick = useCallback((room: RoomDTO) => {
+    useOfficeStore.getState().pushToast({
+      tone: 'warning',
+      title: `${room.name} is restricted`,
+      description: 'You do not have entry access to this room. Ask a workspace admin for access.',
+    });
+  }, []);
+
+  const openProfileModal = useCallback(() => {
+    setProfileOpen(true);
+    setProfileVisited(true);
+    try {
+      window.localStorage.setItem(`ra:prefs:profileVisited:${companySlug}`, 'true');
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const dismissOnboarding = useCallback(() => {
+    setOnboardingDismissed(true);
+    try {
+      window.localStorage.setItem(`ra:prefs:onboardingDismissed:${companySlug}`, 'true');
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const handleNavigateModule = useCallback(
+    (label: string, href: string) => {
+      if (useOfficeStore.getState().activeRoomId) {
+        setPendingNavLeave({ label, href });
+        return;
+      }
+      prepareRouteLeave();
+      router.push(href);
+    },
+    [prepareRouteLeave, router],
+  );
 
   const toggleDeafen = useCallback(() => {
     const s = useOfficeStore.getState();
@@ -1516,10 +1697,18 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         setCommandPaletteOpen((o) => !o);
         return;
       }
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setMobileInspectorOpen(false);
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.toLowerCase() === 'm') {
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((o) => !o);
+      } else if (e.key.toLowerCase() === 'm') {
         void toggleMute();
       } else if (e.key.toLowerCase() === 'd') {
         toggleDeafen();
@@ -2057,11 +2246,55 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     [attendanceRecent],
   );
 
+  const suggestedStarterRoom = useMemo(
+    () =>
+      store.rooms.find((r) => {
+        const eff = r.effectiveAccess ?? r.defaultAccess;
+        return (
+          eff === 'DIRECT_ENTRY' &&
+          r.type !== 'VERANDA' &&
+          r.type !== 'CANTEEN'
+        );
+      }) ??
+      store.rooms.find((r) => (r.effectiveAccess ?? r.defaultAccess) === 'DIRECT_ENTRY') ??
+      null,
+    [store.rooms],
+  );
+
   if (loading) {
     return (
-      <div className="h-[100dvh] drafting-floor flex items-center justify-center p-4">
-        <div className="rounded-lg border border-paper-300 bg-white px-6 py-4 text-xs font-mono text-ink-500 shadow-room">
-          Opening floor plan...
+      <div className="h-[100dvh] flex flex-col bg-paper-100 overflow-hidden">
+        <div className="h-[52px] shrink-0 border-b border-paper-300 bg-white px-4 flex items-center justify-between">
+          <div className="flex items-center gap-2.5 animate-pulse">
+            <div className="h-7 w-7 rounded bg-ink-900/15" />
+            <div className="h-4 w-32 rounded bg-paper-200" />
+            <div className="h-5 w-16 rounded bg-paper-100 hidden md:block" />
+          </div>
+          <div className="flex items-center gap-2 animate-pulse">
+            <div className="h-7 w-24 rounded-md bg-paper-100 hidden sm:block" />
+            <div className="h-7 w-20 rounded-md bg-paper-200" />
+            <div className="h-7 w-7 rounded-full bg-paper-200" />
+          </div>
+        </div>
+        <div className="flex-1 drafting-floor p-4 sm:p-6 flex flex-col gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 flex-1 animate-pulse max-w-6xl w-full mx-auto">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div
+                key={i}
+                className="rounded-lg border border-paper-300 bg-white/70 p-4 flex flex-col justify-between"
+              >
+                <div className="h-4 w-28 rounded bg-paper-200" />
+                <div className="h-3 w-20 rounded bg-paper-100" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="h-[56px] shrink-0 border-t border-paper-300 bg-white px-4 flex items-center justify-between animate-pulse">
+          <div className="h-4 w-36 rounded bg-paper-200" />
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-20 rounded-md bg-paper-200" />
+            <div className="h-8 w-20 rounded-md bg-paper-100" />
+          </div>
         </div>
       </div>
     );
@@ -2205,16 +2438,18 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           )}
         </div>
 
-        {/* Right: Lean Non-Wrapping Utility & Module Bar (Clock & Break live cleanly in Bottom Dock) */}
+        {/* Right: Clean, Grouped Utility & Module Bar */}
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Global Command Palette Trigger (Cmd+K / Ctrl+K) */}
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
+            aria-label="Open Quick Command Palette"
             title="Quick Command Palette (Cmd+K / Ctrl+K)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-600 hover:bg-paper-200 hover:text-ink-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 hover:text-ink-900 whitespace-nowrap shrink-0"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden xl:inline text-ink-500">Search</span>
             <kbd className="hidden xl:inline font-mono text-[10px] text-ink-400">⌘K</kbd>
           </button>
 
@@ -2222,8 +2457,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           <button
             type="button"
             onClick={() => setDirectoryOpen(true)}
+            aria-label="Open People Directory"
             title="People Directory"
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2 lg:px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
             <Users className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden lg:inline">People</span>
@@ -2236,108 +2472,144 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               setDmInitialPeerId(null);
               setDmOpen(true);
             }}
+            aria-label="Open Direct Messages"
             title="Direct Messages (1:1)"
-            className="relative inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
+            className="relative inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
           >
             <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden 2xl:inline">DMs</span>
             {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0) > 0 && (
-              <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1 font-mono text-[9px] font-bold text-white leading-tight">
+              <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white leading-none">
                 {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0)}
               </span>
             )}
           </button>
 
-          {/* Daily Standup & Quick Tasks */}
-          <button
-            type="button"
-            onClick={() => setStandupOpen(true)}
-            title="Daily Standup & Quick Tasks"
-            className="hidden lg:inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
-          >
-            <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-          </button>
-
-          {/* Room Schedule & Calendar Sync */}
-          <button
-            type="button"
-            onClick={() => setScheduleOpen(true)}
-            title="Room Bookings & Calendar Sync"
-            className="hidden lg:inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
-          >
-            <Calendar className="h-3.5 w-3.5 shrink-0" />
-          </button>
-
-          {/* Company Notice Board */}
-          <button
-            type="button"
-            onClick={() => setAnnouncementsOpen(true)}
-            title="Company Notice Board"
-            className="hidden md:inline-flex relative items-center justify-center rounded-md border border-paper-300 bg-paper-50 px-2 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
-          >
-            <Megaphone className="h-3.5 w-3.5 shrink-0" />
-            {announcements.length > 0 && (
-              <span className="h-1.5 w-1.5 rounded-full bg-studio-amber absolute top-1 right-1" />
-            )}
-          </button>
-
-          {/* Desktop Push Notifications Toggle */}
-          {notifState !== 'unsupported' && (
+          {/* Grouped Workspace Tools Dropdown (Standups, Bookings, Notices, New Room) */}
+          <div className="relative hidden md:block" ref={toolsMenuRef}>
             <button
               type="button"
-              onClick={async () => {
-                const res = await requestDesktopNotifications();
-                setNotifState(res);
-                if (res === 'granted') {
-                  store.pushToast({
-                    tone: 'success',
-                    title: 'Desktop alerts enabled',
-                    description: 'You will get notified for knocks, DMs, mentions, and notices.',
-                  });
-                }
+              onClick={() => {
+                setToolsMenuOpen((o) => !o);
+                setAccountMenuOpen(false);
               }}
-              title={
-                notifState === 'granted'
-                  ? 'Desktop notifications active'
-                  : 'Enable desktop notifications for knocks & DMs'
-              }
+              aria-expanded={toolsMenuOpen}
+              aria-label="Open Workspace Tools menu"
               className={cn(
-                'hidden xl:inline-flex items-center justify-center rounded-md border px-2 py-1.5 text-xs shrink-0',
-                notifState === 'granted'
-                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
-                  : 'border-paper-300 bg-paper-50 text-ink-500 hover:bg-paper-200',
+                'relative inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                toolsMenuOpen
+                  ? 'border-ink-900 bg-ink-900 text-paper-50'
+                  : 'border-paper-300 bg-paper-50 text-ink-700 hover:bg-paper-200',
               )}
             >
-              {notifState === 'granted' ? (
-                <Bell className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <BellOff className="h-3.5 w-3.5 shrink-0" />
+              <Wrench className="h-3.5 w-3.5 shrink-0" />
+              <span>Tools</span>
+              <ChevronDown
+                className={cn('h-3 w-3 transition-transform', toolsMenuOpen && 'rotate-180')}
+              />
+              {announcements.length > 0 && !toolsMenuOpen && (
+                <span className="h-1.5 w-1.5 rounded-full bg-studio-amber absolute top-1 right-1" />
               )}
             </button>
-          )}
 
-          {canManageRooms && (
-            <button
-              type="button"
-              onClick={() => setCreateRoomOpen(true)}
-              title="Create a new 3D office room"
-              className="hidden lg:inline-flex items-center gap-1 rounded-md border border-paper-300 bg-white px-2 xl:px-2.5 py-1.5 text-xs font-medium text-ink-900 hover:bg-paper-100 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 text-studio-emerald shrink-0" />
-              <span className="hidden xl:inline">New Room</span>
-            </button>
-          )}
+            {toolsMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Workspace Tools"
+                className="absolute right-0 top-11 w-60 rounded-lg border border-paper-300 bg-white p-1.5 shadow-dock z-50 space-y-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setStandupOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                >
+                  <ClipboardList className="h-4 w-4 text-ink-500 shrink-0" />
+                  <div>
+                    <p className="font-medium leading-tight">Daily Standup &amp; Tasks</p>
+                    <p className="text-[11px] text-ink-400">Share updates &amp; personal tasks</p>
+                  </div>
+                </button>
 
-          {/* Dedicated Bundled HRMS Section */}
-          <Link
-            href={`/w/${store.company.slug}/hrms`}
-            onClick={prepareRouteLeave}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setScheduleOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                >
+                  <Calendar className="h-4 w-4 text-ink-500 shrink-0" />
+                  <div>
+                    <p className="font-medium leading-tight">Room Bookings</p>
+                    <p className="text-[11px] text-ink-400">Schedule rooms &amp; calendar sync</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setAnnouncementsOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Megaphone className="h-4 w-4 text-ink-500 shrink-0" />
+                    <div>
+                      <p className="font-medium leading-tight">Notice Board</p>
+                      <p className="text-[11px] text-ink-400">Company announcements</p>
+                    </div>
+                  </span>
+                  {announcements.length > 0 && (
+                    <span className="rounded-full bg-[#FDF5E8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-studio-amber">
+                      {announcements.length}
+                    </span>
+                  )}
+                </button>
+
+                {canManageRooms && (
+                  <>
+                    <div className="my-1 border-t border-paper-200" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setCreateRoomOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-studio-emerald font-medium hover:bg-[#ECF6F0]"
+                    >
+                      <Plus className="h-4 w-4 shrink-0" />
+                      <span>Create New Office Room</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dedicated Bundled HRMS Section (Call-safe navigation when in a voice room) */}
+          <button
+            type="button"
+            onClick={() =>
+              handleNavigateModule(
+                isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal',
+                `/w/${store.company!.slug}/hrms`,
+              )
+            }
             title={
               isHrmsLeadership
                 ? 'Open Full HRMS Suite (Attendance, Break Rules, Leaves, Payroll, Assets, Appraisals)'
                 : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
             }
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
+              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
               isHrmsLeadership
                 ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
                 : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
@@ -2345,21 +2617,23 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           >
             <Briefcase className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">{isHrmsLeadership ? 'HRMS' : 'My HR'}</span>
-          </Link>
+          </button>
 
           {canAccessAdmin && (
-            <Link
-              href={`/w/${store.company.slug}/admin`}
-              onClick={prepareRouteLeave}
+            <button
+              type="button"
+              onClick={() =>
+                handleNavigateModule('Admin Console', `/w/${store.company!.slug}/admin`)
+              }
               title="Admin Console"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 whitespace-nowrap shrink-0"
             >
               <Shield className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden md:inline">Admin</span>
-            </Link>
+            </button>
           )}
 
-          {/* Room Chat & People Inspector Toggle (works on BOTH mobile & desktop whenever inside a room) */}
+          {/* Room Chat & People Inspector Toggle with Unread Counter */}
           {currentRoom && (
             <button
               type="button"
@@ -2370,9 +2644,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   setMobileInspectorOpen(true);
                 }
               }}
+              aria-label="Toggle Room Chat and People Panel"
               title="Toggle Room Chat & People"
               className={cn(
-                'inline-flex items-center gap-1 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                'relative inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
                 desktopInspectorOpen
                   ? 'border-paper-300 bg-paper-100 text-ink-900 lg:border-ink-900 lg:bg-ink-900 lg:text-paper-50'
                   : 'border-paper-300 bg-white text-ink-900 hover:bg-paper-100',
@@ -2380,26 +2655,37 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             >
               <MessageSquare className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden xs:inline">Chat</span>
+              {unreadRoomChat > 0 && (
+                <span className="absolute -top-1 -right-1 rounded-full bg-studio-brick px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white leading-none">
+                  {unreadRoomChat > 9 ? '9+' : unreadRoomChat}
+                </span>
+              )}
             </button>
           )}
 
-          {/* Mobile / Tablet Workspace Menu (exposes every tool on <lg screens) */}
+          {/* Mobile / Tablet Workspace Menu (exposes every tool on <md screens) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open Workspace Menu"
             title="Workspace tools & navigation"
-            className="lg:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-1.5 text-ink-800 hover:bg-paper-200 shrink-0"
+            className="md:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-2 text-ink-800 hover:bg-paper-200 shrink-0"
           >
             <Menu className="h-4 w-4" />
           </button>
 
-          {/* User Avatar & Sign Out */}
-          <div className="hidden sm:flex items-center gap-1 pl-1.5 border-l border-paper-300 shrink-0">
+          {/* Unified User Account Dropdown (Profile, Alerts, Preferences, Shortcuts, Sign Out) */}
+          <div className="relative hidden sm:block pl-1.5 border-l border-paper-300 shrink-0" ref={accountMenuRef}>
             <button
               type="button"
-              onClick={() => setProfileOpen(true)}
+              onClick={() => {
+                setAccountMenuOpen((o) => !o);
+                setToolsMenuOpen(false);
+              }}
+              aria-expanded={accountMenuOpen}
+              aria-label={`Account menu for ${store.membership.user.fullName}`}
               title={store.membership.user.fullName}
-              className="flex items-center rounded-md p-0.5 hover:bg-paper-100 shrink-0"
+              className="flex items-center gap-1 rounded-md p-0.5 pr-1 hover:bg-paper-100 shrink-0 transition-colors"
             >
               <Avatar
                 name={store.membership.user.fullName}
@@ -2409,15 +2695,154 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 status={selfPresence?.status ?? 'AVAILABLE'}
                 isSpeaking={Boolean(selfPresence?.isSpeaking && !store.isMuted)}
               />
+              <ChevronDown
+                className={cn(
+                  'h-3 w-3 text-ink-400 transition-transform',
+                  accountMenuOpen && 'rotate-180',
+                )}
+              />
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              className="rounded p-1.5 text-ink-400 hover:bg-paper-200 hover:text-ink-900 shrink-0"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
+
+            {accountMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Account menu"
+                className="absolute right-0 top-11 w-64 rounded-lg border border-paper-300 bg-white shadow-dock overflow-hidden z-50 text-xs"
+              >
+                <div className="px-3.5 py-2.5 bg-paper-50 border-b border-paper-200">
+                  <p className="font-semibold text-ink-900 truncate">
+                    {store.membership.user.fullName}
+                  </p>
+                  <p className="text-[11px] text-ink-500 truncate">
+                    {store.membership.jobTitle || store.membership.role?.name || 'Member'}
+                  </p>
+                </div>
+
+                <div className="p-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      openProfileModal();
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <User className="h-4 w-4 text-ink-500 shrink-0" />
+                    <span>Edit Profile &amp; 3D Avatar</span>
+                  </button>
+
+                  {notifState !== 'unsupported' && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={async () => {
+                        const res = await requestDesktopNotifications();
+                        setNotifState(res);
+                        if (res === 'granted') {
+                          store.pushToast({
+                            tone: 'success',
+                            title: 'Desktop alerts enabled',
+                            description:
+                              'You will get notified for knocks, DMs, mentions, and notices.',
+                          });
+                        }
+                      }}
+                      className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {notifState === 'granted' ? (
+                          <Bell className="h-4 w-4 text-studio-emerald shrink-0" />
+                        ) : (
+                          <BellOff className="h-4 w-4 text-ink-500 shrink-0" />
+                        )}
+                        <span>Desktop Alerts</span>
+                      </span>
+                      <span
+                        className={cn(
+                          'text-[10.5px] font-medium px-1.5 py-0.5 rounded',
+                          notifState === 'granted'
+                            ? 'bg-[#ECF6F0] text-studio-emerald'
+                            : 'bg-paper-100 text-ink-500',
+                        )}
+                      >
+                        {notifState === 'granted' ? 'On' : 'Enable'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setJoinMutedByDefault((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <MicOff className="h-4 w-4 text-ink-500 shrink-0" />
+                      <span>Join rooms muted</span>
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[10.5px] font-medium px-1.5 py-0.5 rounded',
+                        joinMutedByDefault
+                          ? 'bg-[#ECF6F0] text-studio-emerald'
+                          : 'bg-paper-100 text-ink-500',
+                      )}
+                    >
+                      {joinMutedByDefault ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setShortcutsOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Keyboard className="h-4 w-4 text-ink-500 shrink-0" />
+                      <span>Keyboard Shortcuts</span>
+                    </span>
+                    <kbd className="rounded border border-paper-300 bg-paper-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500">
+                      ?
+                    </kbd>
+                  </button>
+
+                  {onboardingDismissed && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setOnboardingDismissed(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                    >
+                      <Sparkles className="h-4 w-4 text-studio-emerald shrink-0" />
+                      <span>Show Quick-Start Guide</span>
+                    </button>
+                  )}
+
+                  <div className="my-1 border-t border-paper-200" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setSignOutConfirmOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left font-medium text-studio-brick hover:bg-[#FBEFED]"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -2511,6 +2936,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {viewMode === 'floor' && !currentRoom && (
+              <span className="hidden xl:inline-flex items-center gap-1.5 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2.5 py-1 text-[11px] font-medium text-studio-emerald whitespace-nowrap shrink-0">
+                <DoorOpen className="h-3 w-3 shrink-0" />
+                Click any open room to join live voice
+              </span>
+            )}
+
             {viewMode === 'floor' && verandaRoom && (
               <button
                 type="button"
@@ -2644,6 +3076,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                     }
                   }}
                   onKnockRoom={(id, note) => void sendKnock(id, note)}
+                  onRestrictedRoomClick={handleRestrictedRoomClick}
                   onCancelKnock={() => {
                     if (store.outgoingKnock) {
                       void handleCancelKnock(
@@ -2668,13 +3101,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 zoneFilter={zoneFilter}
                 seatOverridesByRoom={seatOverridesByRoom}
                 recentActivity={recentActivity}
-                onEnterRoom={(id) => void enterRoom(id)}
+                onEnterRoom={(id) => void enterRoom(id, true)}
                 onZoomIntoRoom={(id) => {
                   if (store.activeRoomId === id) {
                     setViewMode('room');
                   }
                 }}
                 onKnockRoom={(id, note) => void sendKnock(id, note)}
+                onRestrictedRoomClick={handleRestrictedRoomClick}
                 onCancelKnock={() => {
                   if (store.outgoingKnock) {
                     void handleCancelKnock(
@@ -2769,7 +3203,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         onRefreshDevices={() => void refreshAudioDevices()}
         onReturnToWorkRoom={(id) => void enterRoom(id)}
         onLeaveRoom={() => void leaveRoom()}
-        onOpenProfile={() => setProfileOpen(true)}
+        onOpenProfile={openProfileModal}
+        hideProfileButton
+        onRetryAudio={() => void handleRetryAudio()}
+        joinMutedByDefault={joinMutedByDefault}
+        onToggleJoinMuted={(next) => setJoinMutedByDefault(next)}
         attendanceToday={attendanceToday}
         attendanceSettings={attendanceSettings}
         attendanceWorkMinutes={liveAttendance.workMinutes}
@@ -2830,11 +3268,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       )}
 
-      {/* Mobile & Tablet Workspace Tools Drawer (100% feature access on <lg screens) */}
+      {/* Mobile & Tablet Workspace Tools Drawer (100% feature access on <md screens) */}
       {mobileMenuOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace menu"
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end lg:hidden"
+          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end md:hidden"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -2964,29 +3405,32 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               <p className="px-2 pt-3 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400">
                 Management &amp; Account
               </p>
-              <Link
-                href={`/w/${store.company.slug}/hrms`}
+              <button
+                type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  prepareRouteLeave();
+                  handleNavigateModule(
+                    isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal',
+                    `/w/${store.company!.slug}/hrms`,
+                  );
                 }}
-                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-studio-emerald hover:bg-[#ECF6F0]"
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-studio-emerald hover:bg-[#ECF6F0] text-left"
               >
                 <Briefcase className="h-4 w-4" />
                 {isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal'}
-              </Link>
+              </button>
               {canAccessAdmin && (
-                <Link
-                  href={`/w/${store.company.slug}/admin`}
+                <button
+                  type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    prepareRouteLeave();
+                    handleNavigateModule('Admin Console', `/w/${store.company!.slug}/admin`);
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-ink-900 hover:bg-paper-100"
+                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-ink-900 hover:bg-paper-100 text-left"
                 >
                   <Shield className="h-4 w-4" />
                   Admin Console
-                </Link>
+                </button>
               )}
               {canManageRooms && (
                 <button
@@ -3022,7 +3466,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setProfileOpen(true);
+                  openProfileModal();
                 }}
                 className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
               >
@@ -3036,7 +3480,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  void handleLogout();
+                  setSignOutConfirmOpen(true);
                 }}
                 className="w-full flex items-center justify-center gap-2 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs font-medium text-studio-brick"
               >
@@ -3115,14 +3559,15 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           onOpenSchedule={() => setScheduleOpen(true)}
           onOpenNotices={() => setAnnouncementsOpen(true)}
           onOpenAttendance={() => setAttendanceOpen(true)}
-          onNavigateHrms={() => {
-            prepareRouteLeave();
-            router.push(`/w/${store.company!.slug}/hrms`);
-          }}
-          onNavigateAdmin={() => {
-            prepareRouteLeave();
-            router.push(`/w/${store.company!.slug}/admin`);
-          }}
+          onNavigateHrms={() =>
+            handleNavigateModule(
+              isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal',
+              `/w/${store.company!.slug}/hrms`,
+            )
+          }
+          onNavigateAdmin={() =>
+            handleNavigateModule('Admin Console', `/w/${store.company!.slug}/admin`)
+          }
         />
       )}
 
@@ -3244,6 +3689,70 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           }}
         />
       )}
+
+      {/* First-Time Onboarding Quick-Start Checklist */}
+      {prefsHydrated && !onboardingDismissed && !profileOpen && !commandPaletteOpen && (
+        <QuickStartChecklist
+          hasJoinedRoom={Boolean(currentRoom || store.lastWorkRoomId)}
+          hasClockedIn={Boolean(attendanceToday?.checkInAt)}
+          hasVisitedProfile={profileVisited}
+          suggestedRoomName={suggestedStarterRoom?.name}
+          onJoinSuggestedRoom={
+            suggestedStarterRoom
+              ? () => void enterRoom(suggestedStarterRoom.id, true)
+              : undefined
+          }
+          onClockIn={() => void handleClockIn()}
+          onOpenProfile={openProfileModal}
+          onDismiss={dismissOnboarding}
+        />
+      )}
+
+      {/* Keyboard Shortcuts Guide (?) */}
+      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {/* Call-Safe Navigation Guard when switching to HRMS / Admin while in a voice room */}
+      <ConfirmDialog
+        open={Boolean(pendingNavLeave)}
+        tone="warning"
+        title={`You're currently in ${currentRoom?.name ?? 'a voice room'}`}
+        description={`Opening ${pendingNavLeave?.label ?? 'this page'} in the current tab will disconnect your live room voice. You can open it in a new tab instead to stay connected.`}
+        secondaryLabel="Open in New Tab (Keep Voice)"
+        confirmLabel={`Leave Room & Open ${pendingNavLeave?.label ?? ''}`}
+        onSecondary={() => {
+          if (pendingNavLeave) {
+            window.open(pendingNavLeave.href, '_blank', 'noopener,noreferrer');
+          }
+          setPendingNavLeave(null);
+        }}
+        onConfirm={() => {
+          const target = pendingNavLeave;
+          setPendingNavLeave(null);
+          if (target) {
+            prepareRouteLeave();
+            router.push(target.href);
+          }
+        }}
+        onCancel={() => setPendingNavLeave(null)}
+      />
+
+      {/* Sign Out Confirmation (prevents accidental logout) */}
+      <ConfirmDialog
+        open={signOutConfirmOpen}
+        tone="danger"
+        title="Sign out of your virtual office?"
+        description={
+          currentRoom
+            ? `You will leave ${currentRoom.name} and end your live audio session.`
+            : 'You can sign back in anytime with your work email and password.'
+        }
+        confirmLabel="Sign out"
+        onConfirm={() => {
+          setSignOutConfirmOpen(false);
+          void handleLogout();
+        }}
+        onCancel={() => setSignOutConfirmOpen(false)}
+      />
 
       {/* Crisp Toast Notifications */}
       {store.toasts.length > 0 && (

@@ -4,7 +4,7 @@ import { BrandLockup } from '@/components/landing/BrandMark';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 
@@ -25,6 +25,7 @@ export default function AcceptInvitePage() {
   const [fullName, setFullName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
@@ -91,7 +92,16 @@ export default function AcceptInvitePage() {
             </Link>
           </div>
         ) : !invite ? (
-          <p className="text-xs text-ink-500 font-mono">Loading invitation...</p>
+          <div className="space-y-3 py-2 animate-pulse">
+            <div className="h-3 w-28 rounded bg-paper-200" />
+            <div className="h-6 w-48 rounded bg-paper-200" />
+            <div className="h-4 w-64 rounded bg-paper-100" />
+            <div className="pt-3 space-y-2.5">
+              <div className="h-10 w-full rounded-md bg-paper-100" />
+              <div className="h-10 w-full rounded-md bg-paper-100" />
+              <div className="h-10 w-full rounded-md bg-paper-100" />
+            </div>
+          </div>
         ) : (
           <>
             <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-400">
@@ -113,41 +123,59 @@ export default function AcceptInvitePage() {
 
             <form onSubmit={handleAccept} className="mt-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">Full Name</label>
+                <label htmlFor="invite-name" className="block text-xs font-medium text-ink-700 mb-1">
+                  Full Name
+                </label>
                 <input
+                  id="invite-name"
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Your full name"
-                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2.5 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">Job Title</label>
+                <label htmlFor="invite-title" className="block text-xs font-medium text-ink-700 mb-1">
+                  Job Title
+                </label>
                 <input
+                  id="invite-title"
                   type="text"
                   required
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2.5 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Password <span className="text-ink-400 font-normal">(min 8 chars)</span>
+                <label htmlFor="invite-password" className="block text-xs font-medium text-ink-700 mb-1">
+                  Password <span className="text-ink-400 font-normal">(at least 8 characters)</span>
                 </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Set your password"
-                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    id="invite-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Set your password"
+                    className="w-full rounded-md border border-paper-300 bg-paper-50 pl-3 pr-10 py-2.5 text-sm text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-400 hover:bg-paper-200 hover:text-ink-900"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
 
               <button

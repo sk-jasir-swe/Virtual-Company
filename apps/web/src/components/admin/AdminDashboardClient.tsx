@@ -37,6 +37,7 @@ import {
   type RoomZone,
 } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
 import { getAdminBootstrapCache, setAdminBootstrapCache } from '@/lib/workspaceClientCache';
@@ -54,6 +55,21 @@ type AdminTab =
   | 'integrations'
   | 'audit'
   | 'settings';
+
+const VALID_ADMIN_TABS: readonly AdminTab[] = [
+  'employees',
+  'rooms',
+  'permissions',
+  'roles',
+  'departments',
+  'integrations',
+  'audit',
+  'settings',
+];
+
+function isAdminTab(value: string | null): value is AdminTab {
+  return Boolean(value && VALID_ADMIN_TABS.includes(value as AdminTab));
+}
 
 interface AdminDashboardClientProps {
   companySlug: string;
@@ -81,6 +97,33 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const bootAbortRef = useRef<AbortController | null>(null);
 
   const [tab, setTab] = useState<AdminTab>('employees');
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  // Sync active tab with ?tab=... in URL so refresh / Back preserves position
+  useEffect(() => {
+    const readFromUrl = () => {
+      const param = new URLSearchParams(window.location.search).get('tab');
+      if (isAdminTab(param)) setTab(param);
+    };
+    readFromUrl();
+    window.addEventListener('popstate', readFromUrl);
+    return () => window.removeEventListener('popstate', readFromUrl);
+  }, []);
+
+  const selectTab = useCallback((next: AdminTab) => {
+    setTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, []);
   const [loading, setLoading] = useState(() => !cachedBoot?.company);
   const [busyForm, setBusyForm] = useState<
     null | 'invite' | 'room' | 'role' | 'dept' | 'settings'
@@ -701,8 +744,37 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-paper-100 flex items-center justify-center font-mono text-xs text-ink-500">
-        Loading workspace console...
+      <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
+        <div className="h-[56px] border-b border-paper-300 bg-white px-5 flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-3">
+            <div className="h-7 w-24 rounded-md bg-paper-200" />
+            <div className="h-5 w-36 rounded bg-paper-200" />
+          </div>
+          <div className="h-7 w-24 rounded-md bg-paper-100" />
+        </div>
+        <div className="flex-1 mx-auto w-full max-w-[1680px] px-4 sm:px-6 py-6 grid md:grid-cols-12 gap-6 animate-pulse">
+          <div className="md:col-span-3 lg:col-span-2 space-y-2">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-9 rounded-md bg-paper-200/80" />
+            ))}
+          </div>
+          <div className="md:col-span-9 lg:col-span-10 space-y-4">
+            <div className="h-28 rounded-lg border border-paper-300 bg-white p-5 space-y-3">
+              <div className="h-4 w-36 rounded bg-paper-200" />
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="h-9 rounded bg-paper-100" />
+                <div className="h-9 rounded bg-paper-100" />
+                <div className="h-9 rounded bg-paper-100" />
+                <div className="h-9 rounded bg-paper-200" />
+              </div>
+            </div>
+            <div className="h-72 rounded-lg border border-paper-300 bg-white p-5 space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="h-10 rounded bg-paper-100" />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -777,7 +849,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
+                  onClick={() => selectTab(item.id)}
                   className={cn(
                     'shrink-0 md:shrink md:w-full flex items-center gap-2 rounded-md border md:border-transparent px-3 py-2 text-xs font-medium text-left whitespace-nowrap transition-colors',
                     tab === item.id
@@ -904,8 +976,16 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         </div>
                         <button
                           type="button"
-                          onClick={() => void handleRevokeInvite(inv.id)}
-                          className="text-studio-brick hover:underline text-[11px]"
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: `Revoke invitation for ${inv.email}?`,
+                              description:
+                                'Their invite link will immediately stop working. You can send a new invite anytime.',
+                              confirmLabel: 'Revoke invite',
+                              onConfirm: () => handleRevokeInvite(inv.id),
+                            })
+                          }
+                          className="text-studio-brick hover:underline text-xs font-medium px-2 py-1"
                         >
                           Revoke
                         </button>
@@ -996,8 +1076,17 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => void handleRemoveMember(m.id)}
-                            className="p-1 text-ink-400 hover:text-studio-brick"
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: `Remove ${m.user.fullName} from ${company?.name ?? 'this workspace'}?`,
+                                description:
+                                  'They will immediately lose access to the virtual office, rooms, and HR portal. Any individual room overrides for them will also be cleared.',
+                                confirmLabel: 'Remove employee',
+                                onConfirm: () => handleRemoveMember(m.id),
+                              })
+                            }
+                            aria-label={`Remove ${m.user.fullName} from workspace`}
+                            className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
                             title="Remove from workspace"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1250,8 +1339,18 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         <td className="px-4 py-2.5 text-right">
                           <button
                             type="button"
-                            onClick={() => void handleDeleteRoom(r.id, r.name)}
-                            className="p-1 text-ink-400 hover:text-studio-brick"
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: `Delete "${r.name}"?`,
+                                description:
+                                  'This removes the room from your 2D and 3D floor plan along with its room access rules. Anyone currently inside will be moved back to the corridor.',
+                                confirmLabel: 'Delete room',
+                                onConfirm: () => handleDeleteRoom(r.id, r.name),
+                              })
+                            }
+                            aria-label={`Delete room ${r.name}`}
+                            title={`Delete ${r.name}`}
+                            className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1542,8 +1641,18 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     {!r.isSystemAdmin && (
                       <button
                         type="button"
-                        onClick={() => void handleDeleteRole(r.id)}
-                        className="p-1 text-ink-400 hover:text-studio-brick"
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: `Delete role "${r.name}"?`,
+                            description:
+                              'Make sure no active employees still depend on this custom role. Its room permission entries will also be removed.',
+                            confirmLabel: 'Delete role',
+                            onConfirm: () => handleDeleteRole(r.id),
+                          })
+                        }
+                        aria-label={`Delete role ${r.name}`}
+                        title={`Delete ${r.name}`}
+                        className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1628,8 +1737,18 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                       </div>
                       <button
                         type="button"
-                        onClick={() => void handleDeleteDepartment(d.id)}
-                        className="p-1 text-ink-400 hover:text-studio-brick"
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: `Remove department "${d.name}"?`,
+                            description:
+                              'Members assigned to this department will remain in the company without a department assigned.',
+                            confirmLabel: 'Remove department',
+                            onConfirm: () => handleDeleteDepartment(d.id),
+                          })
+                        }
+                        aria-label={`Remove department ${d.name}`}
+                        title={`Remove ${d.name}`}
+                        className="p-1.5 rounded text-ink-400 hover:bg-[#FBEFED] hover:text-studio-brick transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1770,6 +1889,29 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           )}
         </main>
       </div>
+
+      {/* Confirmation Dialog for Destructive Admin Actions */}
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        tone="danger"
+        title={pendingConfirm?.title ?? ''}
+        description={pendingConfirm?.description ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel ?? 'Delete'}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setPendingConfirm(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          setConfirmBusy(true);
+          try {
+            await pendingConfirm.onConfirm();
+          } finally {
+            setConfirmBusy(false);
+            setPendingConfirm(null);
+          }
+        }}
+      />
     </div>
   );
 }

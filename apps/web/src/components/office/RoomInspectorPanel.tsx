@@ -81,6 +81,8 @@ export function RoomInspectorPanel({
   onDemoGuestLinkCreated,
 }: RoomInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<'chat' | 'people' | 'notes' | 'polls'>('chat');
+  const [unreadChatInTab, setUnreadChatInTab] = useState(0);
+  const prevMsgCountRef = useRef(messages.length);
   const [draft, setDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<RoomMessageDTO | null>(null);
   const [hasMore, setHasMore] = useState(true);
@@ -95,7 +97,26 @@ export function RoomInspectorPanel({
     setReplyTarget(null);
     setGuestPassUrl(null);
     setCopiedGuestUrl(false);
+    setUnreadChatInTab(0);
+    prevMsgCountRef.current = messages.length;
   }, [room?.id]);
+
+  // Show unread badge on Chat tab if new messages arrive while viewing People/Notes/Polls
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      setUnreadChatInTab(0);
+      prevMsgCountRef.current = messages.length;
+      return;
+    }
+    const delta = messages.length - prevMsgCountRef.current;
+    if (delta > 0) {
+      const latest = messages[messages.length - 1];
+      if (latest && latest.senderMembershipId !== selfMembershipId) {
+        setUnreadChatInTab((n) => n + delta);
+      }
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages, activeTab, selfMembershipId]);
 
   async function handleCreateGuestLink() {
     if (!room || creatingGuestPass) return;
@@ -187,8 +208,9 @@ export function RoomInspectorPanel({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-[10px] text-ink-400">{room.layout.roomCode}</span>
-              <span className="font-mono text-[10px] text-studio-emerald">
-                {audioMode === 'livekit' ? 'LIVEKIT OPUS' : 'WEBRTC AUDIO'}
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-studio-emerald">
+                <span className="h-1.5 w-1.5 rounded-full bg-studio-emerald" />
+                {audioMode === 'livekit' ? 'HD Voice Active' : 'Live Voice Active'}
               </span>
             </div>
             <h2 className="mt-0.5 text-sm font-semibold text-ink-900 truncate">{room.name}</h2>
@@ -215,8 +237,9 @@ export function RoomInspectorPanel({
               <button
                 type="button"
                 onClick={onCloseMobile}
+                aria-label="Close room panel"
                 title="Close panel"
-                className="lg:hidden rounded p-1 text-ink-500 hover:bg-paper-200"
+                className="lg:hidden rounded p-1.5 text-ink-500 hover:bg-paper-200"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -225,8 +248,9 @@ export function RoomInspectorPanel({
               <button
                 type="button"
                 onClick={onCloseDesktop}
+                aria-label="Hide room chat panel"
                 title="Hide room chat panel"
-                className="hidden lg:inline-flex rounded p-1 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
+                className="hidden lg:inline-flex rounded p-1.5 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -263,22 +287,35 @@ export function RoomInspectorPanel({
         )}
 
         {/* Sub-navigation Tabs */}
-        <div className="mt-3 grid grid-cols-4 rounded-md border border-paper-300 bg-paper-100 p-0.5 text-[11px]">
+        <div
+          role="tablist"
+          aria-label="Room sections"
+          className="mt-3 grid grid-cols-4 rounded-md border border-paper-300 bg-paper-100 p-0.5 text-[11px]"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'chat'}
             onClick={() => setActiveTab('chat')}
             className={cn(
-              'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
+              'relative flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
               activeTab === 'chat'
                 ? 'bg-white text-ink-900 shadow-sm'
                 : 'text-ink-500 hover:text-ink-900',
             )}
           >
             <MessageSquare className="h-3 w-3 shrink-0" />
-            Chat
+            <span>Chat</span>
+            {unreadChatInTab > 0 && activeTab !== 'chat' && (
+              <span className="rounded-full bg-studio-brick px-1.5 py-0.5 font-mono text-[9px] font-bold text-white leading-none">
+                {unreadChatInTab > 9 ? '9+' : unreadChatInTab}
+              </span>
+            )}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'people'}
             onClick={() => setActiveTab('people')}
             className={cn(
               'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
@@ -288,10 +325,13 @@ export function RoomInspectorPanel({
             )}
           >
             <Users className="h-3 w-3 shrink-0" />
-            {occupants.length}
+            <span>People</span>
+            <span className="font-mono text-[10px] opacity-70">{occupants.length}</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'notes'}
             onClick={() => setActiveTab('notes')}
             className={cn(
               'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
@@ -301,10 +341,12 @@ export function RoomInspectorPanel({
             )}
           >
             <FileText className="h-3 w-3 shrink-0" />
-            Notes
+            <span>Notes</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'polls'}
             onClick={() => setActiveTab('polls')}
             className={cn(
               'flex items-center justify-center gap-1 rounded py-1.5 font-medium whitespace-nowrap transition-colors',
@@ -314,7 +356,7 @@ export function RoomInspectorPanel({
             )}
           >
             <BarChart3 className="h-3 w-3 shrink-0" />
-            Polls
+            <span>Polls</span>
           </button>
         </div>
       </div>
