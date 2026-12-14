@@ -88,6 +88,19 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     console.error('[POST /api/auth/login]', err);
+    const name = err instanceof Error ? err.name : '';
+    const msg = err instanceof Error ? err.message : '';
+    if (
+      name.includes('Mongo') ||
+      msg.includes('ECONNREFUSED') ||
+      msg.includes('ENOTFOUND') ||
+      msg.includes('Server selection timed out')
+    ) {
+      return NextResponse.json(
+        { error: 'Unable to connect to the workspace database. Please check database status and try again.' },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
   }
 }

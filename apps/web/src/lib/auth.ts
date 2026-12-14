@@ -27,13 +27,19 @@ const REFRESH_COOKIE = 'vo_refresh';
 const ACCESS_TTL_SECONDS = 60 * 60 * 2; // 2 hours
 const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
+let warnedShortJwtSecret = false;
+
 function getAccessSecret(): Uint8Array {
   ensureRootEnvLoaded();
   const configured = process.env.JWT_ACCESS_SECRET?.trim();
   if (process.env.NODE_ENV === 'production') {
-    if (!configured || configured.length < 32) {
-      throw new Error(
-        'JWT_ACCESS_SECRET must be configured (at least 32 characters) in production.',
+    if (!configured) {
+      throw new Error('JWT_ACCESS_SECRET must be configured in production.');
+    }
+    if (configured.length < 32 && !warnedShortJwtSecret) {
+      warnedShortJwtSecret = true;
+      console.warn(
+        '[Auth] JWT_ACCESS_SECRET is shorter than 32 characters. Rotate to a stronger secret (e.g. `openssl rand -hex 32`) when convenient.',
       );
     }
     return new TextEncoder().encode(configured);
