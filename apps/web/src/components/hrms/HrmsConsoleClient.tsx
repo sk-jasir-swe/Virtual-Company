@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,6 +13,7 @@ import {
   CheckSquare,
   Clock,
   Coffee,
+  Compass,
   FileSignature,
   Laptop,
   LayoutDashboard,
@@ -41,6 +42,7 @@ import {
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
 import { Avatar } from '@/components/Avatar';
+import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import { AdminAttendancePanel } from '@/components/admin/AdminAttendancePanel';
 import { cn, STATUS_META } from '@/lib/cn';
 import { getHrmsBootstrapCache, setHrmsBootstrapCache } from '@/lib/workspaceClientCache';
@@ -141,6 +143,62 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
   const [tab, setTab] = useState<HrmsTab>('overview');
   const [loading, setLoading] = useState(() => !cachedBoot?.company);
   const [canManageHrms, setCanManageHrms] = useState(() => Boolean(cachedBoot?.canManageHrms));
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(`ra:prefs:hrmsTourDone:${companySlug}`) !== 'true') {
+        setTourOpen(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const finishHrmsTour = useCallback(() => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(`ra:prefs:hrmsTourDone:${companySlug}`, 'true');
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const hrmsTourSteps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: 'hrms-kpis',
+        target: '[data-tour="hrms-kpis"]',
+        badge: canManageHrms ? 'HRMS Overview' : 'My HR Overview',
+        title: 'Clickable Overview Shortcuts',
+        description:
+          'These top KPI cards are interactive — click Active Headcount, Clocked In, Pending Approvals, or Payroll to jump straight into that module.',
+        icon: <LayoutDashboard className="h-4 w-4" />,
+      },
+      {
+        id: 'hrms-nav',
+        target: '[data-tour="hrms-nav"]',
+        mobileTarget: '[data-tour="hrms-nav-mobile"]',
+        badge: 'Organized Modules',
+        title: 'Everything Grouped in 4 Clear Sections',
+        description: canManageHrms
+          ? 'Manage Live Occupancy, Attendance & Break Policies, Shift Rosters, Leaves, Payroll, Expenses, Assets, Appraisals, and HR Policies — all in one place.'
+          : 'Check your shift roster, log timesheets, apply for leave, download payslips, submit expense claims, and view company policies.',
+        tip: 'Your selected tab is saved in the URL so refreshing the page keeps your place.',
+        icon: <Briefcase className="h-4 w-4" />,
+      },
+      {
+        id: 'hrms-back-office',
+        target: '[data-tour="hrms-back-office"]',
+        badge: 'Virtual Office',
+        title: 'Step Back onto the Office Floor Anytime',
+        description:
+          'Click Floor Plan to return to your 3D/2D virtual office. You can replay this guide anytime using the Tour button in the top bar.',
+        icon: <ArrowLeft className="h-4 w-4" />,
+      },
+    ],
+    [canManageHrms],
+  );
 
   const selectTab = useCallback((next: HrmsTab) => {
     setTab(next);
@@ -487,6 +545,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
+            data-tour="hrms-back-office"
             onClick={prepareRouteLeave}
             className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
@@ -529,6 +588,19 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
             {selfMembership?.role?.name ?? 'Member'} · {roles.length} Roles
           </span>
 
+          <button
+            type="button"
+            onClick={() => {
+              selectTab('overview');
+              setTourOpen(true);
+            }}
+            title="Take HRMS Guided Tour"
+            className="inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
+          >
+            <Compass className="h-3.5 w-3.5 text-studio-emerald shrink-0" />
+            <span className="hidden sm:inline">Tour</span>
+          </button>
+
           {canAccessAdmin && (
             <Link
               href={`/w/${companySlug}/admin`}
@@ -547,6 +619,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
         <aside className="md:col-span-3 lg:col-span-3 xl:col-span-2 min-w-0 print:hidden">
           {/* Mobile horizontal pill strip */}
           <nav
+            data-tour="hrms-nav-mobile"
             aria-label="HRMS sections"
             className="flex md:hidden gap-1.5 overflow-x-auto no-scrollbar pb-1"
           >
@@ -586,7 +659,11 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           </nav>
 
           {/* Desktop categorized left sidebar */}
-          <nav aria-label="HRMS modules" className="hidden md:block space-y-4 md:sticky md:top-20">
+          <nav
+            data-tour="hrms-nav"
+            aria-label="HRMS modules"
+            className="hidden md:block space-y-4 md:sticky md:top-20"
+          >
             {navGroups.map((group) => {
               const groupItems = visibleNav.filter((item) => item.group === group.key);
               if (groupItems.length === 0) return null;
@@ -640,7 +717,7 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           {tab === 'overview' && (
             <div className="space-y-5">
               {/* Top Clickable KPI Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div data-tour="hrms-kpis" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <button
                   type="button"
                   onClick={() => selectTab(canManageHrms ? 'people' : 'overview')}
@@ -1246,6 +1323,15 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           )}
         </main>
       </div>
+
+      {/* HRMS Contextual Mini-Tour */}
+      <GuidedTourOverlay
+        open={tourOpen}
+        steps={hrmsTourSteps}
+        tourLabel={canManageHrms ? 'HRMS Suite Tour' : 'My HR Tour'}
+        onComplete={finishHrmsTour}
+        onSkip={finishHrmsTour}
+      />
     </div>
   );
 }

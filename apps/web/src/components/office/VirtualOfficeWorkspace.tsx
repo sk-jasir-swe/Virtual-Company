@@ -18,6 +18,7 @@ import {
   ClipboardList,
   Clock,
   Coffee,
+  Compass,
   DoorOpen,
   Keyboard,
   LayoutGrid,
@@ -26,6 +27,7 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
+  Mic,
   MicOff,
   Plus,
   Search,
@@ -88,6 +90,7 @@ import {
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import {
   AttendanceModal,
   computeLiveAttendanceMinutes,
@@ -183,6 +186,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   );
   const [joinMutedByDefault, setJoinMutedByDefault] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(true);
+  const [tourOpen, setTourOpen] = useState(false);
   const [profileVisited, setProfileVisited] = useState(false);
   const [unreadRoomChat, setUnreadRoomChat] = useState(0);
   const [userCompanies, setUserCompanies] = useState<AuthSessionPayload['companies']>([]);
@@ -460,6 +464,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       const dismissed =
         window.localStorage.getItem(`ra:prefs:onboardingDismissed:${companySlug}`) === 'true';
       setOnboardingDismissed(dismissed);
+      const tourDone =
+        window.localStorage.getItem(`ra:prefs:officeTourDone:${companySlug}`) === 'true';
+      if (!tourDone) {
+        setTourOpen(true);
+      }
       const visitedProfile =
         window.localStorage.getItem(`ra:prefs:profileVisited:${companySlug}`) === 'true';
       setProfileVisited(visitedProfile);
@@ -1691,6 +1700,33 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     }
   }, [companySlug]);
 
+  const finishTour = useCallback(
+    (completed: boolean) => {
+      setTourOpen(false);
+      try {
+        window.localStorage.setItem(`ra:prefs:officeTourDone:${companySlug}`, 'true');
+      } catch {
+        // ignore
+      }
+      if (completed) {
+        useOfficeStore.getState().pushToast({
+          tone: 'success',
+          title: 'Tour complete — welcome aboard!',
+          description: 'Click any open room to join live voice, or replay the tour anytime from your account menu.',
+        });
+      }
+    },
+    [companySlug],
+  );
+
+  const startGuidedTour = useCallback(() => {
+    setViewMode('floor');
+    setAccountMenuOpen(false);
+    setToolsMenuOpen(false);
+    setMobileMenuOpen(false);
+    setTourOpen(true);
+  }, []);
+
   const loadUserCompanies = useCallback(async () => {
     if (companiesLoadedRef.current) return;
     companiesLoadedRef.current = true;
@@ -2340,6 +2376,86 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     [store.rooms],
   );
 
+  const officeTourSteps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: 'welcome-floor',
+        target: '[data-tour="office-floor"]',
+        centerCard: true,
+        badge: 'Welcome',
+        title: `Welcome to ${store.company?.name ?? 'your Virtual Office'}`,
+        description:
+          'This floor plan works just like a physical office. Click any open room to walk in, take a seat, and start talking live with coworkers — with zero call recording.',
+        tip: 'Switch between 3D and 2D floor views anytime from the top bar.',
+        icon: <Building2 className="h-4 w-4" />,
+      },
+      {
+        id: 'wings-breaks',
+        target: '[data-tour="office-wings"]',
+        badge: 'Spaces & Rooms',
+        title: 'Filter Wings, Knock on Cabins & Take Breaks',
+        description:
+          'Use this bar to jump between Executive Cabins, Work Bays, and Social spaces. Private cabins require knocking before entering; Veranda and Canteen automatically track your breaks.',
+        tip: 'Click a knock-required room (like CEO/CTO Cabin) to send a polite door knock with an optional note.',
+        icon: <Trees className="h-4 w-4" />,
+      },
+      {
+        id: 'voice-controls',
+        target: '[data-tour="office-voice"]',
+        badge: 'Live Audio',
+        title: 'Voice Controls, Mic Check & Screen Share',
+        description:
+          'Mute your mic (M), mute incoming room sound (D), or share your screen live. Click the sliders button to pick your microphone, run a live Mic Check, or enable "Join muted by default".',
+        tip: 'Your audio stays strictly inside the room you are sitting in.',
+        icon: <Mic className="h-4 w-4" />,
+      },
+      {
+        id: 'shift-status',
+        target: '[data-tour="office-shift"]',
+        badge: 'Attendance & Focus',
+        title: 'Shift Clock-In, Availability & Deep Focus',
+        description:
+          'Set your live status, start a Deep Focus Pomodoro timer to silence knocks, log breaks, and Clock In or Out right from the dock.',
+        tip: 'Click the Shift timer pill anytime to view your attendance log or submit a leave request.',
+        icon: <Clock className="h-4 w-4" />,
+      },
+      {
+        id: 'people-search',
+        target: '[data-tour="office-people"]',
+        badge: 'Connect Fast',
+        title: 'Search (⌘K), People Directory & 1:1 DMs',
+        description:
+          'Press ⌘K (or Ctrl+K) to jump to any room or coworker in seconds, open People to see who is online where, or send private 1:1 Direct Messages.',
+        icon: <Users className="h-4 w-4" />,
+      },
+      {
+        id: 'workspace-tools',
+        target: '[data-tour="office-tools"]',
+        mobileTarget: '[data-tour="office-mobile-menu"]',
+        badge: 'Team Tools',
+        title: 'Daily Standups, Room Bookings & Notices',
+        description:
+          'Open Tools to post your daily standup & personal tasks, book meeting rooms with calendar sync, or check pinned company announcements.',
+        icon: <Wrench className="h-4 w-4" />,
+      },
+      {
+        id: 'hr-admin',
+        target: '[data-tour="office-hr-admin"]',
+        mobileTarget: '[data-tour="office-mobile-menu"]',
+        badge: canAccessAdmin ? 'HRMS & Admin' : 'Self-Service HR',
+        title: canAccessAdmin
+          ? 'Manage People in HRMS & Workspace in Admin'
+          : 'Your Personal HR Portal',
+        description: canAccessAdmin
+          ? 'Use HRMS for attendance policies, leaves, payroll, and org charts — and Admin to invite teammates, create rooms, and control room access.'
+          : 'Open My HR anytime to check your leave balances, payslips, expense claims, assigned assets, and company policies.',
+        tip: 'You can replay this tour anytime from your profile menu in the top-right corner.',
+        icon: <Briefcase className="h-4 w-4" />,
+      },
+    ],
+    [store.company?.name, canAccessAdmin],
+  );
+
   if (loading) {
     return (
       <div className="h-[100dvh] flex flex-col bg-paper-100 overflow-hidden">
@@ -2519,53 +2635,56 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
         {/* Right: Clean, Grouped Utility & Module Bar */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Global Command Palette Trigger (Cmd+K / Ctrl+K) */}
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            aria-label="Open Quick Command Palette"
-            title="Quick Command Palette (Cmd+K / Ctrl+K)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 hover:text-ink-900 whitespace-nowrap shrink-0"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden xl:inline text-ink-500">Search</span>
-            <kbd className="hidden xl:inline font-mono text-[10px] text-ink-400">⌘K</kbd>
-          </button>
+          {/* Search, People & DMs Cluster */}
+          <div data-tour="office-people" className="flex items-center gap-1.5 shrink-0">
+            {/* Global Command Palette Trigger (Cmd+K / Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open Quick Command Palette"
+              title="Quick Command Palette (Cmd+K / Ctrl+K)"
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 hover:text-ink-900 whitespace-nowrap shrink-0"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xl:inline text-ink-500">Search</span>
+              <kbd className="hidden xl:inline font-mono text-[10px] text-ink-400">⌘K</kbd>
+            </button>
 
-          {/* People Directory */}
-          <button
-            type="button"
-            onClick={() => setDirectoryOpen(true)}
-            aria-label="Open People Directory"
-            title="People Directory"
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
-          >
-            <Users className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden lg:inline">People</span>
-          </button>
+            {/* People Directory */}
+            <button
+              type="button"
+              onClick={() => setDirectoryOpen(true)}
+              aria-label="Open People Directory"
+              title="People Directory"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
+            >
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden lg:inline">People</span>
+            </button>
 
-          {/* 1:1 Direct Messages */}
-          <button
-            type="button"
-            onClick={() => {
-              setDmInitialPeerId(null);
-              setDmOpen(true);
-            }}
-            aria-label="Open Direct Messages"
-            title="Direct Messages (1:1)"
-            className="relative inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
-          >
-            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">DMs</span>
-            {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0) > 0 && (
-              <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white leading-none">
-                {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0)}
-              </span>
-            )}
-          </button>
+            {/* 1:1 Direct Messages */}
+            <button
+              type="button"
+              onClick={() => {
+                setDmInitialPeerId(null);
+                setDmOpen(true);
+              }}
+              aria-label="Open Direct Messages"
+              title="Direct Messages (1:1)"
+              className="relative inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 shrink-0"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden 2xl:inline">DMs</span>
+              {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0) > 0 && (
+                <span className="absolute -top-1 -right-1 rounded-full bg-studio-emerald px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white leading-none">
+                  {Object.values(dmUnreadByPeer).reduce((a, b) => a + b, 0)}
+                </span>
+              )}
+            </button>
+          </div>
 
           {/* Grouped Workspace Tools Dropdown (Standups, Bookings, Notices, New Room) */}
-          <div className="relative hidden md:block" ref={toolsMenuRef}>
+          <div data-tour="office-tools" className="relative hidden md:block" ref={toolsMenuRef}>
             <button
               type="button"
               onClick={() => {
@@ -2673,44 +2792,47 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             )}
           </div>
 
-          {/* Dedicated Bundled HRMS Section (Call-safe navigation when in a voice room) */}
-          <button
-            type="button"
-            onClick={() =>
-              handleNavigateModule(
-                isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal',
-                `/w/${store.company!.slug}/hrms`,
-              )
-            }
-            title={
-              isHrmsLeadership
-                ? 'Open Full HRMS Suite (Attendance, Break Rules, Leaves, Payroll, Assets, Appraisals)'
-                : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
-            }
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
-              isHrmsLeadership
-                ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
-                : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
-            )}
-          >
-            <Briefcase className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden sm:inline">{isHrmsLeadership ? 'HRMS' : 'My HR'}</span>
-          </button>
-
-          {canAccessAdmin && (
+          {/* HRMS & Admin Portal Cluster */}
+          <div data-tour="office-hr-admin" className="flex items-center gap-1.5 shrink-0">
+            {/* Dedicated Bundled HRMS Section (Call-safe navigation when in a voice room) */}
             <button
               type="button"
               onClick={() =>
-                handleNavigateModule('Admin Console', `/w/${store.company!.slug}/admin`)
+                handleNavigateModule(
+                  isHrmsLeadership ? 'HRMS Suite' : 'My HR Portal',
+                  `/w/${store.company!.slug}/hrms`,
+                )
               }
-              title="Admin Console"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 whitespace-nowrap shrink-0"
+              title={
+                isHrmsLeadership
+                  ? 'Open Full HRMS Suite (Attendance, Break Rules, Leaves, Payroll, Assets, Appraisals)'
+                  : 'Open My HR Portal (Payslips, Leave Balances, Expenses, Assets, Goals)'
+              }
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
+                isHrmsLeadership
+                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald hover:bg-[#DCF0E4]'
+                  : 'border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200',
+              )}
             >
-              <Shield className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden md:inline">Admin</span>
+              <Briefcase className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{isHrmsLeadership ? 'HRMS' : 'My HR'}</span>
             </button>
-          )}
+
+            {canAccessAdmin && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleNavigateModule('Admin Console', `/w/${store.company!.slug}/admin`)
+                }
+                title="Admin Console"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-ink-900 bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-paper-50 hover:bg-ink-700 whitespace-nowrap shrink-0"
+              >
+                <Shield className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden md:inline">Admin</span>
+              </button>
+            )}
+          </div>
 
           {/* Room Chat & People Inspector Toggle with Unread Counter */}
           {currentRoom && (
@@ -2745,6 +2867,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           {/* Mobile / Tablet Workspace Menu (exposes every tool on <md screens) */}
           <button
             type="button"
+            data-tour="office-mobile-menu"
             onClick={() => {
               setMobileMenuOpen(true);
               void loadUserCompanies();
@@ -2897,6 +3020,16 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                     </kbd>
                   </button>
 
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={startGuidedTour}
+                    className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <Compass className="h-4 w-4 text-studio-emerald shrink-0" />
+                    <span>Take Guided Tour</span>
+                  </button>
+
                   {onboardingDismissed && (
                     <button
                       type="button"
@@ -2908,7 +3041,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                       className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
                     >
                       <Sparkles className="h-4 w-4 text-studio-emerald shrink-0" />
-                      <span>Show Quick-Start Guide</span>
+                      <span>Show Quick-Start Checklist</span>
                     </button>
                   )}
 
@@ -2978,6 +3111,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       {/* Slim Floor Sub-Toolbar: Wing Filters, Mobile 3D/2D & Quick Break-Room Jump (single scrollable row on all screens) */}
       {(viewMode === 'floor' || currentRoom) && (
         <div
+          data-tour="office-wings"
           className={cn(
             'shrink-0 border-b border-paper-300 bg-paper-50 px-2.5 sm:px-4 3xl:px-6 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar z-20',
             viewMode === 'room' && 'sm:hidden',
@@ -3142,6 +3276,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       {/* Main Split Body: Full-Viewport Flex Canvas + Conditional Room Chat/People Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <main
+          data-tour="office-floor"
           className={cn(
             'flex-1 min-w-0 min-h-0 drafting-floor',
             (viewMode === 'room' && currentRoom) || floorDimension === '3d'
@@ -3602,6 +3737,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 <Building2 className="h-4 w-4 text-ink-500" />
                 Edit Profile &amp; 3D Avatar
               </button>
+              <button
+                type="button"
+                onClick={startGuidedTour}
+                className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-studio-emerald font-medium hover:bg-[#ECF6F0]"
+              >
+                <Compass className="h-4 w-4 shrink-0" />
+                Take Guided Tour
+              </button>
 
               {userCompanies.length > 1 && (
                 <>
@@ -3850,8 +3993,17 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         />
       )}
 
-      {/* First-Time Onboarding Quick-Start Checklist */}
-      {prefsHydrated && !onboardingDismissed && !profileOpen && !commandPaletteOpen && (
+      {/* Interactive Guided Tour (Auto-runs once for first-time users, replayable anytime) */}
+      <GuidedTourOverlay
+        open={prefsHydrated && tourOpen}
+        steps={officeTourSteps}
+        tourLabel="Virtual Office Tour"
+        onComplete={() => finishTour(true)}
+        onSkip={() => finishTour(false)}
+      />
+
+      {/* First-Time Onboarding Quick-Start Checklist (hidden while Guided Tour is active) */}
+      {prefsHydrated && !tourOpen && !onboardingDismissed && !profileOpen && !commandPaletteOpen && (
         <QuickStartChecklist
           hasJoinedRoom={Boolean(currentRoom || store.lastWorkRoomId)}
           hasClockedIn={Boolean(attendanceToday?.checkInAt)}
@@ -3864,6 +4016,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           }
           onClockIn={() => void handleClockIn()}
           onOpenProfile={openProfileModal}
+          onStartTour={startGuidedTour}
           onDismiss={dismissOnboarding}
         />
       )}

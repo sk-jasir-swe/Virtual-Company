@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Circle, Clock, DoorOpen, Sparkles, User, X } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Compass, DoorOpen, Sparkles, User, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 interface QuickStartChecklistProps {
@@ -11,6 +11,7 @@ interface QuickStartChecklistProps {
   onJoinSuggestedRoom?: () => void;
   onClockIn: () => void;
   onOpenProfile: () => void;
+  onStartTour?: () => void;
   onDismiss: () => void;
 }
 
@@ -22,6 +23,7 @@ export function QuickStartChecklist({
   onJoinSuggestedRoom,
   onClockIn,
   onOpenProfile,
+  onStartTour,
   onDismiss,
 }: QuickStartChecklistProps) {
   const completedCount = [hasJoinedRoom, hasClockedIn, hasVisitedProfile].filter(Boolean).length;
@@ -39,14 +41,27 @@ export function QuickStartChecklist({
             Welcome to your office ({completedCount}/3)
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss quick start checklist"
-          className="rounded p-1 text-ink-400 hover:bg-paper-200 hover:text-ink-900 shrink-0"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {onStartTour && (
+            <button
+              type="button"
+              onClick={onStartTour}
+              title="Replay interactive guided tour"
+              className="inline-flex items-center gap-1 rounded border border-[#C1DFCE] bg-[#ECF6F0] px-2 py-0.5 text-[10.5px] font-semibold text-studio-emerald hover:bg-[#DCF0E4]"
+            >
+              <Compass className="h-3 w-3" />
+              Tour
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss quick start checklist"
+            className="rounded p-1 text-ink-400 hover:bg-paper-200 hover:text-ink-900 shrink-0"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="p-3 space-y-2 text-xs">

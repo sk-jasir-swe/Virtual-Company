@@ -380,7 +380,10 @@ export function AudioPresenceDock({
           </div>
 
           {/* Core Audio & Microphone Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 lg:mx-auto">
+          <div
+            data-tour="office-voice"
+            className="flex items-center gap-1.5 sm:gap-2 shrink-0 lg:mx-auto"
+          >
             <button
               type="button"
               onClick={onToggleMute}
@@ -598,7 +601,10 @@ export function AudioPresenceDock({
         </div>
 
         {/* Row 2 on <lg (Right side on lg+): Status, Take a Break, Attendance Clock & Leave */}
-        <div className="flex items-center justify-between lg:justify-end gap-2 pt-1.5 border-t border-paper-200 lg:pt-0 lg:border-0 shrink-0">
+        <div
+          data-tour="office-shift"
+          className="flex items-center justify-between lg:justify-end gap-2 pt-1.5 border-t border-paper-200 lg:pt-0 lg:border-0 shrink-0"
+        >
           {/* Manual Status Switcher */}
           <div className="relative" ref={statusMenuRef}>
             <button

@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Briefcase,
   Check,
+  Compass,
   Copy,
   DoorOpen,
   FileText,
@@ -38,6 +39,7 @@ import {
 } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
 import { getAdminBootstrapCache, setAdminBootstrapCache } from '@/lib/workspaceClientCache';
@@ -104,6 +106,61 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     onConfirm: () => Promise<void> | void;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(`ra:prefs:adminTourDone:${companySlug}`) !== 'true') {
+        setTourOpen(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const finishAdminTour = useCallback(() => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(`ra:prefs:adminTourDone:${companySlug}`, 'true');
+    } catch {
+      // ignore
+    }
+  }, [companySlug]);
+
+  const adminTourSteps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: 'admin-nav',
+        target: '[data-tour="admin-nav"]',
+        badge: 'Admin Console',
+        title: 'Control Rooms, People & Access Rules',
+        description:
+          'Everything you need to run your virtual office lives here: invite employees, create 3D rooms, set room permissions in Access Matrix, manage roles & departments, and review audit logs.',
+        tip: 'All destructive actions ask for confirmation first so you never delete something by mistake.',
+        icon: <Shield className="h-4 w-4" />,
+      },
+      {
+        id: 'admin-main',
+        target: '[data-tour="admin-main"]',
+        centerCard: true,
+        badge: 'Quick Start',
+        title: 'Invite Your Team in Seconds',
+        description:
+          'Send workspace invites by email or copy an instant invite link right from Employees & Invites. New teammates land directly inside your virtual office ready to talk.',
+        icon: <UserPlus className="h-4 w-4" />,
+      },
+      {
+        id: 'admin-header-nav',
+        target: '[data-tour="admin-header-nav"]',
+        badge: 'Navigation',
+        title: 'Return to the Office or Open HRMS',
+        description:
+          'Jump back onto the live Floor Plan or switch straight into the HRMS Suite anytime. You can replay this tour using the Tour button in the top bar.',
+        icon: <Briefcase className="h-4 w-4" />,
+      },
+    ],
+    [],
+  );
 
   // Sync active tab with ?tab=... in URL so refresh / Back preserves position
   useEffect(() => {
@@ -783,7 +840,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     <div className="min-h-[100dvh] bg-paper-100 flex flex-col">
       {/* Top Bar */}
       <header className="min-h-[56px] border-b border-paper-300 bg-white px-3 sm:px-5 lg:px-6 3xl:px-8 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div data-tour="admin-header-nav" className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href={`/w/${companySlug}/office`}
             onClick={prepareRouteLeave}
@@ -814,24 +871,42 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           </Link>
         </div>
 
-        {notice && (
-          <div
-            className={cn(
-              'rounded-md border px-2.5 sm:px-3 py-1 text-xs font-medium max-w-full truncate',
-              notice.tone === 'ok'
-                ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
-                : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
-            )}
+        <div className="flex items-center gap-2">
+          {notice && (
+            <div
+              className={cn(
+                'rounded-md border px-2.5 sm:px-3 py-1 text-xs font-medium max-w-full truncate',
+                notice.tone === 'ok'
+                  ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                  : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
+              )}
+            >
+              {notice.text}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              selectTab('employees');
+              setTourOpen(true);
+            }}
+            title="Take Admin Guided Tour"
+            className="inline-flex items-center gap-1 rounded-md border border-paper-300 bg-paper-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 whitespace-nowrap shrink-0"
           >
-            {notice.text}
-          </div>
-        )}
+            <Compass className="h-3.5 w-3.5 text-studio-emerald shrink-0" />
+            <span className="hidden sm:inline">Tour</span>
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 mx-auto w-full max-w-[1680px] 3xl:max-w-[2040px] px-3 sm:px-5 lg:px-6 3xl:px-8 py-4 sm:py-6 grid md:grid-cols-12 gap-4 sm:gap-6">
         {/* Left Navigation Rail (horizontal scrollable pills on <md, sticky left rail on md+) */}
         <aside className="md:col-span-3 lg:col-span-2 min-w-0">
-          <nav className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20">
+          <nav
+            data-tour="admin-nav"
+            className="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0 md:sticky md:top-20"
+          >
             {(
               [
                 { id: 'employees', label: 'Employees & Invites', icon: Users },
@@ -881,7 +956,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
         </aside>
 
         {/* Main Content Column */}
-        <main className="md:col-span-9 lg:col-span-10 space-y-6 min-w-0">
+        <main data-tour="admin-main" className="md:col-span-9 lg:col-span-10 space-y-6 min-w-0">
           {/* TAB 1: EMPLOYEES & INVITATIONS */}
           {tab === 'employees' && (
             <div className="space-y-5">
@@ -1889,6 +1964,15 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           )}
         </main>
       </div>
+
+      {/* Admin Console Guided Mini-Tour */}
+      <GuidedTourOverlay
+        open={tourOpen}
+        steps={adminTourSteps}
+        tourLabel="Admin Console Tour"
+        onComplete={finishAdminTour}
+        onSkip={finishAdminTour}
+      />
 
       {/* Confirmation Dialog for Destructive Admin Actions */}
       <ConfirmDialog
