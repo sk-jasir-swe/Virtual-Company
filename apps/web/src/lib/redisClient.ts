@@ -12,6 +12,7 @@ export interface RealtimeBusEnvelope {
     | 'knock:accepted'
     | 'knock:rejected'
     | 'room:force_exit'
+    | 'room:force_mute'
     | 'chat:message'
     | 'chat:updated'
     | 'attendance:updated'

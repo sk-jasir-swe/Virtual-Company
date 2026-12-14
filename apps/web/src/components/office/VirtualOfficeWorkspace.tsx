@@ -1,6 +1,5 @@
 'use client';
 
-import { BrandMark } from '@/components/landing/BrandMark';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -76,6 +75,7 @@ import {
   getDesktopNotificationState,
   notifyDesktop,
   requestDesktopNotifications,
+  setDesktopAlertsPaused,
   type DesktopNotificationState,
 } from '@/lib/notifications';
 import {
@@ -93,6 +93,7 @@ import {
 } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 import { Avatar } from '@/components/Avatar';
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import {
@@ -190,6 +191,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   );
   const [joinMutedByDefault, setJoinMutedByDefault] = useState(false);
   const [uiSoundsMutedState, setUiSoundsMutedState] = useState(false);
+  const [desktopAlertsPausedState, setDesktopAlertsPausedState] = useState(false);
+  const [autoAwayEnabled, setAutoAwayEnabled] = useState(true);
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const autoAwayTriggeredRef = useRef<boolean>(false);
+  const preIdleStatusRef = useRef<EmployeeStatus>('AVAILABLE');
   const [pttActive, setPttActive] = useState(false);
   const [browserOffline, setBrowserOffline] = useState(false);
   const [streamDisconnectedLong, setStreamDisconnectedLong] = useState(false);
@@ -491,6 +497,16 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         setUiSoundsMutedState(mutedVal);
         setUiSoundsMuted(mutedVal);
       }
+      const savedDesktopPaused = window.localStorage.getItem('ra:prefs:desktopAlertsPaused');
+      if (savedDesktopPaused === 'true' || savedDesktopPaused === 'false') {
+        const pausedVal = savedDesktopPaused === 'true';
+        setDesktopAlertsPausedState(pausedVal);
+        setDesktopAlertsPaused(pausedVal);
+      }
+      const savedAutoAway = window.localStorage.getItem('ra:prefs:autoAwayEnabled');
+      if (savedAutoAway === 'true' || savedAutoAway === 'false') {
+        setAutoAwayEnabled(savedAutoAway === 'true');
+      }
       const dismissed =
         window.localStorage.getItem(`ra:prefs:onboardingDismissed:${companySlug}`) === 'true';
       setOnboardingDismissed(dismissed);
@@ -517,7 +533,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       window.localStorage.setItem('ra:prefs:ambienceEnabled', String(ambienceEnabled));
       window.localStorage.setItem('ra:prefs:joinMuted', String(joinMutedByDefault));
       window.localStorage.setItem('ra:prefs:uiSoundsMuted', String(uiSoundsMutedState));
+      window.localStorage.setItem(
+        'ra:prefs:desktopAlertsPaused',
+        String(desktopAlertsPausedState),
+      );
+      window.localStorage.setItem('ra:prefs:autoAwayEnabled', String(autoAwayEnabled));
       setUiSoundsMuted(uiSoundsMutedState);
+      setDesktopAlertsPaused(desktopAlertsPausedState);
     } catch {
       // ignore
     }
@@ -528,6 +550,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     ambienceEnabled,
     joinMutedByDefault,
     uiSoundsMutedState,
+    desktopAlertsPausedState,
+    autoAwayEnabled,
   ]);
 
   // Monitor browser online/offline state and auto-resync when connectivity returns
@@ -1344,6 +1368,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             title: `Knock declined at ${roomName}`,
             description: reason || `Please try again in ${cooldownSeconds}s.`,
           });
+          notifyDesktop({
+            title: `Knock declined at ${roomName}`,
+            body: reason || `Please try again in ${cooldownSeconds}s.`,
+            tag: `knock-reject-${roomName}`,
+          });
         } catch {
           // ignore
         }
@@ -1355,12 +1384,43 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           const s = useOfficeStore.getState();
           void audioRef.current?.disconnectRoom();
           s.setActiveRoomSession({ roomId: null, entryMode: null, chatVisibleFrom: null });
+          setViewMode('floor');
           s.pushToast({
             tone: 'error',
-            title: 'Removed from room',
+            title: 'Moved to corridor',
             description: reason,
           });
+          notifyDesktop({
+            title: 'Moved to corridor',
+            body: reason,
+            tag: 'room-force-exit',
+          });
           void loadBootstrap(controller.signal).catch(() => {});
+        } catch {
+          // ignore
+        }
+      });
+
+      es.addEventListener('room:force_mute', (ev) => {
+        try {
+          const { byName, reason } = JSON.parse((ev as MessageEvent).data) as {
+            byName?: string;
+            reason?: string;
+          };
+          const s = useOfficeStore.getState();
+          void audioRef.current?.setMuted(true);
+          s.setMuted(true);
+          s.patchSelfPresence({ isMuted: true, isSpeaking: false });
+          s.pushToast({
+            tone: 'warning',
+            title: byName ? `Microphone muted by ${byName}` : 'Microphone muted',
+            description: reason || 'A room host or admin muted your mic. Unmute whenever ready.',
+          });
+          notifyDesktop({
+            title: byName ? `Microphone muted by ${byName}` : 'Microphone muted',
+            body: reason || 'A room host or admin muted your microphone.',
+            tag: 'room-force-mute',
+          });
         } catch {
           // ignore
         }
@@ -2120,6 +2180,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       const s = useOfficeStore.getState();
       const selfId = s.membership?.id;
       const prevSelf = selfId ? s.presenceByMemberId[selfId] : undefined;
+      autoAwayTriggeredRef.current = false;
+      lastActivityAtRef.current = Date.now();
 
       // Instant optimistic update (0ms)
       s.patchSelfPresence({ status, manualStatus: true });
@@ -2133,6 +2195,128 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       }
     },
     [sendPresencePatch],
+  );
+
+  // Automatic Idle / Auto-Away detection (15 min inactivity -> AWAY, instant restore on return)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !autoAwayEnabled || loading) return;
+    const IDLE_THRESHOLD_MS = 15 * 60 * 1000;
+    let lastRecorded = Date.now();
+    lastActivityAtRef.current = lastRecorded;
+
+    const markActive = () => {
+      const now = Date.now();
+      if (now - lastRecorded < 1000 && !autoAwayTriggeredRef.current) return;
+      lastRecorded = now;
+      lastActivityAtRef.current = now;
+
+      if (autoAwayTriggeredRef.current) {
+        autoAwayTriggeredRef.current = false;
+        const s = useOfficeStore.getState();
+        const selfId = s.membership?.id;
+        const self = selfId ? s.presenceByMemberId[selfId] : undefined;
+        if (self && self.status === 'AWAY') {
+          const restoreStatus =
+            s.activeRoomId
+              ? preIdleStatusRef.current === 'AVAILABLE'
+                ? 'WORKING'
+                : preIdleStatusRef.current
+              : preIdleStatusRef.current;
+          s.patchSelfPresence({ status: restoreStatus, manualStatus: false });
+          void sendPresencePatch({ status: restoreStatus, manualStatus: false });
+          s.pushToast({
+            tone: 'neutral',
+            title: 'Welcome back',
+            description: `Status restored to ${restoreStatus === 'WORKING' ? 'Working' : 'Available'}.`,
+          });
+        }
+      }
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ];
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+
+    const timer = window.setInterval(() => {
+      const s = useOfficeStore.getState();
+      const selfId = s.membership?.id;
+      const self = selfId ? s.presenceByMemberId[selfId] : undefined;
+      if (!self || !self.online) return;
+      if (self.isSpeaking && !self.isMuted) {
+        lastActivityAtRef.current = Date.now();
+        return;
+      }
+      if (
+        !autoAwayTriggeredRef.current &&
+        (self.status === 'AVAILABLE' || self.status === 'WORKING') &&
+        Date.now() - lastActivityAtRef.current >= IDLE_THRESHOLD_MS
+      ) {
+        preIdleStatusRef.current = self.status;
+        autoAwayTriggeredRef.current = true;
+        s.patchSelfPresence({ status: 'AWAY', manualStatus: false });
+        void sendPresencePatch({ status: 'AWAY', manualStatus: false });
+      }
+    }, 30_000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+      window.clearInterval(timer);
+    };
+  }, [autoAwayEnabled, loading, sendPresencePatch]);
+
+  const handleModerateMember = useCallback(
+    async (
+      targetMembershipId: string,
+      action: 'MUTE' | 'MOVE_TO_CORRIDOR',
+      targetName: string,
+    ) => {
+      const s = useOfficeStore.getState();
+      const roomId = s.activeRoomId;
+      if (!roomId) return;
+
+      try {
+        const res = await fetch('/api/realtime/rooms/moderate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId, targetMembershipId, action }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          useOfficeStore.getState().pushToast({
+            tone: 'error',
+            title: 'Moderation failed',
+            description: data.error ?? 'Could not complete room moderation action.',
+          });
+          return;
+        }
+        if (data.member) {
+          useOfficeStore.getState().upsertPresence(data.member as PresenceStateDTO);
+        }
+        useOfficeStore.getState().pushToast({
+          tone: 'success',
+          title:
+            action === 'MUTE'
+              ? `Muted ${targetName}`
+              : `Moved ${targetName} to corridor`,
+          description:
+            action === 'MUTE'
+              ? 'Their microphone has been muted.'
+              : 'Their seat in this room is now free.',
+        });
+      } catch {
+        useOfficeStore.getState().pushToast({
+          tone: 'error',
+          title: 'Network error',
+          description: 'Could not reach the server to moderate this room.',
+        });
+      }
+    },
+    [],
   );
 
   const handleRespondKnock = useCallback(
@@ -2694,7 +2878,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       <header className="h-[52px] shrink-0 border-b border-paper-300 bg-white px-2.5 sm:px-4 3xl:px-6 flex items-center justify-between gap-2 sm:gap-3 z-30">
         {/* Left: Company Identity + Live Presence Count */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
-          <BrandMark className="h-7 w-7" />
+          <CompanyLogo
+            logoUrl={store.company.logoUrl}
+            companyName={store.company.name}
+            className="h-7 w-7"
+          />
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-[13px] sm:text-sm font-semibold tracking-[-0.015em] text-ink-900 truncate max-w-[115px] xs:max-w-[160px] sm:max-w-[180px] lg:max-w-[220px] xl:max-w-[260px]">
               {store.company.name}
@@ -3109,9 +3297,23 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                       type="button"
                       role="menuitem"
                       onClick={async () => {
+                        if (notifState === 'granted') {
+                          const nextPaused = !desktopAlertsPausedState;
+                          setDesktopAlertsPausedState(nextPaused);
+                          setDesktopAlertsPaused(nextPaused);
+                          store.pushToast({
+                            tone: 'neutral',
+                            title: nextPaused
+                              ? 'Desktop alerts paused'
+                              : 'Desktop alerts resumed',
+                          });
+                          return;
+                        }
                         const res = await requestDesktopNotifications();
                         setNotifState(res);
                         if (res === 'granted') {
+                          setDesktopAlertsPausedState(false);
+                          setDesktopAlertsPaused(false);
                           store.pushToast({
                             tone: 'success',
                             title: 'Desktop alerts enabled',
@@ -3123,7 +3325,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                       className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
                     >
                       <span className="flex items-center gap-2.5">
-                        {notifState === 'granted' ? (
+                        {notifState === 'granted' && !desktopAlertsPausedState ? (
                           <Bell className="h-4 w-4 text-studio-emerald shrink-0" />
                         ) : (
                           <BellOff className="h-4 w-4 text-ink-500 shrink-0" />
@@ -3133,15 +3335,41 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                       <span
                         className={cn(
                           'text-[10.5px] font-medium px-1.5 py-0.5 rounded',
-                          notifState === 'granted'
+                          notifState === 'granted' && !desktopAlertsPausedState
                             ? 'bg-[#ECF6F0] text-studio-emerald'
                             : 'bg-paper-100 text-ink-500',
                         )}
                       >
-                        {notifState === 'granted' ? 'On' : 'Enable'}
+                        {notifState === 'granted'
+                          ? desktopAlertsPausedState
+                            ? 'Paused'
+                            : 'On'
+                          : 'Enable'}
                       </span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setAutoAwayEnabled((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Clock className="h-4 w-4 text-ink-500 shrink-0" />
+                      <span>Auto-Away (15m idle)</span>
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[10.5px] font-medium px-1.5 py-0.5 rounded',
+                        autoAwayEnabled
+                          ? 'bg-[#ECF6F0] text-studio-emerald'
+                          : 'bg-paper-100 text-ink-500',
+                      )}
+                    >
+                      {autoAwayEnabled ? 'On' : 'Off'}
+                    </span>
+                  </button>
 
                   <button
                     type="button"
@@ -3625,6 +3853,13 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               onSendMessage={handleSendChat}
               onDeleteMessage={(id) => void handleDeleteMessage(id)}
               onLoadOlderMessages={handleLoadOlderMessages}
+              canModerateRoom={Boolean(
+                store.membership.role?.isSystemAdmin ||
+                  store.membership.role?.workspacePermissions?.manageRooms ||
+                  store.membership.role?.workspacePermissions?.managePermissions ||
+                  currentRoom.canApproveKnocks,
+              )}
+              onModerateMember={handleModerateMember}
               onCloseDesktop={() => setDesktopInspectorOpen(false)}
               liveNoteUpdate={liveNoteUpdate}
               livePollUpdate={livePollUpdate}
@@ -3652,6 +3887,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 onSendMessage={handleSendChat}
                 onDeleteMessage={(id) => void handleDeleteMessage(id)}
                 onLoadOlderMessages={handleLoadOlderMessages}
+                canModerateRoom={Boolean(
+                  currentRoom &&
+                    (store.membership.role?.isSystemAdmin ||
+                      store.membership.role?.workspacePermissions?.manageRooms ||
+                      store.membership.role?.workspacePermissions?.managePermissions ||
+                      currentRoom.canApproveKnocks),
+                )}
+                onModerateMember={handleModerateMember}
                 onCloseMobile={() => setMobileInspectorOpen(false)}
                 liveNoteUpdate={liveNoteUpdate}
                 livePollUpdate={livePollUpdate}
@@ -3942,19 +4185,50 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 <button
                   type="button"
                   onClick={async () => {
+                    if (notifState === 'granted') {
+                      const nextPaused = !desktopAlertsPausedState;
+                      setDesktopAlertsPausedState(nextPaused);
+                      setDesktopAlertsPaused(nextPaused);
+                      return;
+                    }
                     const res = await requestDesktopNotifications();
                     setNotifState(res);
+                    if (res === 'granted') {
+                      setDesktopAlertsPausedState(false);
+                      setDesktopAlertsPaused(false);
+                    }
                   }}
-                  className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+                  className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
                 >
-                  {notifState === 'granted' ? (
-                    <Bell className="h-4 w-4 text-studio-emerald" />
-                  ) : (
-                    <BellOff className="h-4 w-4 text-ink-500" />
-                  )}
-                  {notifState === 'granted' ? 'Desktop Alerts Active' : 'Enable Desktop Alerts'}
+                  <span className="flex items-center gap-2.5">
+                    {notifState === 'granted' && !desktopAlertsPausedState ? (
+                      <Bell className="h-4 w-4 text-studio-emerald" />
+                    ) : (
+                      <BellOff className="h-4 w-4 text-ink-500" />
+                    )}
+                    <span>
+                      {notifState === 'granted'
+                        ? desktopAlertsPausedState
+                          ? 'Desktop Alerts (Paused)'
+                          : 'Desktop Alerts (On)'
+                        : 'Enable Desktop Alerts'}
+                    </span>
+                  </span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setAutoAwayEnabled((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-ink-800 hover:bg-paper-100"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Clock className="h-4 w-4 text-ink-500" />
+                  <span>Auto-Away (15m idle)</span>
+                </span>
+                <span className="font-mono text-[10px] text-ink-500">
+                  {autoAwayEnabled ? 'ON' : 'OFF'}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

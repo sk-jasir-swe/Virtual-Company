@@ -1,5 +1,15 @@
 export type DesktopNotificationState = 'supported-default' | 'granted' | 'denied' | 'unsupported';
 
+let desktopAlertsPaused = false;
+
+export function setDesktopAlertsPaused(paused: boolean): void {
+  desktopAlertsPaused = paused;
+}
+
+export function isDesktopAlertsPaused(): boolean {
+  return desktopAlertsPaused;
+}
+
 export function getDesktopNotificationState(): DesktopNotificationState {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
@@ -30,6 +40,7 @@ export function notifyDesktop(params: {
   onlyWhenUnfocused?: boolean;
 }): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (desktopAlertsPaused) return;
   if (Notification.permission !== 'granted') return;
 
   const onlyUnfocused = params.onlyWhenUnfocused ?? true;

@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   CheckSquare,
+  Download,
   Laptop,
   LifeBuoy,
   Plus,
@@ -30,6 +31,7 @@ import type {
   PerformanceGoalDTO,
 } from '@vo/shared';
 import { cn } from '@/lib/cn';
+import { downloadCsv } from '@/lib/csvExport';
 import { formatCurrency } from './HrmsPeopleOrgPanel';
 
 interface CommonPanelProps {
@@ -188,6 +190,36 @@ export function HrmsExpensesPanel({
       </form>
 
       <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-paper-200 bg-paper-50/70 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-ink-900">
+            Expense Claims ({expenses.length})
+          </span>
+          <button
+            type="button"
+            disabled={expenses.length === 0}
+            onClick={() => {
+              downloadCsv(
+                `expenses-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['Date', 'Employee', 'Category', 'Title', 'Amount', 'Currency', 'Status', 'Receipt Ref'],
+                expenses.map((ex) => [
+                  ex.expenseDate,
+                  ex.member?.fullName ?? '',
+                  ex.category,
+                  ex.title,
+                  ex.amount,
+                  ex.currency,
+                  ex.status,
+                  ex.receiptRef ?? '',
+                ]),
+              );
+              onFlash('ok', `Exported ${expenses.length} expense claim(s) to CSV`);
+            }}
+            className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2.5 py-1 text-[11px] font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45"
+          >
+            <Download className="h-3 w-3" />
+            Export CSV
+          </button>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">
@@ -454,6 +486,34 @@ export function HrmsAssetsPanel({
       )}
 
       <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-paper-200 bg-paper-50/70 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-ink-900">
+            Asset Inventory ({assets.length})
+          </span>
+          <button
+            type="button"
+            disabled={assets.length === 0}
+            onClick={() => {
+              downloadCsv(
+                `company-assets-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['Asset Tag', 'Name', 'Category', 'Serial Number', 'Status', 'Assigned To'],
+                assets.map((a) => [
+                  a.assetTag,
+                  a.name,
+                  a.category,
+                  a.serialNumber ?? '',
+                  a.status,
+                  a.assignedMemberName ?? '',
+                ]),
+              );
+              onFlash('ok', `Exported ${assets.length} asset(s) to CSV`);
+            }}
+            className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2.5 py-1 text-[11px] font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45"
+          >
+            <Download className="h-3 w-3" />
+            Export CSV
+          </button>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-paper-50 border-b border-paper-300 font-mono text-[10px] uppercase text-ink-500">

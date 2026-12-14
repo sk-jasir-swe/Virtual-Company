@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
+  Download,
   Play,
   Printer,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   type PayrollStatus,
 } from '@vo/shared';
 import { cn } from '@/lib/cn';
+import { downloadCsv } from '@/lib/csvExport';
 import { formatCurrency } from './HrmsPeopleOrgPanel';
 
 interface HrmsPayrollPanelProps {
@@ -184,6 +186,58 @@ export function HrmsPayrollPanel({
   const paidCount = records.filter((r) => r.status === 'PAID').length;
   const activeCurrency = company?.settings?.hrms?.currency ?? 'INR';
 
+  function handleExportPayrollCsv() {
+    if (records.length === 0) return;
+    downloadCsv(
+      `payroll-${month}.csv`,
+      [
+        'Month',
+        'Employee Name',
+        'Employee Code',
+        'Job Title',
+        'Department',
+        'Currency',
+        'Basic',
+        'HRA',
+        'Special Allowance',
+        'Bonus',
+        'Gross Pay',
+        'PF Deduction',
+        'Tax Deduction',
+        'LOP Days',
+        'LOP Deduction',
+        'Other Deductions',
+        'Total Deductions',
+        'Net Pay',
+        'Status',
+        'Paid At',
+      ],
+      records.map((r) => [
+        r.month,
+        r.member?.fullName ?? '',
+        r.member?.employeeCode ?? '',
+        r.member?.jobTitle ?? '',
+        r.member?.departmentName ?? '',
+        r.currency,
+        r.basicPay,
+        r.hraPay,
+        r.specialAllowance,
+        r.bonus,
+        r.grossPay,
+        r.pfDeduction,
+        r.taxDeduction,
+        r.lopDays,
+        r.lopDeduction,
+        r.otherDeductions,
+        r.totalDeductions,
+        r.netPay,
+        r.status,
+        r.paidAt ? new Date(r.paidAt).toISOString().slice(0, 10) : '',
+      ]),
+    );
+    onFlash('ok', `Exported ${records.length} payroll record(s) to CSV`);
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-paper-300 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
@@ -228,6 +282,16 @@ export function HrmsPayrollPanel({
               </button>
             </>
           )}
+          <button
+            type="button"
+            disabled={records.length === 0}
+            onClick={handleExportPayrollCsv}
+            title="Download payroll register as CSV"
+            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Export CSV</span>
+          </button>
           <button
             type="button"
             onClick={() => void loadPayroll(month)}

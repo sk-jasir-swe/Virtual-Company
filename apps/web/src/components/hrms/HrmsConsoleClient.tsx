@@ -42,6 +42,7 @@ import {
 } from '@vo/shared';
 import { hasAnyAdminPermission } from '@vo/rbac';
 import { Avatar } from '@/components/Avatar';
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import { AdminAttendancePanel } from '@/components/admin/AdminAttendancePanel';
 import { cn, STATUS_META } from '@/lib/cn';
@@ -554,9 +555,16 @@ export function HrmsConsoleClient({ companySlug }: HrmsConsoleClientProps) {
           </Link>
           <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <div className="flex items-center gap-2 min-w-0">
-            <div className="h-7 w-7 rounded-md bg-studio-emerald text-white flex items-center justify-center shrink-0">
-              <Briefcase className="h-3.5 w-3.5" />
-            </div>
+            <CompanyLogo
+              logoUrl={company?.logoUrl}
+              companyName={company?.name ?? companySlug}
+              className="h-7 w-7"
+              fallback={
+                <div className="h-7 w-7 rounded-md bg-studio-emerald text-white flex items-center justify-center shrink-0">
+                  <Briefcase className="h-3.5 w-3.5" />
+                </div>
+              }
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="text-[13px] sm:text-sm font-semibold text-ink-900 truncate max-w-[120px] sm:max-w-none">

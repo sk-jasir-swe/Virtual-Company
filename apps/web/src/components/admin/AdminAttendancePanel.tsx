@@ -28,6 +28,7 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { formatDurationCompact } from '@/components/office/AttendanceModal';
 import { cn, STATUS_META } from '@/lib/cn';
+import { downloadCsv } from '@/lib/csvExport';
 
 interface DailyRow {
   membershipId: string;
@@ -806,9 +807,45 @@ export function AdminAttendancePanel({
       {view === 'leaves' && (
         <div className="space-y-5">
           <div className="rounded-lg border border-paper-300 bg-white p-4 space-y-3">
-            <h2 className="text-xs font-semibold text-ink-900">
-              Employee Leave Requests ({leaves.filter((l) => l.status === 'PENDING').length} Pending)
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-ink-900">
+                Employee Leave Requests ({leaves.filter((l) => l.status === 'PENDING').length} Pending)
+              </h2>
+              <button
+                type="button"
+                disabled={leaves.length === 0}
+                onClick={() => {
+                  downloadCsv(
+                    `leave-requests-${new Date().toISOString().slice(0, 10)}.csv`,
+                    [
+                      'Employee',
+                      'Leave Type',
+                      'Start Date',
+                      'End Date',
+                      'Days',
+                      'Status',
+                      'Reason',
+                      'Submitted At',
+                    ],
+                    leaves.map((l) => [
+                      l.member?.fullName ?? '',
+                      l.type,
+                      l.startDate,
+                      l.endDate,
+                      l.daysCount,
+                      l.status,
+                      l.reason,
+                      l.createdAt ? new Date(l.createdAt).toISOString().slice(0, 10) : '',
+                    ]),
+                  );
+                  onFlash('ok', `Exported ${leaves.length} leave request(s) to CSV`);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-paper-300 bg-paper-50 px-2.5 py-1 text-[11px] font-medium text-ink-800 hover:bg-paper-200 disabled:opacity-45"
+              >
+                <Download className="h-3 w-3" />
+                Export CSV
+              </button>
+            </div>
             {leaves.length === 0 ? (
               <p className="text-xs text-ink-400 py-4 text-center">No leave requests yet.</p>
             ) : (

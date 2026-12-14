@@ -1,6 +1,5 @@
 'use client';
 
-import { BrandMark } from '@/components/landing/BrandMark';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,6 +11,7 @@ import {
   Compass,
   Copy,
   DoorOpen,
+  Download,
   FileText,
   FolderKanban,
   KeyRound,
@@ -41,10 +41,12 @@ import {
   type RoomZone,
 } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import { describeSeatLayout } from '@/components/office/CreateRoomModal';
 import { cn } from '@/lib/cn';
+import { downloadCsv } from '@/lib/csvExport';
 import { getAdminBootstrapCache, setAdminBootstrapCache } from '@/lib/workspaceClientCache';
 import {
   AdminAuditLogsPanel,
@@ -977,7 +979,11 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
           </Link>
           <div className="h-4 w-[1px] bg-paper-300 hidden sm:block" />
           <div className="flex items-center gap-2 min-w-0">
-            <BrandMark className="h-6 w-6" />
+            <CompanyLogo
+              logoUrl={company?.logoUrl}
+              companyName={company?.name ?? companySlug}
+              className="h-6 w-6"
+            />
             <span className="text-[13px] sm:text-sm font-semibold text-ink-900 truncate max-w-[120px] sm:max-w-none">
               {company?.name ?? companySlug}
             </span>
@@ -1288,6 +1294,30 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                         Clear
                       </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={filteredMembers.length === 0}
+                      onClick={() => {
+                        downloadCsv(
+                          `employees-${companySlug}-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['Full Name', 'Email', 'Job Title', 'Role', 'Department', 'Status'],
+                          filteredMembers.map((m) => [
+                            m.user.fullName,
+                            m.user.email,
+                            m.jobTitle,
+                            m.role?.name ?? '',
+                            m.department?.name ?? '',
+                            m.statusState,
+                          ]),
+                        );
+                        flash('ok', `Exported ${filteredMembers.length} employee(s) to CSV`);
+                      }}
+                      title="Export visible employees as CSV"
+                      className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2.5 py-1 text-[11px] font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>Export CSV</span>
+                    </button>
                   </div>
                 </div>
 
@@ -2193,13 +2223,23 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <label className="block text-xs font-medium text-ink-700 mb-1">
                     Company Logo URL
                   </label>
-                  <input
-                    type="url"
-                    value={settingsLogoUrl}
-                    onChange={(e) => setSettingsLogoUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs"
-                  />
+                  <div className="flex items-center gap-2">
+                    <CompanyLogo
+                      logoUrl={settingsLogoUrl}
+                      companyName={settingsName || company?.name}
+                      className="h-8 w-8"
+                    />
+                    <input
+                      type="url"
+                      value={settingsLogoUrl}
+                      onChange={(e) => setSettingsLogoUrl(e.target.value)}
+                      placeholder="https://example.com/logo.png"
+                      className="flex-1 min-w-0 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-ink-400">
+                    Shown in the Virtual Office, HRMS, and Admin top bars. Leave blank for default icon.
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ink-700 mb-1">

@@ -1,10 +1,11 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
-import { Building2, Edit3, GitBranch, Search, Users, X } from 'lucide-react';
+import { Building2, Download, Edit3, GitBranch, Search, Users, X } from 'lucide-react';
 import type { DepartmentDTO, EmploymentType, MembershipDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn } from '@/lib/cn';
+import { downloadCsv } from '@/lib/csvExport';
 
 export function formatCurrency(amount: number, currency = 'INR'): string {
   const symbols: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
@@ -244,15 +245,74 @@ export function HrmsPeoplePanel({
               Assign employee IDs, reporting managers, joining dates, and monthly CTC components.
             </p>
           </div>
-          <div className="relative w-full sm:w-56">
-            <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search employee or ID..."
-              className="rounded-md border border-paper-300 bg-white pl-8 pr-3 py-1.5 text-xs text-ink-900 w-full"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search employee or ID..."
+                className="rounded-md border border-paper-300 bg-white pl-8 pr-3 py-1.5 text-xs text-ink-900 w-full"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={filtered.length === 0}
+              onClick={() => {
+                downloadCsv(
+                  `hr-employees-${new Date().toISOString().slice(0, 10)}.csv`,
+                  [
+                    'Employee Code',
+                    'Full Name',
+                    'Email',
+                    'Job Title',
+                    'Role',
+                    'Department',
+                    'Manager',
+                    'Employment Type',
+                    'Work Location',
+                    'Joining Date',
+                    'Phone',
+                    `Basic (${currency})`,
+                    `HRA (${currency})`,
+                    `Special Allowance (${currency})`,
+                    `Monthly Gross (${currency})`,
+                  ],
+                  filtered.map((m) => {
+                    const sal = m.hrProfile?.salaryStructure;
+                    const gross =
+                      (sal?.basicMonthly ?? 0) +
+                      (sal?.hraMonthly ?? 0) +
+                      (sal?.specialAllowanceMonthly ?? 0);
+                    return [
+                      m.hrProfile?.employeeCode ?? '',
+                      m.user.fullName,
+                      m.user.email,
+                      m.jobTitle,
+                      m.role?.name ?? '',
+                      m.department?.name ?? 'General',
+                      m.hrProfile?.managerMembershipId
+                        ? (memberNameById.get(m.hrProfile.managerMembershipId) ?? '')
+                        : '',
+                      m.hrProfile?.employmentType ?? 'FULL_TIME',
+                      m.hrProfile?.workLocation ?? 'Remote',
+                      m.hrProfile?.joiningDate ?? '',
+                      m.hrProfile?.phone ?? '',
+                      sal?.basicMonthly ?? 0,
+                      sal?.hraMonthly ?? 0,
+                      sal?.specialAllowanceMonthly ?? 0,
+                      gross,
+                    ];
+                  }),
+                );
+                onFlash('ok', `Exported ${filtered.length} employee HR record(s) to CSV`);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45 shrink-0"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </button>
           </div>
         </div>
 

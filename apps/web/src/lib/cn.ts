@@ -62,6 +62,11 @@ export const STATUS_META: Record<
     dotClass: 'bg-[#B43C2F]',
     badgeClass: 'text-[#A33327] bg-[#FBEFED] border-[#ECCAC6]',
   },
+  AWAY: {
+    label: 'Away',
+    dotClass: 'bg-[#C48A3A]',
+    badgeClass: 'text-[#8C5B16] bg-[#FDF7EB] border-[#EBD6AE]',
+  },
   OFFLINE: {
     label: 'Offline',
     dotClass: 'bg-[#B5AFA4]',

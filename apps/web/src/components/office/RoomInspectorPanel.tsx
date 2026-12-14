@@ -5,6 +5,7 @@ import {
   BarChart3,
   Check,
   CornerDownRight,
+  DoorOpen,
   FileText,
   Link2,
   Lock,
@@ -44,6 +45,12 @@ interface RoomInspectorPanelProps {
   onSendMessage: (content: string, replyToMessageId?: string | null) => Promise<void>;
   onDeleteMessage: (messageId: string) => void;
   onLoadOlderMessages: () => Promise<boolean>;
+  canModerateRoom?: boolean;
+  onModerateMember?: (
+    targetMembershipId: string,
+    action: 'MUTE' | 'MOVE_TO_CORRIDOR',
+    targetName: string,
+  ) => Promise<void> | void;
   onCloseMobile?: () => void;
   onCloseDesktop?: () => void;
   liveNoteUpdate?: { roomId: string; note: RoomNoteDTO } | null;
@@ -69,6 +76,8 @@ export function RoomInspectorPanel({
   onSendMessage,
   onDeleteMessage,
   onLoadOlderMessages,
+  canModerateRoom = false,
+  onModerateMember,
   onCloseMobile,
   onCloseDesktop,
   liveNoteUpdate = null,
@@ -90,6 +99,8 @@ export function RoomInspectorPanel({
   const [guestPassUrl, setGuestPassUrl] = useState<string | null>(null);
   const [creatingGuestPass, setCreatingGuestPass] = useState(false);
   const [copiedGuestUrl, setCopiedGuestUrl] = useState(false);
+  const [confirmMoveMemberId, setConfirmMoveMemberId] = useState<string | null>(null);
+  const [moderatingMemberId, setModeratingMemberId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -439,6 +450,72 @@ export function RoomInspectorPanel({
                     <span className="font-mono text-[10px] text-ink-400 w-7 text-right">
                       {Math.round(vol * 100)}%
                     </span>
+                  </div>
+                )}
+
+                {/* Host / Admin Moderation Controls (Mute Mic & Move to Corridor to free seat) */}
+                {!isSelf && canModerateRoom && onModerateMember && !demoMode && (
+                  <div className="mt-2 pt-2 border-t border-paper-200/80 flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      disabled={person.isMuted || moderatingMemberId === person.membershipId}
+                      onClick={async () => {
+                        setModeratingMemberId(person.membershipId);
+                        try {
+                          await onModerateMember(person.membershipId, 'MUTE', person.fullName);
+                        } finally {
+                          setModeratingMemberId(null);
+                        }
+                      }}
+                      title={person.isMuted ? 'Microphone is already muted' : `Mute ${person.fullName}`}
+                      className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2 py-1 text-[10.5px] font-medium text-ink-700 hover:bg-paper-100 disabled:opacity-45"
+                    >
+                      <MicOff className="h-3 w-3" />
+                      <span>{person.isMuted ? 'Muted' : 'Mute Mic'}</span>
+                    </button>
+
+                    {confirmMoveMemberId === person.membershipId ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={moderatingMemberId === person.membershipId}
+                          onClick={async () => {
+                            setModeratingMemberId(person.membershipId);
+                            setConfirmMoveMemberId(null);
+                            try {
+                              await onModerateMember(
+                                person.membershipId,
+                                'MOVE_TO_CORRIDOR',
+                                person.fullName,
+                              );
+                            } finally {
+                              setModeratingMemberId(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-studio-brick px-2 py-1 text-[10.5px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          Confirm Move
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmMoveMemberId(null)}
+                          className="rounded border border-paper-300 bg-white px-1.5 py-1 text-[10.5px] text-ink-600 hover:bg-paper-100"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={moderatingMemberId === person.membershipId}
+                        onClick={() => setConfirmMoveMemberId(person.membershipId)}
+                        title={`Move ${person.fullName} to corridor and release their seat`}
+                        className="inline-flex items-center gap-1 rounded border border-[#E5C5C1] bg-[#FBEFED]/70 px-2 py-1 text-[10.5px] font-medium text-studio-brick hover:bg-[#FBEFED] disabled:opacity-45"
+                      >
+                        <DoorOpen className="h-3 w-3" />
+                        <span>Move Out</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

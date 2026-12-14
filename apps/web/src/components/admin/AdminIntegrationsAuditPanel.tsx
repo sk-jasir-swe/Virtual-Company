@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
+  Download,
   FileText,
   Plug,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   type AuditLogDTO,
   type CompanyDTO,
 } from '@vo/shared';
+import { downloadCsv } from '@/lib/csvExport';
 
 interface AdminIntegrationsPanelProps {
   company: CompanyDTO | null;
@@ -279,6 +281,8 @@ export function AdminAuditLogsPanel() {
             <option value="ALL">All Actions</option>
             <option value="ROOM_CREATED">Room Created</option>
             <option value="ROOM_UPDATED">Room Updated</option>
+            <option value="ROOM_MEMBER_MUTED">Room Member Muted</option>
+            <option value="ROOM_MEMBER_REMOVED">Room Member Removed</option>
             <option value="ROOM_PERMISSION_UPSERTED">Permission Changed</option>
             <option value="MEMBER_UPDATED">Member Updated</option>
             <option value="GUEST_PASS_CREATED">Guest Pass Created</option>
@@ -287,6 +291,29 @@ export function AdminAuditLogsPanel() {
             <option value="ATTENDANCE_REGULARIZATION_APPROVED">Regularization Approved</option>
             <option value="COMPANY_SETTINGS_UPDATED">Settings Updated</option>
           </select>
+          <button
+            type="button"
+            disabled={logs.length === 0}
+            onClick={() =>
+              downloadCsv(
+                `audit-logs-${actionFilter.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['Timestamp', 'Actor', 'Action', 'Target Type', 'Target ID', 'Metadata'],
+                logs.map((log) => [
+                  new Date(log.createdAt).toISOString(),
+                  log.actorName ?? 'System',
+                  log.action,
+                  log.targetType,
+                  log.targetId ?? '',
+                  JSON.stringify(log.metadata ?? {}),
+                ]),
+              )
+            }
+            title="Download audit logs as CSV"
+            className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2.5 py-1 text-xs font-medium text-ink-800 hover:bg-paper-100 disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Export CSV</span>
+          </button>
           <button
             type="button"
             onClick={() => void loadLogs(actionFilter)}

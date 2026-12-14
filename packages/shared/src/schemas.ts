@@ -29,6 +29,7 @@ export const employeeStatusSchema = z.enum([
   'ON_BREAK',
   'IN_MEETING',
   'BUSY',
+  'AWAY',
   'AVAILABLE',
   'OFFLINE',
 ]);

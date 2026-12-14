@@ -18,6 +18,7 @@ export type EmployeeStatus =
   | 'ON_BREAK'
   | 'IN_MEETING'
   | 'BUSY'
+  | 'AWAY'
   | 'AVAILABLE'
   | 'OFFLINE';
 
