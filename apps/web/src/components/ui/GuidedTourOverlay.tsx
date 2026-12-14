@@ -13,6 +13,8 @@ export interface TourStep {
   badge?: string;
   title: string;
   description: string;
+  /** Optional bullet-point feature breakdown for detailed walkthrough steps. */
+  details?: string[];
   tip?: string;
   icon?: ReactNode;
   /** When true, highlights target with a subtle box but centers the card (ideal for full-canvas targets). */
@@ -81,8 +83,8 @@ export function GuidedTourOverlay({
     const vh = window.innerHeight;
     const el = findVisibleTarget(step.target) ?? findVisibleTarget(step.mobileTarget);
 
-    const cardWidth = Math.min(352, vw - 24);
-    const measuredH = cardRef.current?.offsetHeight ?? 230;
+    const cardWidth = Math.min(step.details?.length ? 392 : 352, vw - 24);
+    const measuredH = cardRef.current?.offsetHeight ?? (step.details?.length ? 320 : 230);
     const cardHeight = Math.min(measuredH, vh - 24);
 
     if (!el) {
@@ -229,26 +231,30 @@ export function GuidedTourOverlay({
             ? {
                 top: cardPos.top,
                 left: cardPos.left,
-                width: 'min(352px, calc(100vw - 24px))',
+                width: step.details?.length
+                  ? 'min(392px, calc(100vw - 24px))'
+                  : 'min(352px, calc(100vw - 24px))',
               }
             : {
                 top: '50%',
                 left: '50%',
                 transform: 'translate(-50%, -50%)',
-                width: 'min(352px, calc(100vw - 24px))',
+                width: step.details?.length
+                  ? 'min(392px, calc(100vw - 24px))'
+                  : 'min(352px, calc(100vw - 24px))',
               }
         }
-        className="fixed z-10 rounded-xl border border-paper-300 bg-white shadow-[0_24px_60px_rgba(23,22,20,0.28)] overflow-hidden transition-all duration-200 ease-out"
+        className="fixed z-10 max-h-[calc(100dvh-24px)] flex flex-col rounded-xl border border-paper-300 bg-white shadow-[0_24px_60px_rgba(23,22,20,0.28)] overflow-hidden transition-all duration-200 ease-out"
       >
         {/* Top Progress Strip */}
-        <div className="h-1 w-full bg-paper-200">
+        <div className="h-1 w-full bg-paper-200 shrink-0">
           <div
             className="h-full bg-studio-emerald transition-all duration-300"
             style={{ width: `${((stepIndex + 1) / Math.max(1, steps.length)) * 100}%` }}
           />
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div className="p-4 sm:p-5 overflow-y-auto">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="h-7 w-7 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald flex items-center justify-center shrink-0">
@@ -260,15 +266,24 @@ export function GuidedTourOverlay({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onSkip}
-              aria-label="Skip guided tour"
-              title="Skip tour (Esc)"
-              className="rounded p-1 text-ink-400 hover:bg-paper-100 hover:text-ink-900 shrink-0"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onSkip}
+                className="rounded px-2 py-1 text-[11px] font-medium text-ink-500 hover:bg-paper-100 hover:text-ink-900"
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                onClick={onSkip}
+                aria-label="Skip guided tour"
+                title="Skip tour (Esc)"
+                className="rounded p-1 text-ink-400 hover:bg-paper-100 hover:text-ink-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <h2
@@ -285,6 +300,17 @@ export function GuidedTourOverlay({
             {step.description}
           </p>
 
+          {step.details && step.details.length > 0 && (
+            <ul className="mt-3 space-y-1.5 rounded-md border border-paper-200 bg-paper-50/75 px-3 py-2.5 text-[11.5px] text-ink-700">
+              {step.details.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-2 leading-snug">
+                  <Check className="h-3.5 w-3.5 text-studio-emerald shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {step.tip && (
             <div className="mt-3 rounded-md border border-paper-200 bg-paper-50 px-2.5 py-2 text-[11px] text-ink-600 leading-snug">
               <span className="font-semibold text-ink-800">Tip: </span>
@@ -294,7 +320,7 @@ export function GuidedTourOverlay({
         </div>
 
         {/* Footer Controls */}
-        <div className="px-4 sm:px-5 py-3 bg-paper-50 border-t border-paper-200 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-5 py-3 bg-paper-50 border-t border-paper-200 flex items-center justify-between gap-2 shrink-0">
           {/* Progress Dots */}
           <div className="flex items-center gap-1" aria-hidden="true">
             {steps.map((s, idx) => (

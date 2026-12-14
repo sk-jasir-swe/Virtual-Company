@@ -8,15 +8,19 @@ import {
   ArrowRight,
   BellRing,
   Box,
+  Building2,
   Check,
   Coffee,
+  Compass,
   DoorClosed,
   LayoutGrid,
   MessageCircle,
   MessageSquare,
+  Mic,
   PenTool,
   Search,
   Shield,
+  Sparkles,
   Trees,
   Users,
   X,
@@ -36,6 +40,7 @@ import {
   type WhiteboardStrokeDTO,
 } from '@vo/shared';
 import { BrandMark } from '@/components/landing/BrandMark';
+import { GuidedTourOverlay, type TourStep } from '@/components/ui/GuidedTourOverlay';
 import { AudioPresenceDock } from '@/components/office/AudioPresenceDock';
 import { CommandPaletteModal } from '@/components/office/CommandPaletteModal';
 import { DirectMessagesDrawer } from '@/components/office/DirectMessagesDrawer';
@@ -207,6 +212,134 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
   const [dmInitialPeerId, setDmInitialPeerId] = useState<string | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showGuideBar, setShowGuideBar] = useState(true);
+  const [tourOpen, setTourOpen] = useState(true);
+
+  const demoTourSteps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: 'demo-welcome',
+        target: '[data-tour="demo-floor"]',
+        centerCard: true,
+        badge: 'Interactive Demo Guide',
+        title: 'Welcome to RemoteAtrium Virtual Office',
+        description:
+          'You are inside a live interactive sandbox of Meridian Labs — a real-time 3D & 2D virtual office with room-isolated audio, RBAC security, knocking, whiteboard, and built-in HRMS.',
+        details: [
+          'Walk into any open room to join its isolated voice channel (zero call recording).',
+          'Click chairs to move seats, knock on private cabins, and chat or sketch live.',
+          'Nothing here requires signup — click freely or press Skip anytime.',
+        ],
+        tip: 'Use Next / Back, arrow keys (← →), or press Esc anytime to skip.',
+        icon: <Building2 className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-3d-2d-wings',
+        target: '[data-tour="demo-views"]',
+        badge: 'Spatial Floor Plan',
+        title: '3D HQ, 2D Blueprint & Wing Filters',
+        description:
+          'Switch effortlessly between the interactive 3D architectural office and the lightweight 2D top-down floor plan, or focus on specific office wings.',
+        details: [
+          'In 3D HQ: drag to rotate, scroll to zoom, and click any room to walk in.',
+          'Click your current room again to step inside its full interior & choose any seat.',
+          'Filter wings across Executive Cabins, Work Bays, and Social spaces (Veranda & Canteen).',
+        ],
+        tip: 'In real workspaces, every room scales cleanly from 1 up to 100 seats in both 3D & 2D.',
+        icon: <Box className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-rbac-roles',
+        target: '[data-tour="demo-rbac"]',
+        mobileTarget: '[data-tour="demo-header-brand"]',
+        badge: 'Live RBAC Security',
+        title: 'Switch Roles to Test Room Access (Dev ↔ CEO)',
+        description:
+          'Every room has role-based and per-employee access rules enforced on the backend: Open Entry, Knock Required, or Restricted.',
+        details: [
+          'As Dev: CEO & CTO Cabins show closed doors — you must knock to request entry.',
+          'As CEO: Private executive cabins unlock directly and you can approve incoming knocks.',
+          'Real workspaces support custom roles, room seat limits, and leadership standing entry when a room is full.',
+        ],
+        tip: 'Click "CEO" here after the tour to watch every lock icon update instantly.',
+        icon: <Shield className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-door-knock',
+        target: '[data-tour="demo-knock"]',
+        mobileTarget: '[data-tour="demo-floor"]',
+        badge: 'Private Cabin Etiquette',
+        title: 'Polite Door Knocking & Temporary Passes',
+        description:
+          'Private cabins work like real office doors. Send a knock with a quick note, or click Simulate Knock to experience someone knocking on your door.',
+        details: [
+          'Accepting a knock grants a temporary single-session pass that expires when the guest leaves.',
+          'Prior private cabin chat history stays hidden from temporary knock visitors.',
+          'Knocks automatically pause while you are in Deep Focus Pomodoro mode.',
+        ],
+        icon: <BellRing className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-room-panel',
+        target: '[data-tour="demo-inspector"]',
+        mobileTarget: '[data-tour="demo-room-btn"]',
+        badge: 'Room Collaboration',
+        title: 'Room Chat, People, Notes, Polls & Guest Links',
+        description:
+          'Every room comes with its own private sidebar for text chat, live participant controls, shared meeting notes, quick polls, and external guest invites.',
+        details: [
+          'Chat stays strictly scoped to the room you are in (with reply threads & delete).',
+          'People tab lets you adjust each coworker’s individual voice volume (plus Mute / Move Out controls for hosts).',
+          'Click Guest to copy a zero-signup link so clients or candidates can join your room directly.',
+        ],
+        icon: <MessageSquare className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-tools-bar',
+        target: '[data-tour="demo-tools"]',
+        badge: 'Daily Teamwork',
+        title: 'Whiteboard, Quick Search (⌘K), People & 1:1 DMs',
+        description:
+          'Everything your remote team needs to collaborate without tab-switching lives in the top bar.',
+        details: [
+          'Board: Sketch architecture or wireframes live on each room’s collaborative whiteboard (with Undo & PNG export).',
+          'Search (⌘K): Jump to any room, knock on a cabin, or locate any coworker in seconds.',
+          'People & DMs: Filter coworkers by live status, locate them on the floor, or send private 1:1 messages.',
+        ],
+        icon: <PenTool className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-audio-dock',
+        target: '[data-tour="office-voice"]',
+        mobileTarget: '[data-tour="office-shift"]',
+        badge: 'Voice, Focus & Attendance',
+        title: 'Live Voice Dock, Deep Focus & Break Tracking',
+        description:
+          'Your persistent bottom dock controls your microphone, status, focus timer, shift clock-in, and office breaks wherever you move.',
+        details: [
+          'Mute (M), Deafen (D), Push-to-Talk (hold Space), and live Mic Check with device switching.',
+          'Step into Veranda or Canteen (or click Break) to automatically track office breaks.',
+          'Real workspaces also include full HRMS: Attendance sheets, Leaves, Payroll, Assets, Org Chart & CSV exports.',
+        ],
+        icon: <Mic className="h-4 w-4" />,
+      },
+      {
+        id: 'demo-ready',
+        target: '[data-tour="demo-cta"]',
+        mobileTarget: '[data-tour="demo-header-brand"]',
+        badge: 'You Are Ready',
+        title: 'Explore Freely or Launch Your Own Virtual Office',
+        description:
+          'Try the quick interactive buttons along the top bar to test 3D/2D switching, knocking, whiteboard, and breaks — then create your own company workspace when ready.',
+        details: [
+          'Full workspaces support up to 100 seats per room, custom company logo, Slack/Teams webhooks & audit logs.',
+          'All voice rooms are strictly ephemeral with zero audio or video recording.',
+        ],
+        tip: 'Want to see this walkthrough again? Click the Guide button in the top header anytime.',
+        icon: <Sparkles className="h-4 w-4" />,
+      },
+    ],
+    [],
+  );
 
   const [recentActivity, setRecentActivity] = useState<string | null>(
     'Live Sandbox · Click any room to enter, or knock on CEO / CTO Cabin',
@@ -1151,6 +1284,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
+              data-tour="demo-knock"
               onClick={handleSimulateIncomingKnock}
               title="Trigger an incoming door knock from a colleague so you can Accept or Decline"
               className="inline-flex items-center gap-1 rounded border border-[#D8C5A8]/40 bg-[#25211B] px-2 py-1 text-[10.5px] font-medium text-[#EBC07D] hover:bg-[#312B22] transition-colors"
@@ -1161,6 +1295,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
             </button>
 
             <div
+              data-tour="demo-rbac"
               className="inline-flex items-center rounded border border-paper-50/15 bg-[#1D1B18] p-0.5"
               title="Switch RBAC role to see room permissions update in real time"
             >
@@ -1192,6 +1327,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
 
             <Link
               href="/register"
+              data-tour="demo-cta"
               className="hidden sm:inline-flex items-center gap-1 rounded bg-paper-50 px-2.5 py-1 text-[10.5px] font-semibold text-ink-950 hover:bg-paper-200 transition-colors"
             >
               Create real office
@@ -1215,7 +1351,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
       {/* ==================================================================== */}
       <header className="shrink-0 min-h-[52px] py-2 border-b border-paper-300 bg-paper-50 px-3 sm:px-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <Link href="/" className="flex items-center gap-2 min-w-0">
+          <Link href="/" data-tour="demo-header-brand" className="flex items-center gap-2 min-w-0">
             <BrandMark className="h-7 w-7" />
             <div className="min-w-0 leading-tight">
               <h1 className="text-[13px] font-semibold tracking-[-0.02em] text-ink-900 truncate">
@@ -1232,7 +1368,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
           <div className="hidden md:block h-5 w-px bg-paper-300" />
 
           {/* 3D / 2D Floor Switcher + Wing Filter */}
-          <div className="flex items-center gap-1.5">
+          <div data-tour="demo-views" className="flex items-center gap-1.5">
             <div className="inline-flex items-center rounded-md border border-paper-300 bg-paper-100 p-0.5">
               <button
                 type="button"
@@ -1295,51 +1431,67 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={openWhiteboardNow}
-            title="Open room whiteboard"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+            onClick={() => {
+              setShowGuideBar(true);
+              setTourOpen(true);
+            }}
+            title="Replay interactive guided tutorial"
+            className="inline-flex items-center gap-1 rounded-md border border-[#C1DFCE] bg-[#ECF6F0] px-2 sm:px-2.5 py-1.5 text-xs font-medium text-studio-emerald hover:bg-[#DCF0E4] transition-colors"
           >
-            <PenTool className="h-3.5 w-3.5" />
-            <span>Board</span>
+            <Compass className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Guide</span>
           </button>
+
+          <div data-tour="demo-tools" className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={openWhiteboardNow}
+              title="Open room whiteboard"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+            >
+              <PenTool className="h-3.5 w-3.5" />
+              <span>Board</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              title="Quick Jump & Actions (⌘K)"
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden md:inline font-mono text-[10px] text-ink-400">⌘K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDirectoryOpen(true)}
+              title="Employee Directory"
+              className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">People</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDmOpen(true)}
+              title="Direct Messages"
+              className="relative inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">DMs</span>
+              {totalUnreadDms > 0 && (
+                <span className="h-4 min-w-[16px] rounded-full bg-studio-brick px-1 text-[9.5px] font-semibold text-paper-50 flex items-center justify-center">
+                  {totalUnreadDms}
+                </span>
+              )}
+            </button>
+          </div>
 
           <button
             type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            title="Quick Jump & Actions (⌘K)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span className="hidden md:inline font-mono text-[10px] text-ink-400">⌘K</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDirectoryOpen(true)}
-            title="Employee Directory"
-            className="inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">People</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDmOpen(true)}
-            title="Direct Messages"
-            className="relative inline-flex items-center gap-1.5 rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-paper-200 transition-colors"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">DMs</span>
-            {totalUnreadDms > 0 && (
-              <span className="h-4 min-w-[16px] rounded-full bg-studio-brick px-1 text-[9.5px] font-semibold text-paper-50 flex items-center justify-center">
-                {totalUnreadDms}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
+            data-tour="demo-room-btn"
             onClick={() => {
               if (window.innerWidth >= 1024) {
                 setDesktopInspectorOpen((v) => !v);
@@ -1366,7 +1518,10 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
       {/* ==================================================================== */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left/Center: Floor Plan (3D or 2D) or Zoomed Room Interior */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden p-2 sm:p-3 lg:p-4">
+        <main
+          data-tour="demo-floor"
+          className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden p-2 sm:p-3 lg:p-4"
+        >
           {viewMode === 'room' && currentRoom ? (
             <RoomInteriorView
               room={currentRoom}
@@ -1446,7 +1601,7 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
 
         {/* Right Panel: Room Chat, People Volumes, Notes, Polls, Guest Link */}
         {desktopInspectorOpen && (
-          <div className="hidden lg:flex h-full shrink-0">
+          <div data-tour="demo-inspector" className="hidden lg:flex h-full shrink-0">
             <RoomInspectorPanel
               room={currentRoom}
               occupants={currentRoomOccupants}
@@ -1730,6 +1885,22 @@ export function DemoOfficeWorkspace({ initialTour }: { initialTour?: string | nu
             description: 'Use the Dev / CEO switcher in the top bar to test live RBAC policy changes!',
           })
         }
+      />
+
+      {/* Full-Detail Skippable Demo Guided Tutorial */}
+      <GuidedTourOverlay
+        open={tourOpen}
+        steps={demoTourSteps}
+        tourLabel="Demo Guide"
+        onComplete={() => {
+          setTourOpen(false);
+          pushToast({
+            tone: 'success',
+            title: 'Demo guide complete',
+            description: 'Click any room, switch Dev/CEO, or tap Guide in the top bar anytime.',
+          });
+        }}
+        onSkip={() => setTourOpen(false)}
       />
 
       {/* Restrained Architectural Toasts */}
