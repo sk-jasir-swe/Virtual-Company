@@ -24,10 +24,13 @@ export async function GET() {
     redisOk = false;
   }
 
-  return NextResponse.json({
-    status: mongoOk ? 'ok' : 'degraded',
-    mongodb: mongoOk ? 'connected' : 'disconnected',
-    redis: redisOk ? 'connected' : 'in-memory-fallback',
-    audio: isLiveKitConfigured() ? 'livekit-sfu' : 'livekit-unconfigured',
-  });
+  return NextResponse.json(
+    {
+      status: mongoOk ? 'ok' : 'degraded',
+      mongodb: mongoOk ? 'connected' : 'disconnected',
+      redis: redisOk ? 'connected' : 'in-memory-fallback',
+      audio: isLiveKitConfigured() ? 'livekit-sfu' : 'livekit-unconfigured',
+    },
+    { status: mongoOk ? 200 : 503 },
+  );
 }

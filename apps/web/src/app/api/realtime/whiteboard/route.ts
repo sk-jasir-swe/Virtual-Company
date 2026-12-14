@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { WhiteboardStrokeDTO } from '@vo/shared';
 import { resolveAuthClaims } from '@/lib/auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { getCompanyPresence } from '@/lib/realtimeState';
 import { getRedisClient, publishCompanyEvent } from '@/lib/redisClient';
 
@@ -63,6 +64,14 @@ export async function POST(request: NextRequest) {
   const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
   if (!claims) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const rl = await checkRateLimit({
+    bucket: 'whiteboard-stroke',
+    identifier: claims.membershipId,
+    limit: 180,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
+
   const parsed = strokeSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid whiteboard stroke' }, { status: 400 });
@@ -119,6 +128,14 @@ const undoSchema = z.object({
 export async function PATCH(request: NextRequest) {
   const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
   if (!claims) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const rl = await checkRateLimit({
+    bucket: 'whiteboard-stroke',
+    identifier: claims.membershipId,
+    limit: 180,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
   const parsed = undoSchema.safeParse(body);
   if (!parsed.success) {

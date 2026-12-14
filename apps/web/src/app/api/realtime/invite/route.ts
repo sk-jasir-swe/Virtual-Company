@@ -4,6 +4,7 @@ import { MembershipModel, RoomModel, RoomPermissionModel } from '@vo/db';
 import { roomInviteSchema, type RoomInviteDTO } from '@vo/shared';
 import { resolveLoadedRoomAccess } from '@/lib/accessEvaluator';
 import { getAuthContext } from '@/lib/auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { grantKnockPass } from '@/lib/realtimeState';
 import { publishCompanyEvent } from '@/lib/redisClient';
 
@@ -19,6 +20,14 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await getAuthContext();
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const rl = await checkRateLimit({
+      bucket: 'room-invite',
+      identifier: auth.membership._id.toString(),
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
     const body = await request.json();
     const parsed = roomInviteSchema.safeParse(body);

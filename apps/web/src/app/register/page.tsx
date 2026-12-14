@@ -242,8 +242,19 @@ export default function RegisterPage() {
             </ul>
           </div>
 
-          <div className="mt-8 pt-4 border-t border-paper-300 text-xs text-ink-500">
-            Your company gets its own completely private workspace, rooms, and team directory.
+          <div className="mt-8 pt-4 border-t border-paper-300 text-xs text-ink-500 space-y-2">
+            <p>Your company gets its own completely private workspace, rooms, and team directory.</p>
+            <p className="text-[11px] text-ink-400">
+              By launching an office you agree to our{' '}
+              <Link href="/terms" className="text-ink-700 underline underline-offset-2">
+                Terms
+              </Link>{' '}
+              and{' '}
+              <Link href="/privacy" className="text-ink-700 underline underline-offset-2">
+                Privacy Policy
+              </Link>
+              .
+            </p>
           </div>
         </div>
       </div>

@@ -45,6 +45,7 @@ interface OfficeFloor3DProps {
   onKnockRoom: (roomId: string, note: string) => void;
   onCancelKnock: () => void;
   onRestrictedRoomClick?: (room: RoomDTO) => void;
+  onFallbackTo2D?: () => void;
 }
 
 export function OfficeFloor3D({
@@ -66,6 +67,7 @@ export function OfficeFloor3D({
   onKnockRoom,
   onCancelKnock,
   onRestrictedRoomClick,
+  onFallbackTo2D,
 }: OfficeFloor3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const plaqueRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -786,8 +788,20 @@ export function OfficeFloor3D({
 
   if (webglError) {
     return (
-      <div className="rounded-lg border border-paper-300 bg-white p-8 text-center text-xs text-ink-600">
-        {webglError}
+      <div className="flex-1 min-h-0 flex items-center justify-center p-4">
+        <div className="max-w-sm rounded-lg border border-paper-300 bg-white p-6 text-center shadow-room space-y-3">
+          <p className="text-sm font-semibold text-ink-900">3D View Unavailable on This Device</p>
+          <p className="text-xs text-ink-500 leading-relaxed">{webglError}</p>
+          {onFallbackTo2D && (
+            <button
+              type="button"
+              onClick={onFallbackTo2D}
+              className="inline-flex items-center justify-center rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 transition-colors"
+            >
+              Switch to 2D Floor Plan
+            </button>
+          )}
+        </div>
       </div>
     );
   }

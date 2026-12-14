@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { RoomMessageModel, RoomModel, connectDB } from '@vo/db';
 import { sendChatMessageSchema } from '@vo/shared';
 import { resolveAuthClaims } from '@/lib/auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { publishCompanyEvent } from '@/lib/redisClient';
 import { getCompanyPresence } from '@/lib/realtimeState';
 import { serializeRoomMessage } from '@/lib/serializers';
@@ -14,6 +15,14 @@ export async function POST(request: NextRequest) {
   try {
     const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
     if (!claims) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+
+    const rl = await checkRateLimit({
+      bucket: 'room-chat',
+      identifier: claims.membershipId,
+      limit: 40,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
     const parsed = sendChatMessageSchema.safeParse(body);
     if (!parsed.success) {
@@ -112,6 +121,14 @@ export async function DELETE(request: NextRequest) {
   try {
     const [claims, body] = await Promise.all([resolveAuthClaims(), request.json()]);
     if (!claims) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+
+    const rl = await checkRateLimit({
+      bucket: 'room-chat',
+      identifier: claims.membershipId,
+      limit: 40,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
     const parsed = deleteSchema.safeParse(body);
     if (!parsed.success) {

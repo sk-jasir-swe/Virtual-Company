@@ -29,8 +29,17 @@ const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
 function getAccessSecret(): Uint8Array {
   ensureRootEnvLoaded();
+  const configured = process.env.JWT_ACCESS_SECRET?.trim();
+  if (process.env.NODE_ENV === 'production') {
+    if (!configured || configured.length < 32) {
+      throw new Error(
+        'JWT_ACCESS_SECRET must be configured (at least 32 characters) in production.',
+      );
+    }
+    return new TextEncoder().encode(configured);
+  }
   return new TextEncoder().encode(
-    process.env.JWT_ACCESS_SECRET ?? 'dev-only-access-secret-change-in-production-32chars',
+    configured || 'dev-only-access-secret-change-in-production-32chars',
   );
 }
 

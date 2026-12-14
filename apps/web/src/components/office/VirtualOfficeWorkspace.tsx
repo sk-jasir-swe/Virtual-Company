@@ -30,12 +30,15 @@ import {
   Mic,
   MicOff,
   Plus,
+  RefreshCw,
   Search,
   Shield,
   Sparkles,
   Trees,
   User,
   Users,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   Wrench,
@@ -81,6 +84,7 @@ import {
   playRoomChime,
   playSeatChangeSound,
   RoomAmbienceEngine,
+  setUiSoundsMuted,
 } from '@/lib/soundEffects';
 import {
   clearAllWorkspaceClientCaches,
@@ -185,6 +189,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
     null,
   );
   const [joinMutedByDefault, setJoinMutedByDefault] = useState(false);
+  const [uiSoundsMutedState, setUiSoundsMutedState] = useState(false);
+  const [pttActive, setPttActive] = useState(false);
+  const [browserOffline, setBrowserOffline] = useState(false);
+  const [streamDisconnectedLong, setStreamDisconnectedLong] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
   const [profileVisited, setProfileVisited] = useState(false);
@@ -205,6 +213,8 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const joinMutedRef = useRef(false);
   joinMutedRef.current = joinMutedByDefault;
+  const pttActiveRef = useRef(false);
+  const modalBlockingPttRef = useRef(false);
   const desktopInspectorOpenRef = useRef(true);
   desktopInspectorOpenRef.current = desktopInspectorOpen;
   const mobileInspectorOpenRef = useRef(false);
@@ -307,6 +317,20 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   attendanceSettingsRef.current = attendanceSettings;
   const clockInPromptDismissedRef = useRef(false);
   clockInPromptDismissedRef.current = clockInPromptDismissed;
+  modalBlockingPttRef.current = Boolean(
+    commandPaletteOpen ||
+      profileOpen ||
+      createRoomOpen ||
+      attendanceOpen ||
+      dmOpen ||
+      announcementsOpen ||
+      standupOpen ||
+      scheduleOpen ||
+      tourOpen ||
+      shortcutsOpen ||
+      signOutConfirmOpen ||
+      pendingNavLeave,
+  );
 
   const upsertAttendanceRecordLocal = useCallback((record: AttendanceRecordDTO) => {
     setAttendanceRecent((prev) => {
@@ -461,6 +485,12 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       if (savedMuted === 'true' || savedMuted === 'false') {
         setJoinMutedByDefault(savedMuted === 'true');
       }
+      const savedSfxMuted = window.localStorage.getItem('ra:prefs:uiSoundsMuted');
+      if (savedSfxMuted === 'true' || savedSfxMuted === 'false') {
+        const mutedVal = savedSfxMuted === 'true';
+        setUiSoundsMutedState(mutedVal);
+        setUiSoundsMuted(mutedVal);
+      }
       const dismissed =
         window.localStorage.getItem(`ra:prefs:onboardingDismissed:${companySlug}`) === 'true';
       setOnboardingDismissed(dismissed);
@@ -486,10 +516,49 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       window.localStorage.setItem('ra:prefs:inspectorOpen', String(desktopInspectorOpen));
       window.localStorage.setItem('ra:prefs:ambienceEnabled', String(ambienceEnabled));
       window.localStorage.setItem('ra:prefs:joinMuted', String(joinMutedByDefault));
+      window.localStorage.setItem('ra:prefs:uiSoundsMuted', String(uiSoundsMutedState));
+      setUiSoundsMuted(uiSoundsMutedState);
     } catch {
       // ignore
     }
-  }, [prefsHydrated, floorDimension, desktopInspectorOpen, ambienceEnabled, joinMutedByDefault]);
+  }, [
+    prefsHydrated,
+    floorDimension,
+    desktopInspectorOpen,
+    ambienceEnabled,
+    joinMutedByDefault,
+    uiSoundsMutedState,
+  ]);
+
+  // Monitor browser online/offline state and auto-resync when connectivity returns
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setBrowserOffline(!navigator.onLine);
+    const onOffline = () => setBrowserOffline(true);
+    const onOnline = () => {
+      setBrowserOffline(false);
+      setStreamDisconnectedLong(false);
+      setRetrySeed((n) => n + 1);
+      void loadAttendance();
+      void loadWorkspaceExtras();
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [loadAttendance, loadWorkspaceExtras]);
+
+  // Show a gentle reconnecting banner if the SSE stream stays disconnected for >4s
+  useEffect(() => {
+    if (store.socketConnected || loading) {
+      setStreamDisconnectedLong(false);
+      return;
+    }
+    const id = setTimeout(() => setStreamDisconnectedLong(true), 4000);
+    return () => clearTimeout(id);
+  }, [store.socketConnected, loading]);
 
   // Close header dropdowns on outside click or Escape
   useEffect(() => {
@@ -1805,6 +1874,18 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   }, [sendPresencePatch]);
 
   useEffect(() => {
+    function releasePushToTalk() {
+      if (!pttActiveRef.current) return;
+      pttActiveRef.current = false;
+      setPttActive(false);
+      const s = useOfficeStore.getState();
+      if (!s.activeRoomId) return;
+      s.setMuted(true);
+      s.patchSelfPresence({ isMuted: true, isSpeaking: false });
+      void audioRef.current?.setMuted(true);
+      void sendPresencePatch({ isMuted: true });
+    }
+
     function onKeyDown(e: KeyboardEvent) {
       // Global Cmd+K / Ctrl+K Command Palette
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1817,9 +1898,47 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         setMobileInspectorOpen(false);
         return;
       }
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      // Push-to-Talk: hold Space while muted inside a room (never hijack focused buttons/links)
+      if (
+        e.code === 'Space' &&
+        !e.repeat &&
+        tag !== 'BUTTON' &&
+        tag !== 'A' &&
+        !modalBlockingPttRef.current
+      ) {
+        const s = useOfficeStore.getState();
+        if (s.activeRoomId && s.isMuted && !pttActiveRef.current) {
+          e.preventDefault();
+          pttActiveRef.current = true;
+          setPttActive(true);
+          s.setMuted(false);
+          s.patchSelfPresence({ isMuted: false });
+          void audioRef.current?.setMuted(false).then((ok) => {
+            if (ok === false) {
+              pttActiveRef.current = false;
+              setPttActive(false);
+              const cur = useOfficeStore.getState();
+              cur.setMuted(true);
+              cur.patchSelfPresence({ isMuted: true, isSpeaking: false });
+            }
+          });
+          void sendPresencePatch({ isMuted: false });
+          return;
+        }
+      }
+
       if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((o) => !o);
@@ -1829,9 +1948,23 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         toggleDeafen();
       }
     }
+
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code === 'Space' && pttActiveRef.current) {
+        e.preventDefault();
+        releasePushToTalk();
+      }
+    }
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleMute, toggleDeafen]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releasePushToTalk);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releasePushToTalk);
+    };
+  }, [toggleMute, toggleDeafen, sendPresencePatch]);
 
   // Focus / Pomodoro countdown tick (auto-updates status message & completes cleanly)
   useEffect(() => {
@@ -3005,6 +3138,32 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={() => setUiSoundsMutedState((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-ink-800 hover:bg-paper-100"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      {uiSoundsMutedState ? (
+                        <VolumeX className="h-4 w-4 text-ink-500 shrink-0" />
+                      ) : (
+                        <Volume2 className="h-4 w-4 text-studio-emerald shrink-0" />
+                      )}
+                      <span>Knock &amp; UI Sounds</span>
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[10.5px] font-medium px-1.5 py-0.5 rounded',
+                        !uiSoundsMutedState
+                          ? 'bg-[#ECF6F0] text-studio-emerald'
+                          : 'bg-paper-100 text-ink-500',
+                      )}
+                    >
+                      {uiSoundsMutedState ? 'Off' : 'On'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => {
                       setAccountMenuOpen(false);
                       setShortcutsOpen(true);
@@ -3237,6 +3396,37 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         </div>
       )}
 
+      {/* Visible Offline / Reconnecting Banner (works across all screen sizes) */}
+      {(browserOffline || streamDisconnectedLong) && (
+        <div
+          role="status"
+          className={cn(
+            'shrink-0 border-b px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs z-20',
+            browserOffline
+              ? 'bg-[#FBEFED] border-[#E5B8B3] text-studio-brick'
+              : 'bg-[#FDF5E8] border-[#E8D0AC] text-[#7D4B09]',
+          )}
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            {browserOffline
+              ? 'You appear to be offline. Waiting for internet connection to resync your office...'
+              : 'Live connection interrupted — reconnecting to your virtual office...'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStreamDisconnectedLong(false);
+              setRetrySeed((n) => n + 1);
+            }}
+            className="inline-flex items-center gap-1 rounded border border-current/30 bg-white/80 px-2 py-0.5 text-[11px] font-semibold hover:bg-white"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Reconnect
+          </button>
+        </div>
+      )}
+
       {/* Pinned Company Notice Banner */}
       {(() => {
         const pinned = announcements.find((a) => a.pinned && a.id !== dismissedBannerId);
@@ -3341,6 +3531,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                   }}
                   onKnockRoom={(id, note) => void sendKnock(id, note)}
                   onRestrictedRoomClick={handleRestrictedRoomClick}
+                  onFallbackTo2D={() => setFloorDimension('2d')}
                   onCancelKnock={() => {
                     if (store.outgoingKnock) {
                       void handleCancelKnock(
@@ -3439,6 +3630,14 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           </div>
         )}
       </div>
+
+      {/* Push-to-Talk Active Pill */}
+      {pttActive && currentRoom && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[#58C48B] bg-ink-900 px-3.5 py-1.5 text-xs font-medium text-paper-50 shadow-dock inline-flex items-center gap-2 pointer-events-none">
+          <Mic className="h-3.5 w-3.5 text-[#58C48B] animate-pulse" />
+          <span>Push-to-Talk Live · Release Space to mute</span>
+        </div>
+      )}
 
       {/* Bottom Persistent Audio & Presence Dock */}
       <AudioPresenceDock

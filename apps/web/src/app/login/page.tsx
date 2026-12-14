@@ -222,8 +222,16 @@ export default function LoginPage() {
         )}
       </div>
 
-      <footer className="text-center text-xs text-ink-400 py-4">
-        Live voice only · Zero call recording
+      <footer className="text-center text-xs text-ink-400 py-4 space-x-2">
+        <span>Live voice only · Zero call recording</span>
+        <span>·</span>
+        <Link href="/privacy" className="hover:text-ink-700 underline underline-offset-2">
+          Privacy
+        </Link>
+        <span>·</span>
+        <Link href="/terms" className="hover:text-ink-700 underline underline-offset-2">
+          Terms
+        </Link>
       </footer>
     </div>
   );

@@ -16,6 +16,7 @@ import {
 } from '@vo/shared';
 import { resolveLoadedRoomAccess } from '@/lib/accessEvaluator';
 import { resolveAuthClaims } from '@/lib/auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { publishCompanyEvent } from '@/lib/redisClient';
 import {
   createPendingKnock,
@@ -33,6 +34,14 @@ export async function POST(request: NextRequest) {
     if (!claims) {
       return NextResponse.json<KnockActionResult>({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
+
+    const rl = await checkRateLimit({
+      bucket: 'room-knock',
+      identifier: claims.membershipId,
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
     const parsed = knockRequestSchema.safeParse(body);
     if (!parsed.success) {

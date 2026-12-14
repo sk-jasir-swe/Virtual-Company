@@ -1,6 +1,15 @@
 import type { RoomType } from '@vo/shared';
 
 let audioCtx: AudioContext | null = null;
+let uiSoundsMuted = false;
+
+export function setUiSoundsMuted(muted: boolean): void {
+  uiSoundsMuted = muted;
+}
+
+export function isUiSoundsMuted(): boolean {
+  return uiSoundsMuted;
+}
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -21,6 +30,7 @@ function getCtx(): AudioContext | null {
  * Subtle, tactile wooden double-knock synthesized via Web Audio API.
  */
 export function playDoorKnockSound(): void {
+  if (uiSoundsMuted) return;
   const ctx = getCtx();
   if (!ctx) return;
 
@@ -58,6 +68,7 @@ export function playDoorKnockSound(): void {
  * Quiet, warm acoustic cue when entering a room or having a knock accepted.
  */
 export function playRoomChime(variant: 'enter' | 'accept' = 'enter'): void {
+  if (uiSoundsMuted) return;
   const ctx = getCtx();
   if (!ctx) return;
 
@@ -84,6 +95,7 @@ export function playRoomChime(variant: 'enter' | 'accept' = 'enter'): void {
  * Tactile, restrained physical room-entry cue calibrated to the room architecture.
  */
 export function playDoorStepSound(roomType: RoomType): void {
+  if (uiSoundsMuted) return;
   const ctx = getCtx();
   if (!ctx) return;
 
@@ -133,6 +145,7 @@ export function playDoorStepSound(roomType: RoomType): void {
  * Delicate soft tick when gliding to a different chair inside a room.
  */
 export function playSeatChangeSound(): void {
+  if (uiSoundsMuted) return;
   const ctx = getCtx();
   if (!ctx) return;
 

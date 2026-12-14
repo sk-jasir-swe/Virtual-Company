@@ -17,6 +17,8 @@ import {
   KeyRound,
   Plug,
   Plus,
+  RefreshCw,
+  Search,
   Settings,
   Shield,
   Trash2,
@@ -213,6 +215,15 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   const [inviteTitle, setInviteTitle] = useState('Team Member');
   const [lastInviteUrl, setLastInviteUrl] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
+
+  // Employee & Room Table Filters
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberRoleFilter, setMemberRoleFilter] = useState('');
+  const [memberDeptFilter, setMemberDeptFilter] = useState('');
+  const [memberStatusFilter, setMemberStatusFilter] = useState<'' | 'ACTIVE' | 'SUSPENDED'>('');
+  const [roomSearch, setRoomSearch] = useState('');
+  const [roomAccessFilter, setRoomAccessFilter] = useState<'' | RoomAccessType>('');
 
   // Room Form State
   const [roomName, setRoomName] = useState('');
@@ -377,6 +388,41 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
     [permissions],
   );
 
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return members.filter((m) => {
+      if (memberRoleFilter && m.roleId !== memberRoleFilter) return false;
+      if (memberDeptFilter === '__none__' && m.departmentId) return false;
+      if (memberDeptFilter && memberDeptFilter !== '__none__' && m.departmentId !== memberDeptFilter) {
+        return false;
+      }
+      if (memberStatusFilter && m.statusState !== memberStatusFilter) return false;
+      if (!q) return true;
+      return (
+        m.user.fullName.toLowerCase().includes(q) ||
+        m.user.email.toLowerCase().includes(q) ||
+        m.jobTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [members, memberSearch, memberRoleFilter, memberDeptFilter, memberStatusFilter]);
+
+  const filteredRooms = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase();
+    return rooms.filter((r) => {
+      if (roomAccessFilter && r.defaultAccess !== roomAccessFilter) return false;
+      if (!q) return true;
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.layout.roomCode.toLowerCase().includes(q) ||
+        r.type.toLowerCase().includes(q)
+      );
+    });
+  }, [rooms, roomSearch, roomAccessFilter]);
+
+  const hasMemberFilters = Boolean(
+    memberSearch.trim() || memberRoleFilter || memberDeptFilter || memberStatusFilter,
+  );
+
   // Handlers (optimistic & direct state updates — zero redundant 4-endpoint reloads)
   async function handleInvite(e: FormEvent) {
     e.preventDefault();
@@ -408,6 +454,41 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
       flash('ok', `Invitation created for ${created.email}`);
     } finally {
       setBusyForm(null);
+    }
+  }
+
+  async function handleResendInvite(invId: string, email: string) {
+    if (resendingInviteId) return;
+    setResendingInviteId(invId);
+    try {
+      const res = await fetch(`/api/admin/invitations/${invId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        flash('err', data.error ?? 'Failed to resend invitation');
+        return;
+      }
+      const updated = data.invitation as InvitationDTO | undefined;
+      if (updated?.inviteUrl) {
+        setLastInviteUrl(updated.inviteUrl);
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(updated.inviteUrl).catch(() => {});
+          setCopiedInvite(true);
+          setTimeout(() => setCopiedInvite(false), 2500);
+        }
+      }
+      if (updated) {
+        setInvitations((prev) => prev.map((item) => (item.id === invId ? updated : item)));
+      }
+      flash(
+        'ok',
+        data.emailDelivered
+          ? `Fresh invitation emailed to ${email} and link copied`
+          : `Fresh invite link generated & copied for ${email}`,
+      );
+    } catch {
+      flash('err', 'Network error resending invitation');
+    } finally {
+      setResendingInviteId(null);
     }
   }
 
@@ -1044,34 +1125,129 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   </div>
                   <div className="divide-y divide-paper-200">
                     {invitations.map((inv) => (
-                      <div key={inv.id} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                      <div
+                        key={inv.id}
+                        className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
                         <div>
                           <span className="font-medium text-ink-900">{inv.email}</span>
                           <span className="ml-2 text-ink-400">({inv.jobTitle})</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPendingConfirm({
-                              title: `Revoke invitation for ${inv.email}?`,
-                              description:
-                                'Their invite link will immediately stop working. You can send a new invite anytime.',
-                              confirmLabel: 'Revoke invite',
-                              onConfirm: () => handleRevokeInvite(inv.id),
-                            })
-                          }
-                          className="text-studio-brick hover:underline text-xs font-medium px-2 py-1"
-                        >
-                          Revoke
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={resendingInviteId === inv.id}
+                            onClick={() => void handleResendInvite(inv.id, inv.email)}
+                            className="inline-flex items-center gap-1 rounded border border-paper-300 bg-paper-50 px-2.5 py-1 text-xs font-medium text-ink-700 hover:bg-paper-200 disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={cn(
+                                'h-3 w-3',
+                                resendingInviteId === inv.id && 'animate-spin',
+                              )}
+                            />
+                            {resendingInviteId === inv.id ? 'Generating...' : 'Resend & Copy Link'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: `Revoke invitation for ${inv.email}?`,
+                                description:
+                                  'Their invite link will immediately stop working. You can send a new invite anytime.',
+                                confirmLabel: 'Revoke invite',
+                                onConfirm: () => handleRevokeInvite(inv.id),
+                              })
+                            }
+                            className="text-studio-brick hover:underline text-xs font-medium px-2 py-1"
+                          >
+                            Revoke
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Employee Table */}
-              <div className="rounded-lg border border-paper-300 bg-white overflow-x-auto">
+              {/* Employee Search & Filter Bar */}
+              <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-paper-200 bg-paper-50/70 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                    <div className="relative flex-1 min-w-[180px] max-w-xs">
+                      <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        placeholder="Search name, email, or title..."
+                        className="w-full rounded-md border border-paper-300 bg-white pl-8 pr-2.5 py-1.5 text-xs text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      value={memberRoleFilter}
+                      onChange={(e) => setMemberRoleFilter(e.target.value)}
+                      aria-label="Filter employees by role"
+                      className="rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-800"
+                    >
+                      <option value="">All Roles</option>
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={memberDeptFilter}
+                      onChange={(e) => setMemberDeptFilter(e.target.value)}
+                      aria-label="Filter employees by department"
+                      className="rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-800"
+                    >
+                      <option value="">All Departments</option>
+                      <option value="__none__">No Department</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={memberStatusFilter}
+                      onChange={(e) =>
+                        setMemberStatusFilter(e.target.value as '' | 'ACTIVE' | 'SUSPENDED')
+                      }
+                      aria-label="Filter employees by status"
+                      className="rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-800"
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="SUSPENDED">Suspended</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-ink-500">
+                    <span className="font-mono text-[11px]">
+                      {filteredMembers.length} of {members.length}
+                    </span>
+                    {hasMemberFilters && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMemberSearch('');
+                          setMemberRoleFilter('');
+                          setMemberDeptFilter('');
+                          setMemberStatusFilter('');
+                        }}
+                        className="text-studio-emerald font-medium hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Employee Table */}
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-paper-200 bg-paper-50 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-400">
@@ -1083,7 +1259,14 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-200 text-xs">
-                    {members.map((m) => (
+                    {filteredMembers.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-xs text-ink-400">
+                          No employees match your current filters.
+                        </td>
+                      </tr>
+                    ) : (
+                    filteredMembers.map((m) => (
                       <tr key={m.id}>
                         <td className="sticky-col bg-white px-3 sm:px-4 py-3 whitespace-nowrap">
                           <div className="flex items-center gap-2.5">
@@ -1168,9 +1351,11 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    ))
+                    )}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}
@@ -1279,7 +1464,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-ink-700 mb-1">
-                      MongoDB Chat Retention (days)
+                      Chat History Retention (days)
                     </label>
                     <input
                       type="number"
@@ -1348,7 +1533,39 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                 </div>
               </form>
 
-              <div className="rounded-lg border border-paper-300 bg-white overflow-x-auto">
+              <div className="rounded-lg border border-paper-300 bg-white overflow-hidden">
+                <div className="px-4 py-3 border-b border-paper-200 bg-paper-50/70 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                    <div className="relative flex-1 min-w-[180px] max-w-xs">
+                      <Search className="h-3.5 w-3.5 text-ink-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={roomSearch}
+                        onChange={(e) => setRoomSearch(e.target.value)}
+                        placeholder="Search rooms by name, code, or type..."
+                        className="w-full rounded-md border border-paper-300 bg-white pl-8 pr-2.5 py-1.5 text-xs text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      value={roomAccessFilter}
+                      onChange={(e) => setRoomAccessFilter(e.target.value as '' | RoomAccessType)}
+                      aria-label="Filter rooms by access level"
+                      className="rounded-md border border-paper-300 bg-white px-2.5 py-1.5 text-xs text-ink-800"
+                    >
+                      <option value="">All Access Rules</option>
+                      {ACCESS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="font-mono text-[11px] text-ink-500">
+                    {filteredRooms.length} of {rooms.length} rooms
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-paper-200 bg-paper-50 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-400">
@@ -1362,7 +1579,14 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-200">
-                    {rooms.map((r) => (
+                    {filteredRooms.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-xs text-ink-400">
+                          No rooms match your filter.
+                        </td>
+                      </tr>
+                    ) : (
+                    filteredRooms.map((r) => (
                       <tr key={r.id}>
                         <td className="px-4 py-2.5 font-mono text-[11px] text-ink-400">
                           {r.layout.roomCode}
@@ -1431,9 +1655,11 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    ))
+                    )}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}

@@ -10,6 +10,7 @@ import {
 import { inviteEmployeeSchema } from '@vo/shared';
 import { getAuthContext, requirePermissionOr403 } from '@/lib/auth';
 import { sendInvitationEmail } from '@/lib/email';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import { serializeInvitation } from '@/lib/serializers';
 
 export async function GET() {
@@ -36,6 +37,14 @@ export async function POST(request: NextRequest) {
 
     const forbidden = requirePermissionOr403(auth, 'manageEmployees');
     if (forbidden) return forbidden;
+
+    const rl = await checkRateLimit({
+      bucket: 'admin-invite',
+      identifier: auth.company._id.toString(),
+      limit: 30,
+      windowSeconds: 900,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
 
     const body = await request.json();
     const parsed = inviteEmployeeSchema.safeParse(body);

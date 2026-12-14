@@ -11,6 +11,7 @@ interface KeyboardShortcutsModalProps {
 const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['⌘', 'K'], label: 'Open Quick Command Palette (or Ctrl + K)' },
   { keys: ['M'], label: 'Mute or unmute your microphone' },
+  { keys: ['Hold', 'Space'], label: 'Push-to-Talk while muted inside a room' },
   { keys: ['D'], label: 'Turn incoming room audio off or on' },
   { keys: ['?'], label: 'Show or hide this keyboard shortcuts guide' },
   { keys: ['Esc'], label: 'Close open menus, popovers, or dialogs' },

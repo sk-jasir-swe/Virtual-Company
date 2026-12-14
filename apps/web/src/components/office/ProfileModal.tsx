@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { User, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LogOut, ShieldCheck, User, X } from 'lucide-react';
 import type {
   HumanAvatarConfig,
   HumanFacialHair,
@@ -31,12 +31,24 @@ interface ProfileModalProps {
 }
 
 export function ProfileModal({ open, membership, rooms, onClose, onSaved }: ProfileModalProps) {
-  const [tab, setTab] = useState<'profile' | 'avatar3d'>('profile');
+  const [tab, setTab] = useState<'profile' | 'avatar3d' | 'security'>('profile');
   const [fullName, setFullName] = useState(membership.user.fullName);
   const [jobTitle, setJobTitle] = useState(membership.jobTitle);
   const [bio, setBio] = useState(membership.bio ?? '');
   const [avatarUrl, setAvatarUrl] = useState(membership.user.avatarUrl ?? '');
   const [defaultRoomId, setDefaultRoomId] = useState(membership.defaultRoomId ?? '');
+
+  // Security tab state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [revokeOthersOnChange, setRevokeOthersOnChange] = useState(true);
+  const [securityBusy, setSecurityBusy] = useState<null | 'password' | 'sessions'>(null);
+  const [securityFeedback, setSecurityFeedback] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   const [avatarConfig, setAvatarConfig] = useState<HumanAvatarConfig>(() =>
     resolveHumanAvatarConfig({
@@ -54,6 +66,67 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
   useEscapeKey(open, onClose);
 
   if (!open) return null;
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setSecurityFeedback(null);
+    if (newPassword !== confirmNewPassword) {
+      setSecurityFeedback({ tone: 'err', text: 'New passwords do not match.' });
+      return;
+    }
+    setSecurityBusy('password');
+    try {
+      const res = await fetch('/api/profile/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          revokeOtherSessions: revokeOthersOnChange,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSecurityFeedback({ tone: 'err', text: data.error ?? 'Could not update password.' });
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSecurityFeedback({
+        tone: 'ok',
+        text: data.message ?? 'Password updated successfully.',
+      });
+    } catch {
+      setSecurityFeedback({ tone: 'err', text: 'Network error updating password.' });
+    } finally {
+      setSecurityBusy(null);
+    }
+  }
+
+  async function handleSignOutOtherDevices() {
+    setSecurityFeedback(null);
+    setSecurityBusy('sessions');
+    try {
+      const res = await fetch('/api/profile/password', { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        setSecurityFeedback({
+          tone: 'err',
+          text: data.error ?? 'Could not sign out other devices.',
+        });
+        return;
+      }
+      setSecurityFeedback({
+        tone: 'ok',
+        text: data.message ?? 'Signed out all other devices.',
+      });
+    } catch {
+      setSecurityFeedback({ tone: 'err', text: 'Network error revoking sessions.' });
+    } finally {
+      setSecurityBusy(null);
+    }
+  }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -117,7 +190,7 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
         </div>
 
         {/* Sub-tabs */}
-        <div className="px-5 pt-3 border-b border-paper-200 flex items-center gap-2 bg-white">
+        <div className="px-5 pt-3 border-b border-paper-200 flex items-center gap-4 bg-white">
           <button
             type="button"
             onClick={() => setTab('profile')}
@@ -143,8 +216,142 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
             <User className="h-3.5 w-3.5" />
             3D Human Look
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('security');
+              setSecurityFeedback(null);
+            }}
+            className={cn(
+              'pb-2.5 px-1 text-xs font-medium border-b-2 transition-colors inline-flex items-center gap-1.5',
+              tab === 'security'
+                ? 'border-ink-900 text-ink-900'
+                : 'border-transparent text-ink-500 hover:text-ink-900',
+            )}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Security
+          </button>
         </div>
 
+        {tab === 'security' ? (
+          <div className="p-4 sm:p-5 space-y-5 flex-1 overflow-y-auto">
+            {securityFeedback && (
+              <div
+                role="alert"
+                className={cn(
+                  'rounded-md border px-3 py-2 text-xs',
+                  securityFeedback.tone === 'ok'
+                    ? 'border-[#C1DFCE] bg-[#ECF6F0] text-studio-emerald'
+                    : 'border-[#E5B8B3] bg-[#FBEFED] text-studio-brick',
+                )}
+              >
+                {securityFeedback.text}
+              </div>
+            )}
+
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-ink-900">Change Password</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] text-ink-500 hover:text-ink-900"
+                >
+                  {showPasswords ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {showPasswords ? 'Hide' : 'Show'}
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Current Password
+                </label>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink-700 mb-1">
+                    New Password <span className="text-ink-400 font-normal">(min 8 chars)</span>
+                  </label>
+                  <input
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-700 mb-1">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    className="w-full rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-900 focus:border-ink-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-ink-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={revokeOthersOnChange}
+                  onChange={(e) => setRevokeOthersOnChange(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-ink-900 rounded"
+                />
+                Sign out all other browsers &amp; devices after password update
+              </label>
+
+              <button
+                type="submit"
+                disabled={securityBusy !== null}
+                className="rounded-md bg-ink-900 px-4 py-2 text-xs font-medium text-paper-50 hover:bg-ink-700 disabled:opacity-50"
+              >
+                {securityBusy === 'password' ? 'Updating password...' : 'Update Password'}
+              </button>
+            </form>
+
+            <div className="pt-4 border-t border-paper-200 space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="h-4 w-4 text-studio-emerald shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-xs font-semibold text-ink-900">Active Sessions</h3>
+                  <p className="text-[11px] text-ink-500 leading-relaxed mt-0.5">
+                    Lost a laptop or signed in on a shared device? Revoke all other active sessions
+                    immediately while staying logged in here.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={securityBusy !== null}
+                onClick={() => void handleSignOutOtherDevices()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5B8B3] bg-[#FBEFED] px-3 py-1.5 text-xs font-medium text-studio-brick hover:bg-[#F7E0DC] disabled:opacity-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {securityBusy === 'sessions'
+                  ? 'Signing out devices...'
+                  : 'Sign out all other devices'}
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSave} className="p-4 sm:p-5 space-y-3.5 flex-1 overflow-y-auto">
           {error && (
             <div className="rounded border border-[#E5B8B3] bg-[#FBEFED] px-3 py-2 text-xs text-studio-brick">
@@ -453,6 +660,7 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
