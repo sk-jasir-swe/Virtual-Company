@@ -389,9 +389,19 @@ export function buildRoom3D(
   // 4. INTERACTIVE REAL SEATS (CHAIRS + HOVER FLOOR HALOS + CLICK HITBOXES)
   // =========================================================================
   const seatHandles: SeatVisualHandle[] = [];
+  // Skip per-chair shadow casting in high-density rooms (36–100 seats) to keep 60fps smooth on laptops & mobile
+  const disableChairShadows =
+    plan.seats.length > 36 || (!isInterior && plan.seats.length > 24);
 
   for (const seat of plan.seats) {
     const chair = createOfficeChair(seat.kind, seat.seatHeight);
+    if (disableChairShadows) {
+      chair.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = false;
+        }
+      });
+    }
     chair.position.set(seat.x, 0, seat.z);
     chair.rotation.y = seat.rotationY;
     group.add(chair);

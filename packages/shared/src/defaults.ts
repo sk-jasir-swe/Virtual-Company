@@ -244,6 +244,8 @@ export interface DefaultRoomTemplate {
   }>;
 }
 
+export const MAX_ROOM_SEATS = 100;
+
 export function getDefaultSeatCountForRoomType(type: RoomType): number {
   switch (type) {
     case 'CABIN':

@@ -178,12 +178,13 @@ export function OfficeRoom3D({
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
+    const roomSpan = Math.max(plan.width, plan.depth);
     const initialAspect = viewW / Math.max(1, viewH);
     const camera = new THREE.PerspectiveCamera(
       initialAspect < 0.9 ? 54 : 46,
       initialAspect,
       0.1,
-      140,
+      Math.max(140, roomSpan * 8),
     );
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -192,9 +193,7 @@ export function OfficeRoom3D({
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minPolarAngle = 0.25;
     controls.minDistance = 2.0;
-    controls.maxDistance = Math.max(plan.width, plan.depth) * 1.9;
-
-    const roomSpan = Math.max(plan.width, plan.depth);
+    controls.maxDistance = roomSpan * 2.1;
 
     // Exterior city skyline visible through daylight windows & veranda terrace
     const backdrop = buildExteriorCityBackdrop(Math.max(26, roomSpan * 1.6));

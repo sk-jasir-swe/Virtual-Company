@@ -214,12 +214,13 @@ export function OfficeFloor3D({
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
+    const buildingSpan = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth);
     const initialAspect = viewW / Math.max(1, viewH);
     const camera = new THREE.PerspectiveCamera(
       initialAspect < 0.9 ? 48 : 40,
       initialAspect,
       0.2,
-      220,
+      Math.max(240, buildingSpan * 6),
     );
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -228,7 +229,7 @@ export function OfficeFloor3D({
     controls.maxPolarAngle = Math.PI * 0.44;
     controls.minPolarAngle = 0.28;
     controls.minDistance = 8;
-    controls.maxDistance = Math.max(floorLayout.buildingWidth, floorLayout.buildingDepth) * 3.6;
+    controls.maxDistance = buildingSpan * 3.6;
 
     // Exterior city backdrop framing the North/East/West skyline (south camera sightline kept open)
     const city = buildExteriorCityBackdrop(
@@ -322,7 +323,7 @@ export function OfficeFloor3D({
     sun.shadow.camera.top = extent;
     sun.shadow.camera.bottom = -extent;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 75;
+    sun.shadow.camera.far = Math.max(75, buildingSpan * 2.2);
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
@@ -330,10 +331,13 @@ export function OfficeFloor3D({
     fill.position.set(-14, 14, 18);
     scene.add(fill);
 
+    const floorFogNear = Math.max(58, buildingSpan * 1.5);
+    const floorFogFar = Math.max(175, buildingSpan * 4.5);
+
     const applyLighting = (mood: 'daylight' | 'evening') => {
       if (mood === 'evening') {
         scene.background = new THREE.Color('#19202C');
-        scene.fog = new THREE.Fog('#19202C', 58, 175);
+        scene.fog = new THREE.Fog('#19202C', floorFogNear, floorFogFar);
         hemi.intensity = 0.55;
         hemi.color.set('#89A4CC');
         sun.intensity = 0.72;
@@ -341,7 +345,7 @@ export function OfficeFloor3D({
         renderer.toneMappingExposure = 1.02;
       } else {
         scene.background = new THREE.Color('#E3E6EC');
-        scene.fog = new THREE.Fog('#E3E6EC', 68, 195);
+        scene.fog = new THREE.Fog('#E3E6EC', floorFogNear + 10, floorFogFar + 20);
         hemi.intensity = 0.92;
         hemi.color.set('#F9FBFF');
         sun.intensity = 1.45;

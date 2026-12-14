@@ -373,10 +373,12 @@ export function RoomInteriorView({
             </span>
           </div>
 
-          {/* 400:260 Proportional Room Floor Canvas — guarantees pixel-exact furniture/seat alignment */}
+          {/* Proportional Room Floor Canvas — guarantees pixel-exact furniture/seat alignment (1–100 seats) */}
+          <div className="overflow-x-auto">
           <div
             className={cn(
               'relative w-full aspect-[400/260] sm:min-h-[340px] overflow-visible',
+              seatCount > 40 && 'min-w-[680px]',
               theme.floorClass,
             )}
           >
@@ -391,6 +393,7 @@ export function RoomInteriorView({
             {assignment.seats.map((seat) => {
               const occupant = assignment.occupantBySeatId[seat.id];
               if (occupant) return null;
+              const isMegaRoom = seatCount > 40;
               const isDenseRoom = seatCount > 16;
 
               return (
@@ -409,13 +412,13 @@ export function RoomInteriorView({
                   title={`Move to ${seat.label}`}
                   className={cn(
                     'group/seat absolute -translate-x-1/2 -translate-y-1/2 z-10 rounded-full flex items-center justify-center focus:outline-none',
-                    isDenseRoom ? 'h-8 w-8' : 'h-11 w-11',
+                    isMegaRoom ? 'h-6 w-6' : isDenseRoom ? 'h-8 w-8' : 'h-11 w-11',
                   )}
                 >
                   <span
                     className={cn(
                       'rounded-full border border-dashed border-ink-700/0 group-hover/seat:border-ink-900/55 group-hover/seat:bg-white/60 transition-all duration-150',
-                      isDenseRoom ? 'h-6 w-6' : 'h-8 w-8',
+                      isMegaRoom ? 'h-5 w-5' : isDenseRoom ? 'h-6 w-6' : 'h-8 w-8',
                     )}
                   />
                   <span className="pointer-events-none absolute -bottom-5 whitespace-nowrap rounded bg-ink-900 px-1.5 py-0.5 font-mono text-[9px] text-paper-50 opacity-0 group-hover/seat:opacity-100 transition-opacity shadow-sm z-30">
@@ -553,6 +556,7 @@ export function RoomInteriorView({
                 {room.type === 'CABIN' ? 'Cabin Door · Corridor' : 'Corridor Doorway'}
               </span>
             </div>
+          </div>
           </div>
 
           {/* Bottom Wall Footer Strip */}

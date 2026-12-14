@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   getDefaultSeatCountForRoomType,
+  MAX_ROOM_SEATS,
   type CompanyDTO,
   type DepartmentDTO,
   type EmployeeStatus,
@@ -636,7 +637,7 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
   }
 
   async function handleUpdateRoomSeats(roomId: string, seatCount: number) {
-    const clamped = Math.min(40, Math.max(1, Math.round(seatCount)));
+    const clamped = Math.min(MAX_ROOM_SEATS, Math.max(1, Math.round(seatCount)));
     const prevRooms = rooms;
     setRooms((prev) =>
       prev.map((r) =>
@@ -1477,16 +1478,19 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                   <div>
                     <label className="block text-[11px] font-medium text-ink-700 mb-1 flex items-center gap-1">
                       <Armchair className="h-3 w-3 text-studio-emerald" />
-                      Seats in Room (3D Chairs)
+                      Seats in Room (1–{MAX_ROOM_SEATS})
                     </label>
                     <input
                       type="number"
                       min={1}
-                      max={40}
+                      max={MAX_ROOM_SEATS}
                       required
                       value={roomSeatCount}
                       onChange={(e) => {
-                        const next = Math.min(40, Math.max(1, Number(e.target.value) || 1));
+                        const next = Math.min(
+                          MAX_ROOM_SEATS,
+                          Math.max(1, Number(e.target.value) || 1),
+                        );
                         setRoomSeatCount(next);
                         setRoomCapacity((prev) => Math.max(prev, next));
                       }}
@@ -1646,9 +1650,29 @@ export function AdminDashboardClient({ companySlug }: AdminDashboardClientProps)
                             >
                               −
                             </button>
-                            <span className="w-8 text-center font-mono text-xs font-semibold text-ink-900">
-                              {r.seatCount ?? 8}
-                            </span>
+                            <input
+                              key={`${r.id}-${r.seatCount ?? 8}`}
+                              type="number"
+                              min={1}
+                              max={MAX_ROOM_SEATS}
+                              defaultValue={r.seatCount ?? 8}
+                              aria-label={`Seat count for ${r.name}`}
+                              onBlur={(e) => {
+                                const parsed = Number(e.target.value);
+                                if (
+                                  Number.isFinite(parsed) &&
+                                  Math.round(parsed) !== (r.seatCount ?? 8)
+                                ) {
+                                  void handleUpdateRoomSeats(r.id, parsed);
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                              className="w-12 rounded border border-paper-300 bg-white px-1 py-0.5 text-center font-mono text-xs font-semibold text-ink-900 focus:border-ink-900 focus:outline-none"
+                            />
                             <button
                               type="button"
                               onClick={() => void handleUpdateRoomSeats(r.id, (r.seatCount ?? 8) + 1)}

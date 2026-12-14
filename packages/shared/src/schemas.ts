@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_ROOM_SEATS } from './defaults.js';
 
 export const roomTypeSchema = z.enum([
   'WORK',
@@ -141,7 +142,7 @@ export const createRoomSchema = z.object({
   departmentId: z.string().nullable().optional(),
   description: z.string().trim().max(200).default(''),
   capacity: z.number().int().min(1).max(200).default(16),
-  seatCount: z.number().int().min(1).max(40).optional(),
+  seatCount: z.number().int().min(1).max(MAX_ROOM_SEATS).optional(),
   defaultAccess: roomAccessTypeSchema.default('DIRECT_ENTRY'),
   autoStatusOnEnter: employeeStatusSchema.nullable().default('WORKING'),
   chatConfig: roomChatConfigSchema.optional(),

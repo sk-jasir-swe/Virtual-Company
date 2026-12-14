@@ -38,13 +38,17 @@ function PlanChair({
   seat,
   occupied,
   scale = 1,
+  viewWidth = 400,
+  viewHeight = 260,
 }: {
   seat: SeatAnchor;
   occupied: boolean;
   scale?: number;
+  viewWidth?: number;
+  viewHeight?: number;
 }) {
-  const cx = seat.x * 4;
-  const cy = seat.y * 2.6;
+  const cx = (seat.x / 100) * viewWidth;
+  const cy = (seat.y / 100) * viewHeight;
   const rot = facingRotation(seat.facing);
   const s = scale === 1 ? '' : ` scale(${scale})`;
 
@@ -698,7 +702,7 @@ export function RoomArchitecturalInterior({
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 400 260"
+      viewBox={`0 0 ${layout.viewWidth} ${layout.viewHeight}`}
       preserveAspectRatio="none"
       className="pointer-events-none absolute inset-0 h-full w-full"
     >
@@ -720,16 +724,36 @@ export function RoomArchitecturalInterior({
 
       {/* ================================================================ */}
       {/* DYNAMIC SCALED ARCHITECTURAL LAYOUT (when seatCount > template)  */}
-      {/* Guarantees all 1–40 seats align cleanly with matching furniture  */}
+      {/* Guarantees all 1–100 seats align cleanly with matching furniture */}
       {/* ================================================================ */}
       {layout.isDynamic ? (
         <g>
           {room.type === 'VERANDA' ? (
-            <rect x="0" y="0" width="400" height="260" fill={`url(#terraceSun-${room.slug})`} />
+            <rect
+              x="0"
+              y="0"
+              width={layout.viewWidth}
+              height={layout.viewHeight}
+              fill={`url(#terraceSun-${room.slug})`}
+            />
           ) : (
             <>
-              <rect x="76" y="4" width="248" height="84" fill={`url(#sunWash-${room.slug})`} />
-              <rect x="86" y="1" width="228" height="5" fill="#DCE6EB" stroke="#6E7880" strokeWidth="0.8" />
+              <rect
+                x={layout.viewWidth * 0.19}
+                y="4"
+                width={layout.viewWidth * 0.62}
+                height={layout.viewHeight * 0.32}
+                fill={`url(#sunWash-${room.slug})`}
+              />
+              <rect
+                x={layout.viewWidth * 0.215}
+                y="1"
+                width={layout.viewWidth * 0.57}
+                height="5"
+                fill="#DCE6EB"
+                stroke="#6E7880"
+                strokeWidth="0.8"
+              />
             </>
           )}
 
@@ -743,6 +767,8 @@ export function RoomArchitecturalInterior({
               seat={seat}
               occupied={occupied.has(seat.id)}
               scale={layout.chairScale}
+              viewWidth={layout.viewWidth}
+              viewHeight={layout.viewHeight}
             />
           ))}
 
@@ -752,10 +778,30 @@ export function RoomArchitecturalInterior({
           {/* Southern Glass Balcony Railing for scaled Veranda */}
           {room.type === 'VERANDA' && (
             <g>
-              <rect x="12" y="245" width="376" height="7" rx="1.5" fill="#D9E5DF" stroke="#4D6659" strokeWidth="1" />
-              {[56, 114, 172, 228, 286, 344].map((px) => (
-                <rect key={px} x={px - 2} y="243.5" width="4" height="10" rx="1" fill="#3E4B44" />
-              ))}
+              <rect
+                x="12"
+                y={layout.viewHeight - 15}
+                width={layout.viewWidth - 24}
+                height="7"
+                rx="1.5"
+                fill="#D9E5DF"
+                stroke="#4D6659"
+                strokeWidth="1"
+              />
+              {Array.from({ length: layout.viewWidth > 500 ? 9 : 6 }).map((_, idx, arr) => {
+                const px = 44 + (idx / Math.max(1, arr.length - 1)) * (layout.viewWidth - 88);
+                return (
+                  <rect
+                    key={idx}
+                    x={px - 2}
+                    y={layout.viewHeight - 16.5}
+                    width="4"
+                    height="10"
+                    rx="1"
+                    fill="#3E4B44"
+                  />
+                );
+              })}
             </g>
           )}
         </g>

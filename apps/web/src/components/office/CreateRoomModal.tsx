@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Armchair, Plus, X } from 'lucide-react';
 import {
   getDefaultSeatCountForRoomType,
+  MAX_ROOM_SEATS,
   type EmployeeStatus,
   type RoomAccessType,
   type RoomDTO,
@@ -19,7 +20,7 @@ interface CreateRoomModalProps {
   onCreated: (room: RoomDTO) => void;
 }
 
-const SEAT_QUICK_PRESETS = [2, 4, 6, 8, 12, 16, 24];
+const SEAT_QUICK_PRESETS = [4, 8, 12, 16, 24, 40, 60, 100];
 
 export function describeSeatLayout(type: RoomType, seatCount: number): string {
   switch (type) {
@@ -86,7 +87,10 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
   }
 
   function updateSeats(next: number) {
-    const clamped = Math.min(40, Math.max(1, Number.isFinite(next) ? Math.round(next) : 1));
+    const clamped = Math.min(
+      MAX_ROOM_SEATS,
+      Math.max(1, Number.isFinite(next) ? Math.round(next) : 1),
+    );
     setSeatCount(clamped);
     setCapacity((prev) => Math.max(prev, clamped));
   }
@@ -203,7 +207,7 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
                 <Armchair className="h-3.5 w-3.5 text-studio-emerald" />
-                Number of Seats in Room (1–40)
+                Number of Seats in Room (1–{MAX_ROOM_SEATS})
               </label>
               <div className="flex items-center gap-1.5">
                 <button
@@ -216,7 +220,7 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
                 <input
                   type="number"
                   min={1}
-                  max={40}
+                  max={MAX_ROOM_SEATS}
                   required
                   value={seatCount}
                   onChange={(e) => updateSeats(Number(e.target.value))}
@@ -253,6 +257,11 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
             <p className="text-[11px] text-ink-500">
               3D Preview: <span className="text-ink-800 font-medium">{describeSeatLayout(type, seatCount)}</span>
             </p>
+            {seatCount > 30 && (
+              <p className="text-[10.5px] text-ink-500">
+                Tip: For clearest voice in large teams, 8–25 seats per pod works best — or split into multiple rooms (e.g. Design Studio 1 &amp; 2).
+              </p>
+            )}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">

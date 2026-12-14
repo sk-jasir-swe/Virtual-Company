@@ -1,5 +1,6 @@
 import {
   getDefaultSeatCountForRoomType,
+  MAX_ROOM_SEATS,
   type PresenceStateDTO,
   type RoomDTO,
   type RoomType,
@@ -127,6 +128,8 @@ export interface Room2DLayout {
   seats: SeatAnchor[];
   furniture: Dynamic2DFurniture[];
   chairScale: number;
+  viewWidth: number;
+  viewHeight: number;
 }
 
 export type WorkVariant = 'developer' | 'designer' | 'marketing';
@@ -352,17 +355,557 @@ export function resolveRoomSeatCount(
   room: Pick<RoomDTO, 'type'> & { seatCount?: number; capacity?: number },
 ): number {
   if (typeof room.seatCount === 'number' && room.seatCount >= 1) {
-    return Math.min(40, Math.max(1, Math.round(room.seatCount)));
+    return Math.min(MAX_ROOM_SEATS, Math.max(1, Math.round(room.seatCount)));
   }
   const fallback = getDefaultSeatCountForRoomType(room.type);
   if (typeof room.capacity === 'number' && room.capacity >= 1) {
-    return Math.min(40, Math.max(1, Math.min(room.capacity, fallback)));
+    return Math.min(MAX_ROOM_SEATS, Math.max(1, Math.min(room.capacity, fallback)));
   }
   return fallback;
 }
 
-const toPctX = (svgX: number) => Math.round((svgX / 4) * 10) / 10;
-const toPctY = (svgY: number) => Math.round((svgY / 2.6) * 10) / 10;
+const toPctX = (svgX: number, viewWidth = 400) => Math.round((svgX / viewWidth) * 1000) / 10;
+const toPctY = (svgY: number, viewHeight = 260) => Math.round((svgY / viewHeight) * 1000) / 10;
+
+/**
+ * High-capacity 2D architectural layout (41–100 seats) rendered on an expanded 640×420
+ * drafting canvas so all workstations, tables, gallery rows, and chairs remain crisp and
+ * comfortably spaced with zero overlap.
+ */
+function buildMegaRoom2DLayout(
+  room: Pick<RoomDTO, 'type' | 'slug' | 'name'>,
+  count: number,
+): Room2DLayout {
+  const viewWidth = 640;
+  const viewHeight = 420;
+  const chairScale = count <= 64 ? 0.78 : 0.68;
+  const seats: SeatAnchor[] = [];
+  const furniture: Dynamic2DFurniture[] = [];
+
+  const pushSeat = (
+    id: string,
+    label: string,
+    svgX: number,
+    svgY: number,
+    facing: SeatFacing,
+    kind: SeatKind,
+    preferHost?: boolean,
+  ) => {
+    seats.push({
+      id,
+      label,
+      x: toPctX(svgX, viewWidth),
+      y: toPctY(svgY, viewHeight),
+      facing,
+      kind,
+      ...(preferHost ? { preferHost: true } : {}),
+    });
+  };
+
+  // 1. WORK HALL (41–100 seats: 3 or 4 back-to-back workbench pods = 6 or 8 rows)
+  if (room.type === 'WORK') {
+    const variant = resolveWorkVariant(room);
+    const numRows = count <= 64 ? 6 : 8;
+    const cols = Math.ceil(count / numRows);
+    const xMargin = 24;
+    const usableW = viewWidth - xMargin * 2;
+    const deskW = usableW / cols;
+
+    furniture.push(
+      { kind: 'whiteboard', x: 7, y: 110, width: 7, height: 200 },
+      { kind: 'plant', cx: 622, cy: 22, scale: 0.78 },
+      { kind: 'plant', cx: 622, cy: 398, scale: 0.75 },
+    );
+
+    const podCount = numRows / 2;
+    const podPitch = (viewHeight - 20) / podCount;
+    const benchH = numRows === 6 ? 24 : 20;
+    const chairOffset = numRows === 6 ? 38 : 32;
+
+    const basePerRow = Math.floor(count / numRows);
+    const extraRowSeats = count % numRows;
+    let created = 0;
+
+    for (let r = 0; r < numRows; r += 1) {
+      const inRow = basePerRow + (r < extraRowSeats ? 1 : 0);
+      if (inRow <= 0) break;
+      const podIdx = Math.floor(r / 2);
+      const isNorth = r % 2 === 0;
+      const podCenterY = 10 + (podIdx + 0.5) * podPitch;
+      const benchY = isNorth ? podCenterY - benchH - 1 : podCenterY + 1;
+      const chairY = isNorth ? podCenterY - chairOffset : podCenterY + chairOffset;
+      const facing: 'N' | 'S' = isNorth ? 'S' : 'N';
+      const benchWidth = inRow * deskW;
+      const startX = viewWidth / 2 - benchWidth / 2;
+
+      furniture.push({
+        kind: 'workbench',
+        x: startX,
+        y: benchY,
+        width: benchWidth,
+        height: benchH,
+        cols: inRow,
+        facing,
+        dual: variant === 'developer',
+      });
+
+      for (let c = 0; c < inRow; c += 1) {
+        created += 1;
+        pushSeat(
+          `work-seat-${created}`,
+          `Workstation ${created}`,
+          startX + (c + 0.5) * deskW,
+          chairY,
+          facing,
+          'desk',
+        );
+      }
+    }
+
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+  }
+
+  // 2. MEETING & CONFERENCE AUDITORIUM (41–100 seats: boardroom table + multi-column gallery)
+  if (room.type === 'MEETING' || room.type === 'CONFERENCE') {
+    const isConf = room.type === 'CONFERENCE';
+    const tableSeats = isConf ? 20 : 16;
+    const gallerySeats = Math.max(0, count - tableSeats);
+    const northCount = Math.ceil((tableSeats - 2) / 2);
+    const southCount = tableSeats - 2 - northCount;
+
+    const tableLeft = 50;
+    const tableW = 236;
+    const tableH = 116;
+    const tableCenterX = tableLeft + tableW / 2;
+    const tableCenterY = viewHeight / 2;
+
+    furniture.push(
+      { kind: 'presentation-wall', x: 8, y: 76, width: 8, height: 268 },
+      {
+        kind: 'rug',
+        x: tableLeft - 16,
+        y: 108,
+        width: tableW + 32,
+        height: 204,
+        color: '#EBE9E2',
+      },
+      {
+        kind: 'conference-table',
+        x: tableCenterX,
+        y: tableCenterY,
+        width: tableW,
+        height: tableH,
+        rx: isConf ? 24 : 36,
+        hasHubs: true,
+      },
+      { kind: 'plant', cx: 622, cy: 24, scale: 0.78 },
+      { kind: 'plant', cx: 622, cy: 396, scale: 0.78 },
+    );
+
+    pushSeat(
+      `${room.type.toLowerCase()}-head`,
+      isConf ? 'Presenter Seat' : 'Head of Table',
+      tableLeft - 18,
+      tableCenterY,
+      'E',
+      'conference',
+      isConf,
+    );
+
+    const sideInset = 14;
+    const sideSpan = tableW - sideInset * 2;
+    for (let i = 0; i < northCount; i += 1) {
+      const sx =
+        northCount === 1
+          ? tableCenterX
+          : tableLeft + sideInset + (i / (northCount - 1)) * sideSpan;
+      pushSeat(
+        `${room.type.toLowerCase()}-n-${i + 1}`,
+        `North Seat ${i + 1}`,
+        sx,
+        tableCenterY - tableH / 2 - 20,
+        'S',
+        'conference',
+      );
+    }
+
+    for (let i = 0; i < southCount; i += 1) {
+      const sx =
+        southCount === 1
+          ? tableCenterX
+          : tableLeft + sideInset + (i / (southCount - 1)) * sideSpan;
+      pushSeat(
+        `${room.type.toLowerCase()}-s-${i + 1}`,
+        `South Seat ${i + 1}`,
+        sx,
+        tableCenterY + tableH / 2 + 20,
+        'N',
+        'conference',
+      );
+    }
+
+    pushSeat(
+      `${room.type.toLowerCase()}-foot`,
+      'East End Seat',
+      tableLeft + tableW + 18,
+      tableCenterY,
+      'W',
+      'conference',
+    );
+
+    if (gallerySeats > 0) {
+      const gCols = Math.max(4, Math.ceil(Math.sqrt(gallerySeats * 0.8)));
+      const perCol = Math.ceil(gallerySeats / gCols);
+      const galLeft = 336;
+      const galRight = 608;
+      const galTop = 34;
+      const galBottom = viewHeight - 34;
+      let gIdx = 0;
+
+      for (let col = 0; col < gCols; col += 1) {
+        const countInCol = Math.min(perCol, gallerySeats - gIdx);
+        const gx =
+          gCols === 1
+            ? (galLeft + galRight) / 2
+            : galLeft + (col / (gCols - 1)) * (galRight - galLeft);
+        for (let r = 0; r < countInCol; r += 1) {
+          const gy =
+            countInCol === 1
+              ? tableCenterY
+              : galTop + (r / (countInCol - 1)) * (galBottom - galTop);
+          gIdx += 1;
+          pushSeat(
+            `${room.type.toLowerCase()}-gal-${gIdx}`,
+            `Gallery Seat ${gIdx}`,
+            gx,
+            gy,
+            'W',
+            'visitor',
+          );
+        }
+      }
+    }
+
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+  }
+
+  // 3. EXECUTIVE CABIN SUITE (41–100 seats: West Executive Bay + 2-Row Briefing Hall)
+  if (room.type === 'CABIN') {
+    const extraSeats = Math.max(0, count - 3);
+    const tableCols = extraSeats <= 64 ? 3 : 4;
+    const tableRows = 2;
+    const numTables = tableCols * tableRows;
+
+    furniture.push(
+      { kind: 'rug', x: 18, y: 122, width: 124, height: 176, color: '#E7DEC9' },
+      { kind: 'exec-desk', x: 80, y: 210, width: 84, height: 40 },
+      { kind: 'plant', cx: 28, cy: 28, scale: 0.82 },
+      { kind: 'plant', cx: 620, cy: 28, scale: 0.78 },
+    );
+
+    pushSeat('cab-exec', 'Executive Chair', 80, 170, 'S', 'executive', true);
+    pushSeat('cab-vis-1', 'Visitor Chair 1', 58, 250, 'N', 'visitor');
+    pushSeat('cab-vis-2', 'Visitor Chair 2', 102, 250, 'N', 'visitor');
+
+    const tableCentersX =
+      tableCols === 3 ? [232, 386, 540] : [218, 332, 446, 560];
+    const rowCentersY = [110, 310];
+    const tableW = 28;
+    const chairOffset = 25;
+    const basePerTable = Math.floor(extraSeats / numTables);
+    const rem = extraSeats % numTables;
+    let seatNum = 3;
+
+    for (let t = 0; t < numTables; t += 1) {
+      const rIdx = Math.floor(t / tableCols);
+      const cIdx = t % tableCols;
+      const seatsHere = basePerTable + (t < rem ? 1 : 0);
+      const leftCount = Math.ceil(seatsHere / 2);
+      const rightCount = seatsHere - leftCount;
+      const maxSide = Math.max(1, leftCount, rightCount);
+      const tableH = Math.max(88, Math.min(168, maxSide * 26 + 12));
+      const tx = tableCentersX[cIdx]!;
+      const ty = rowCentersY[rIdx]!;
+
+      furniture.push({
+        kind: 'conference-table',
+        x: tx,
+        y: ty,
+        width: tableW,
+        height: tableH,
+        rx: 7,
+      });
+
+      const yTop = ty - tableH / 2 + 14;
+      const yBottom = ty + tableH / 2 - 14;
+
+      for (let i = 0; i < leftCount; i += 1) {
+        seatNum += 1;
+        const sy =
+          leftCount === 1 ? ty : yTop + (i / (leftCount - 1)) * (yBottom - yTop);
+        pushSeat(
+          `cab-seat-${seatNum}`,
+          `Briefing Seat ${seatNum}`,
+          tx - chairOffset,
+          sy,
+          'E',
+          'conference',
+        );
+      }
+      for (let i = 0; i < rightCount; i += 1) {
+        seatNum += 1;
+        const sy =
+          rightCount === 1 ? ty : yTop + (i / (rightCount - 1)) * (yBottom - yTop);
+        pushSeat(
+          `cab-seat-${seatNum}`,
+          `Briefing Seat ${seatNum}`,
+          tx + chairOffset,
+          sy,
+          'W',
+          'conference',
+        );
+      }
+    }
+
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+  }
+
+  // 4. COMMON LOUNGE ATRIUM (41–100 seats: 3 Lounge Clusters + 2-Row Coworking Bars)
+  if (room.type === 'COMMON') {
+    const loungeClusters = count >= 65 ? 3 : 2;
+    const loungeSeats = loungeClusters * 5;
+    const barSeats = Math.max(0, count - loungeSeats);
+    const islandRows = 2;
+    const islandCols = barSeats <= 48 ? 3 : 4;
+    const barIslands = islandRows * islandCols;
+
+    furniture.push(
+      { kind: 'plant', cx: 622, cy: 24, scale: 0.78 },
+      { kind: 'plant', cx: 24, cy: 398, scale: 0.75 },
+    );
+
+    const clusterYs = loungeClusters === 3 ? [78, 210, 342] : [126, 294];
+    clusterYs.forEach((cy, cIdx) => {
+      furniture.push(
+        { kind: 'rug', x: 18, y: cy - 52, width: 132, height: 104, color: '#E7DFD0' },
+        { kind: 'sofa', x: 28, y: cy - 42, width: 112, height: 22 },
+        { kind: 'coffee-table', x: 48, y: cy - 11, width: 72, height: 22 },
+      );
+
+      [48, 84, 120].forEach((sx, idx) => {
+        pushSeat(
+          `com-sofa-${cIdx * 3 + idx + 1}`,
+          `Lounge Sofa ${cIdx * 3 + idx + 1}`,
+          sx,
+          cy - 30,
+          'S',
+          'sofa',
+        );
+      });
+      [60, 108].forEach((ax, idx) => {
+        pushSeat(
+          `com-arm-${cIdx * 2 + idx + 1}`,
+          `Lounge Chair ${cIdx * 2 + idx + 1}`,
+          ax,
+          cy + 28,
+          'N',
+          'visitor',
+        );
+      });
+    });
+
+    const islandXs = islandCols === 3 ? [238, 390, 542] : [220, 334, 448, 562];
+    const rowYs = [110, 310];
+    const basePerIsland = Math.floor(barSeats / barIslands);
+    const rem = barSeats % barIslands;
+    let barNum = 0;
+
+    for (let island = 0; island < barIslands; island += 1) {
+      const rIdx = Math.floor(island / islandCols);
+      const cIdx = island % islandCols;
+      const stoolsHere = basePerIsland + (island < rem ? 1 : 0);
+      const westCount = Math.ceil(stoolsHere / 2);
+      const eastCount = stoolsHere - westCount;
+      const maxSide = Math.max(1, westCount, eastCount);
+      const barH = Math.max(88, Math.min(168, maxSide * 28 + 14));
+      const bx = islandXs[cIdx]!;
+      const by = rowYs[rIdx]!;
+
+      furniture.push({
+        kind: 'bar-counter',
+        x: bx - 12,
+        y: by - barH / 2,
+        width: 24,
+        height: barH,
+      });
+
+      const yTop = by - barH / 2 + 15;
+      const yBottom = by + barH / 2 - 15;
+
+      for (let i = 0; i < westCount; i += 1) {
+        barNum += 1;
+        const sy =
+          westCount === 1 ? by : yTop + (i / (westCount - 1)) * (yBottom - yTop);
+        pushSeat(`com-bar-${barNum}`, `Work Bar ${barNum}`, bx - 23, sy, 'E', 'stool');
+      }
+      for (let i = 0; i < eastCount; i += 1) {
+        barNum += 1;
+        const sy =
+          eastCount === 1 ? by : yTop + (i / (eastCount - 1)) * (yBottom - yTop);
+        pushSeat(`com-bar-${barNum}`, `Work Bar ${barNum}`, bx + 23, sy, 'W', 'stool');
+      }
+    }
+
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+  }
+
+  // 5. CANTEEN DINING HALL (41–100 seats: Espresso Bar + Multi-Row Cafe Grid)
+  if (room.type === 'CANTEEN') {
+    const barSeats = Math.min(10, Math.max(6, Math.floor(count * 0.14)));
+    const tableSeats = Math.max(0, count - barSeats);
+    const tablesNeeded = Math.max(1, Math.ceil(tableSeats / 4));
+    const rows = tablesNeeded <= 12 ? 2 : tablesNeeded <= 18 ? 3 : 4;
+    const cols = Math.ceil(tablesNeeded / rows);
+
+    furniture.push(
+      { kind: 'bar-counter', x: 30, y: 12, width: 580, height: 32, isEspresso: true },
+      { kind: 'plant', cx: 620, cy: 400, scale: 0.78 },
+    );
+
+    for (let i = 0; i < barSeats; i += 1) {
+      const sx = 68 + (i / Math.max(1, barSeats - 1)) * 504;
+      pushSeat(`cnt-bar-${i + 1}`, `Espresso Bar ${i + 1}`, sx, 58, 'N', 'stool');
+    }
+
+    const areaTop = 82;
+    const areaHeight = viewHeight - areaTop - 16;
+    const rowPitch = areaHeight / rows;
+    const tableR = rows >= 4 ? 14 : 16;
+    const offset = rows >= 4 ? 16.5 : 18.5;
+    let placed = 0;
+
+    for (let t = 0; t < tablesNeeded; t += 1) {
+      const row = Math.floor(t / cols);
+      const col = t % cols;
+      const inRow = row === rows - 1 ? tablesNeeded - row * cols : cols;
+      const cellW = (viewWidth - 48) / inRow;
+      const cx = 24 + (col + 0.5) * cellW;
+      const cy = areaTop + (row + 0.5) * rowPitch;
+
+      furniture.push({ kind: 'round-table', cx, cy, r: tableR });
+
+      const seatsHere = Math.min(4, tableSeats - placed);
+      const spots: Array<[number, number, SeatFacing]> =
+        seatsHere === 1
+          ? [[-offset, 0, 'E']]
+          : seatsHere === 2
+            ? [
+                [-offset, 0, 'E'],
+                [offset, 0, 'W'],
+              ]
+            : seatsHere === 3
+              ? [
+                  [-offset, -offset * 0.65, 'S'],
+                  [offset, -offset * 0.65, 'S'],
+                  [0, offset * 1.15, 'N'],
+                ]
+              : [
+                  [-offset, -offset, 'S'],
+                  [offset, -offset, 'S'],
+                  [-offset, offset, 'N'],
+                  [offset, offset, 'N'],
+                ];
+
+      spots.forEach(([dx, dy, facing], idx) => {
+        placed += 1;
+        pushSeat(
+          `cnt-cafe-${placed}`,
+          `Cafe Table ${t + 1} · Seat ${idx + 1}`,
+          cx + dx,
+          cy + dy,
+          facing,
+          'cafe',
+        );
+      });
+    }
+
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+  }
+
+  // 6. VERANDA / ROOFTOP TERRACE (41–100 seats: Multi-Row Outdoor Bistros + Wide Timber Bench)
+  const benchSeats = Math.min(8, Math.max(4, Math.floor(count * 0.1)));
+  const bistroSeats = Math.max(1, count - benchSeats);
+  const tablesNeeded = Math.max(1, Math.ceil(bistroSeats / 4));
+  const rows = tablesNeeded <= 12 ? 2 : tablesNeeded <= 18 ? 3 : 4;
+  const cols = Math.ceil(tablesNeeded / rows);
+
+  furniture.push(
+    { kind: 'plant', cx: 22, cy: 26, scale: 0.8 },
+    { kind: 'plant', cx: 618, cy: 26, scale: 0.8 },
+    { kind: 'plant', cx: 26, cy: 382, scale: 0.85 },
+    { kind: 'plant', cx: 614, cy: 382, scale: 0.85 },
+    { kind: 'terrace-bench', x: 112, y: 368, width: 416, height: 22 },
+  );
+
+  const areaTop = 20;
+  const areaHeight = 334;
+  const rowPitch = areaHeight / rows;
+  const tableR = rows >= 4 ? 14 : 16;
+  const offset = rows >= 4 ? 16.5 : 18.5;
+  let placed = 0;
+
+  for (let t = 0; t < tablesNeeded; t += 1) {
+    const row = Math.floor(t / cols);
+    const col = t % cols;
+    const inRow = row === rows - 1 ? tablesNeeded - row * cols : cols;
+    const cellW = (viewWidth - 52) / inRow;
+    const cx = 26 + (col + 0.5) * cellW;
+    const cy = areaTop + (row + 0.5) * rowPitch;
+
+    furniture.push({ kind: 'round-table', cx, cy, r: tableR, outdoor: true });
+
+    const seatsHere = Math.min(4, bistroSeats - placed);
+    const spots: Array<[number, number, SeatFacing]> =
+      seatsHere === 1
+        ? [[-offset, 0, 'E']]
+        : seatsHere === 2
+          ? [
+              [-offset, 0, 'E'],
+              [offset, 0, 'W'],
+            ]
+          : seatsHere === 3
+            ? [
+                [-offset, -offset * 0.65, 'S'],
+                [offset, -offset * 0.65, 'S'],
+                [0, offset * 1.15, 'N'],
+              ]
+            : [
+                [-offset, -offset, 'S'],
+                [offset, -offset, 'S'],
+                [-offset, offset, 'N'],
+                [offset, offset, 'N'],
+              ];
+
+    spots.forEach(([dx, dy, facing], idx) => {
+      placed += 1;
+      pushSeat(
+        `vrd-bistro-${placed}`,
+        `Bistro Table ${t + 1} · Seat ${idx + 1}`,
+        cx + dx,
+        cy + dy,
+        facing,
+        'cafe',
+      );
+    });
+  }
+
+  for (let i = 0; i < benchSeats; i += 1) {
+    const bx = 142 + (i / Math.max(1, benchSeats - 1)) * 356;
+    pushSeat(`vrd-bench-${i + 1}`, `Terrace Bench ${i + 1}`, bx, 379, 'N', 'bench');
+  }
+
+  return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
+}
 
 function getBaseSeatsForRoom(
   room: Pick<RoomDTO, 'type' | 'slug' | 'name'>,
@@ -391,7 +934,7 @@ function getBaseSeatsForRoom(
 
 /**
  * Generates a clean, non-overlapping 2D architectural plan (furniture + exact seat anchors)
- * whenever `seatCount` exceeds the room's handcrafted default template (up to 40 seats).
+ * whenever `seatCount` exceeds the room's handcrafted default template (up to 100 seats).
  */
 export function getRoom2DLayout(
   room: Pick<RoomDTO, 'type' | 'slug' | 'name'> & { seatCount?: number; capacity?: number },
@@ -405,9 +948,17 @@ export function getRoom2DLayout(
       seats: base.slice(0, count),
       furniture: [],
       chairScale: 1,
+      viewWidth: 400,
+      viewHeight: 260,
     };
   }
 
+  if (count > 40) {
+    return buildMegaRoom2DLayout(room, count);
+  }
+
+  const viewWidth = 400;
+  const viewHeight = 260;
   const chairScale = count <= 16 ? 0.84 : count <= 26 ? 0.72 : 0.62;
   const seats: SeatAnchor[] = [];
   const furniture: Dynamic2DFurniture[] = [];
@@ -502,7 +1053,7 @@ export function getRoom2DLayout(
       }
     }
 
-    return { isDynamic: true, seats, furniture, chairScale };
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
   }
 
   // =========================================================================
@@ -636,7 +1187,7 @@ export function getRoom2DLayout(
       }
     }
 
-    return { isDynamic: true, seats, furniture, chairScale };
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
   }
 
   // =========================================================================
@@ -713,7 +1264,7 @@ export function getRoom2DLayout(
       }
     }
 
-    return { isDynamic: true, seats, furniture, chairScale };
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
   }
 
   // =========================================================================
@@ -801,7 +1352,7 @@ export function getRoom2DLayout(
       }
     }
 
-    return { isDynamic: true, seats, furniture, chairScale };
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
   }
 
   // =========================================================================
@@ -874,7 +1425,7 @@ export function getRoom2DLayout(
       });
     }
 
-    return { isDynamic: true, seats, furniture, chairScale };
+    return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
   }
 
   // =========================================================================
@@ -949,7 +1500,7 @@ export function getRoom2DLayout(
     pushSeat(`vrd-bench-${i + 1}`, `Terrace Bench ${i + 1}`, bx, 224, 'N', 'bench');
   }
 
-  return { isDynamic: true, seats, furniture, chairScale };
+  return { isDynamic: true, seats, furniture, chairScale, viewWidth, viewHeight };
 }
 
 export function getRoomSeats(
