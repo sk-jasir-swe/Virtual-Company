@@ -20,6 +20,7 @@ import {
   SKIN_TONE_PRESETS,
 } from '@/components/office3d/avatarPresets';
 import { cn } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface ProfileModalProps {
   open: boolean;
@@ -49,6 +50,8 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -85,8 +88,17 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
-      <div className="w-full max-w-lg max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Your Profile and 3D Avatar"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg max-h-[92dvh] rounded-lg border border-paper-300 bg-white shadow-dock flex flex-col overflow-hidden"
+      >
         <div className="px-4 sm:px-5 py-3.5 border-b border-paper-300 bg-paper-50 flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-sm font-semibold text-ink-900">Your Profile &amp; 3D Avatar</h2>
@@ -94,7 +106,12 @@ export function ProfileModal({ open, membership, rooms, onClose, onSaved }: Prof
               Customize how coworkers see you seated in the 3D virtual office.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1 text-ink-400 hover:text-ink-900">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close profile dialog"
+            className="rounded p-1.5 text-ink-400 hover:bg-paper-200 hover:text-ink-900"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>

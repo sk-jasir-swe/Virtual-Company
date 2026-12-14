@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Calendar, ExternalLink, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { RoomBookingDTO, RoomDTO } from '@vo/shared';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface RoomScheduleModalProps {
   open: boolean;
@@ -51,6 +52,8 @@ export function RoomScheduleModal({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -130,6 +133,9 @@ export function RoomScheduleModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Room Schedule and Calendar Sync"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >

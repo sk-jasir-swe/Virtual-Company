@@ -211,6 +211,8 @@ export interface UserDoc extends Document {
   avatarConfig: HumanAvatarConfig | null;
   timezone: string;
   emailVerifiedAt: Date | null;
+  passwordResetTokenHash?: string | null;
+  passwordResetExpiresAt?: Date | null;
   refreshTokenHashes: RefreshTokenRecord[];
   createdAt: Date;
   updatedAt: Date;
@@ -225,6 +227,8 @@ const userSchema = new Schema<UserDoc>(
     avatarConfig: { type: Schema.Types.Mixed, default: null },
     timezone: { type: String, default: 'UTC' },
     emailVerifiedAt: { type: Date, default: null },
+    passwordResetTokenHash: { type: String, default: null, index: true },
+    passwordResetExpiresAt: { type: Date, default: null },
     refreshTokenHashes: [
       {
         tokenHash: { type: String, required: true },

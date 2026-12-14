@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Eraser, Highlighter, Pen, Trash2 } from 'lucide-react';
+import { Download, Eraser, Highlighter, Pen, Trash2, Undo2 } from 'lucide-react';
 import type { WhiteboardStrokeDTO } from '@vo/shared';
 import { cn } from '@/lib/cn';
 
@@ -9,6 +9,7 @@ interface RoomWhiteboardProps {
   roomId: string;
   roomName: string;
   incomingStroke: WhiteboardStrokeDTO | null;
+  incomingUndo?: { roomId: string; strokeId: string } | null;
   clearSignal: number;
   demoMode?: boolean;
   initialDemoStrokes?: WhiteboardStrokeDTO[];
@@ -22,6 +23,7 @@ export function RoomWhiteboard({
   roomId,
   roomName,
   incomingStroke,
+  incomingUndo = null,
   clearSignal,
   demoMode = false,
   initialDemoStrokes,
@@ -30,12 +32,14 @@ export function RoomWhiteboard({
 }: RoomWhiteboardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<WhiteboardStrokeDTO[]>([]);
+  const ownStrokeIdsRef = useRef<string[]>([]);
   const activePointsRef = useRef<Array<{ x: number; y: number }>>([]);
   const drawingRef = useRef(false);
 
   const [tool, setTool] = useState<'pen' | 'highlighter' | 'eraser'>('pen');
   const [color, setColor] = useState('#1A1917');
   const [width, setWidth] = useState(3);
+  const [canUndo, setCanUndo] = useState(false);
 
   const drawStroke = useCallback((ctx: CanvasRenderingContext2D, s: WhiteboardStrokeDTO, w: number, h: number) => {
     if (s.points.length === 0) return;
@@ -95,6 +99,8 @@ export function RoomWhiteboard({
   useEffect(() => {
     let active = true;
     strokesRef.current = demoMode ? [...(initialDemoStrokes ?? [])] : [];
+    ownStrokeIdsRef.current = [];
+    setCanUndo(false);
     redrawAll();
 
     if (demoMode) {
@@ -129,8 +135,21 @@ export function RoomWhiteboard({
   }, [incomingStroke, roomId, drawStroke]);
 
   useEffect(() => {
+    if (!incomingUndo || incomingUndo.roomId !== roomId) return;
+    const before = strokesRef.current.length;
+    strokesRef.current = strokesRef.current.filter((s) => s.id !== incomingUndo.strokeId);
+    ownStrokeIdsRef.current = ownStrokeIdsRef.current.filter((id) => id !== incomingUndo.strokeId);
+    setCanUndo(ownStrokeIdsRef.current.length > 0);
+    if (strokesRef.current.length !== before) {
+      redrawAll();
+    }
+  }, [incomingUndo, roomId, redrawAll]);
+
+  useEffect(() => {
     if (clearSignal === 0) return;
     strokesRef.current = [];
+    ownStrokeIdsRef.current = [];
+    setCanUndo(false);
     redrawAll();
   }, [clearSignal, redrawAll]);
 
@@ -195,6 +214,8 @@ export function RoomWhiteboard({
       points,
     };
     strokesRef.current.push(localStroke);
+    ownStrokeIdsRef.current.push(optimisticId);
+    setCanUndo(true);
 
     if (demoMode) {
       onDemoStrokeAdded?.(roomId, localStroke);
@@ -210,8 +231,10 @@ export function RoomWhiteboard({
       if (res.ok) {
         const data = await res.json();
         if (data.stroke) {
-          strokesRef.current = strokesRef.current.map((s) =>
-            s.id === optimisticId ? (data.stroke as WhiteboardStrokeDTO) : s,
+          const saved = data.stroke as WhiteboardStrokeDTO;
+          strokesRef.current = strokesRef.current.map((s) => (s.id === optimisticId ? saved : s));
+          ownStrokeIdsRef.current = ownStrokeIdsRef.current.map((id) =>
+            id === optimisticId ? saved.id : id,
           );
         }
       }
@@ -220,8 +243,42 @@ export function RoomWhiteboard({
     }
   }
 
+  const handleUndo = useCallback(async () => {
+    const targetId = ownStrokeIdsRef.current.pop();
+    setCanUndo(ownStrokeIdsRef.current.length > 0);
+    if (!targetId) return;
+
+    strokesRef.current = strokesRef.current.filter((s) => s.id !== targetId);
+    redrawAll();
+
+    if (demoMode) return;
+
+    await fetch('/api/realtime/whiteboard', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId, strokeId: targetId }),
+    }).catch(() => {});
+  }, [demoMode, redrawAll, roomId]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (ownStrokeIdsRef.current.length > 0) {
+          e.preventDefault();
+          void handleUndo();
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo]);
+
   async function handleClear() {
     strokesRef.current = [];
+    ownStrokeIdsRef.current = [];
+    setCanUndo(false);
     redrawAll();
     if (demoMode) {
       onDemoCleared?.(roomId);
@@ -315,6 +372,15 @@ export function RoomWhiteboard({
           <span className="hidden sm:inline font-mono text-[10px] text-ink-400 mr-1">
             LIVE ROOM BOARD · {roomName.toUpperCase()}
           </span>
+          <button
+            type="button"
+            onClick={() => void handleUndo()}
+            disabled={!canUndo}
+            title="Undo last stroke (Ctrl/Cmd+Z)"
+            className="inline-flex items-center gap-1 rounded border border-paper-300 bg-white px-2 py-1 text-xs text-ink-700 hover:bg-paper-100 disabled:opacity-40"
+          >
+            <Undo2 className="h-3 w-3" /> Undo
+          </button>
           <button
             type="button"
             onClick={handleDownloadPng}

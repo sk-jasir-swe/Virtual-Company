@@ -65,6 +65,7 @@ interface RoomInteriorViewProps {
   screenShare?: ScreenShareState;
   onToggleScreenShare?: () => void;
   incomingWhiteboardStroke?: WhiteboardStrokeDTO | null;
+  incomingWhiteboardUndo?: { roomId: string; strokeId: string } | null;
   whiteboardClearSignal?: number;
   raisedHandsByMember?: Record<string, boolean>;
   activeReactionsByMember?: Record<string, { id: string; emoji: string }>;
@@ -96,6 +97,7 @@ export function RoomInteriorView({
   screenShare,
   onToggleScreenShare,
   incomingWhiteboardStroke = null,
+  incomingWhiteboardUndo = null,
   whiteboardClearSignal = 0,
   raisedHandsByMember = {},
   activeReactionsByMember = {},
@@ -331,6 +333,7 @@ export function RoomInteriorView({
           roomId={room.id}
           roomName={room.name}
           incomingStroke={incomingWhiteboardStroke}
+          incomingUndo={incomingWhiteboardUndo}
           clearSignal={whiteboardClearSignal}
           demoMode={demoMode}
           initialDemoStrokes={initialDemoStrokes}

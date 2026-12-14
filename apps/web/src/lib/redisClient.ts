@@ -21,6 +21,7 @@ export interface RealtimeBusEnvelope {
     | 'standup:updated'
     | 'booking:updated'
     | 'whiteboard:stroke'
+    | 'whiteboard:undo'
     | 'whiteboard:clear'
     | 'office:invite'
     | 'room:reaction'

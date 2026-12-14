@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Megaphone, Pin, Plus, Trash2, X } from 'lucide-react';
 import type { AnnouncementDTO } from '@vo/shared';
 import { cn } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface AnnouncementsModalProps {
   open: boolean;
@@ -35,6 +36,8 @@ export function AnnouncementsModal({
   const [pinned, setPinned] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -76,6 +79,9 @@ export function AnnouncementsModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Company Notice Board"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >

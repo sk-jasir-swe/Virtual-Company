@@ -11,6 +11,7 @@ import {
   type RoomZone,
 } from '@vo/shared';
 import { cn } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface CreateRoomModalProps {
   open: boolean;
@@ -54,6 +55,8 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -126,6 +129,9 @@ export function CreateRoomModal({ open, onClose, onCreated }: CreateRoomModalPro
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create new office room"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >

@@ -5,6 +5,7 @@ import { ArrowLeft, MessageCircle, Search, Send, X } from 'lucide-react';
 import type { DirectMessageDTO, MembershipDTO, PresenceStateDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, formatShortTime } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface DirectMessagesDrawerProps {
   open: boolean;
@@ -41,6 +42,8 @@ export function DirectMessagesDrawer({
   const [loadingThread, setLoadingThread] = useState(false);
   const [draft, setDraft] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEscapeKey(open, onClose);
 
   const peers = directory.filter((m) => m.id !== selfMembership.id);
 
@@ -183,6 +186,9 @@ export function DirectMessagesDrawer({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Direct Messages"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[2px] flex justify-end"
     >

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Coffee, Play, Timer, X } from 'lucide-react';
 import type { AttendanceRecordDTO, AttendanceSettings } from '@vo/shared';
 import { cn } from '@/lib/cn';
@@ -47,6 +47,25 @@ export function TakeBreakControl({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [minNotMet, setMinNotMet] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!isOnBreak && !open) return;
@@ -111,7 +130,7 @@ export function TakeBreakControl({
   }
 
   return (
-    <div className="relative">
+    <div className="relative" ref={containerRef}>
       {isOnBreak ? (
         <button
           type="button"

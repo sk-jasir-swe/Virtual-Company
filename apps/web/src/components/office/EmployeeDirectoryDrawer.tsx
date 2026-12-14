@@ -5,6 +5,7 @@ import { BellRing, Crosshair, DoorClosed, LogIn, MessageCircle, Mic, Search, X }
 import type { EmployeeStatus, MembershipDTO, PresenceStateDTO, RoomDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn, STATUS_META } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface EmployeeDirectoryDrawerProps {
   open: boolean;
@@ -75,25 +76,38 @@ export function EmployeeDirectoryDrawer({
       });
   }, [directory, presenceByMemberId, roomsById, query, filter]);
 
+  useEscapeKey(open, onClose);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-y-0 left-0 z-40 w-[360px] max-w-[92vw] border-r border-paper-300 bg-white shadow-dock flex flex-col">
-      <div className="h-14 px-4 border-b border-paper-300 flex items-center justify-between bg-paper-50">
-        <div>
-          <h2 className="text-sm font-semibold text-ink-900">Employee Directory</h2>
-          <p className="font-mono text-[10px] text-ink-400">
-            {rows.filter((r) => r.online).length} ONLINE · {directory.length} TOTAL
-          </p>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Employee Directory"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-ink-900/30 backdrop-blur-[1px] flex justify-start"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="h-full w-[360px] max-w-[92vw] border-r border-paper-300 bg-white shadow-dock flex flex-col"
+      >
+        <div className="h-14 px-4 border-b border-paper-300 flex items-center justify-between bg-paper-50">
+          <div>
+            <h2 className="text-sm font-semibold text-ink-900">Employee Directory</h2>
+            <p className="font-mono text-[10px] text-ink-400">
+              {rows.filter((r) => r.online).length} ONLINE · {directory.length} TOTAL
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close employee directory"
+            className="rounded p-1.5 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded p-1.5 text-ink-500 hover:bg-paper-200 hover:text-ink-900"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
 
       {/* Search & Status Filter */}
       <div className="p-3 border-b border-paper-200 space-y-2.5 bg-paper-50/50">
@@ -252,6 +266,7 @@ export function EmployeeDirectoryDrawer({
             );
           })
         )}
+      </div>
       </div>
     </div>
   );

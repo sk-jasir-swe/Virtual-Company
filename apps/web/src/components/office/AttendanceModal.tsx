@@ -23,6 +23,7 @@ import type {
   LeaveType,
 } from '@vo/shared';
 import { cn } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface AttendanceModalProps {
   open: boolean;
@@ -188,6 +189,8 @@ export function AttendanceModal({
     await fetch(`/api/leaves/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   }
 
+  useEscapeKey(open, onClose);
+
   if (!open) return null;
 
   const live = computeLiveAttendanceMinutes(today, nowMs);
@@ -269,6 +272,9 @@ export function AttendanceModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="My Attendance and Shift Log"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >

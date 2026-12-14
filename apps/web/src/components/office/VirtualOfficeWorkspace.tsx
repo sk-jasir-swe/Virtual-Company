@@ -6,12 +6,14 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeftRight,
   Bell,
   BellOff,
   Box,
   Briefcase,
   Building2,
   Calendar,
+  Check,
   ChevronDown,
   ClipboardList,
   Clock,
@@ -42,6 +44,7 @@ import {
   type AnnouncementDTO,
   type AttendanceRecordDTO,
   type AttendanceSettings,
+  type AuthSessionPayload,
   type DirectMessageDTO,
   type EmployeeStatus,
   type KnockActionResult,
@@ -182,6 +185,9 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [onboardingDismissed, setOnboardingDismissed] = useState(true);
   const [profileVisited, setProfileVisited] = useState(false);
   const [unreadRoomChat, setUnreadRoomChat] = useState(0);
+  const [userCompanies, setUserCompanies] = useState<AuthSessionPayload['companies']>([]);
+  const [switchingSlug, setSwitchingSlug] = useState<string | null>(null);
+  const companiesLoadedRef = useRef(false);
   const [highlightedRoomId, setHighlightedRoomId] = useState<string | null>(null);
   const [zoneFilter, setZoneFilter] = useState<WingFilter>('ALL');
   const [viewMode, setViewMode] = useState<'floor' | 'room'>('floor');
@@ -263,6 +269,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   });
   const [incomingWhiteboardStroke, setIncomingWhiteboardStroke] =
     useState<WhiteboardStrokeDTO | null>(null);
+  const [incomingWhiteboardUndo, setIncomingWhiteboardUndo] = useState<{
+    roomId: string;
+    strokeId: string;
+  } | null>(null);
   const [whiteboardClearSignal, setWhiteboardClearSignal] = useState(0);
 
   // Alive Office State: Command Palette (Cmd+K), Room Invites, Reactions/Hand Raise, Focus Timer, Notes & Polls SSE
@@ -1367,6 +1377,20 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         }
       });
 
+      es.addEventListener('whiteboard:undo', (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data) as {
+            roomId?: string;
+            strokeId?: string;
+          };
+          if (data.roomId && data.strokeId) {
+            setIncomingWhiteboardUndo({ roomId: data.roomId, strokeId: data.strokeId });
+          }
+        } catch {
+          // ignore
+        }
+      });
+
       es.addEventListener('whiteboard:clear', () => {
         setWhiteboardClearSignal((n) => n + 1);
       });
@@ -1666,6 +1690,61 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       // ignore
     }
   }, [companySlug]);
+
+  const loadUserCompanies = useCallback(async () => {
+    if (companiesLoadedRef.current) return;
+    companiesLoadedRef.current = true;
+    try {
+      const res = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as Partial<AuthSessionPayload>;
+      if (Array.isArray(data.companies)) {
+        setUserCompanies(data.companies);
+      }
+    } catch {
+      companiesLoadedRef.current = false;
+    }
+  }, []);
+
+  const handleSwitchCompany = useCallback(
+    async (targetSlug: string) => {
+      if (switchingSlug || targetSlug === companySlug) return;
+      setSwitchingSlug(targetSlug);
+      try {
+        const res = await fetch('/api/auth/switch-company', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ companySlug: targetSlug }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          useOfficeStore.getState().pushToast({
+            tone: 'error',
+            title: 'Could not switch workspace',
+            description: data.error ?? 'Please try again.',
+          });
+          setSwitchingSlug(null);
+          return;
+        }
+        setAccountMenuOpen(false);
+        setMobileMenuOpen(false);
+        ambienceRef.current?.stop();
+        await audioRef.current?.disconnectRoom().catch(() => {});
+        prepareRouteLeave();
+        useOfficeStore.getState().reset();
+        clearAllWorkspaceClientCaches();
+        router.push(`/w/${targetSlug}/office`);
+      } catch {
+        useOfficeStore.getState().pushToast({
+          tone: 'error',
+          title: 'Could not switch workspace',
+          description: 'Network error while switching offices.',
+        });
+        setSwitchingSlug(null);
+      }
+    },
+    [switchingSlug, companySlug, prepareRouteLeave, router],
+  );
 
   const handleNavigateModule = useCallback(
     (label: string, href: string) => {
@@ -2666,7 +2745,10 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
           {/* Mobile / Tablet Workspace Menu (exposes every tool on <md screens) */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(true)}
+            onClick={() => {
+              setMobileMenuOpen(true);
+              void loadUserCompanies();
+            }}
             aria-label="Open Workspace Menu"
             title="Workspace tools & navigation"
             className="md:hidden inline-flex items-center justify-center rounded-md border border-paper-300 bg-paper-50 p-2 text-ink-800 hover:bg-paper-200 shrink-0"
@@ -2679,7 +2761,11 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
             <button
               type="button"
               onClick={() => {
-                setAccountMenuOpen((o) => !o);
+                setAccountMenuOpen((o) => {
+                  const next = !o;
+                  if (next) void loadUserCompanies();
+                  return next;
+                });
                 setToolsMenuOpen(false);
               }}
               aria-expanded={accountMenuOpen}
@@ -2824,6 +2910,48 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                       <Sparkles className="h-4 w-4 text-studio-emerald shrink-0" />
                       <span>Show Quick-Start Guide</span>
                     </button>
+                  )}
+
+                  {userCompanies.length > 1 && (
+                    <>
+                      <div className="my-1 border-t border-paper-200" />
+                      <p className="px-2.5 pt-1 pb-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400 flex items-center gap-1.5">
+                        <ArrowLeftRight className="h-3 w-3" />
+                        Switch Workspace
+                      </p>
+                      <div className="max-h-36 overflow-y-auto space-y-0.5">
+                        {userCompanies.map((item) => {
+                          const isCurrent = item.company.slug === store.company?.slug;
+                          return (
+                            <button
+                              key={item.membershipId}
+                              type="button"
+                              role="menuitem"
+                              disabled={isCurrent || Boolean(switchingSlug)}
+                              onClick={() => void handleSwitchCompany(item.company.slug)}
+                              className={cn(
+                                'w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors',
+                                isCurrent
+                                  ? 'bg-paper-100 text-ink-900 font-semibold cursor-default'
+                                  : 'text-ink-700 hover:bg-paper-100 disabled:opacity-50',
+                              )}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate">{item.company.name}</span>
+                                <span className="block text-[10px] text-ink-400 truncate">
+                                  {switchingSlug === item.company.slug
+                                    ? 'Switching...'
+                                    : item.roleName}
+                                </span>
+                              </span>
+                              {isCurrent && (
+                                <Check className="h-3.5 w-3.5 text-studio-emerald shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
 
                   <div className="my-1 border-t border-paper-200" />
@@ -3044,6 +3172,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
               screenShare={screenShare}
               onToggleScreenShare={() => void audioRef.current?.toggleScreenShare()}
               incomingWhiteboardStroke={incomingWhiteboardStroke}
+              incomingWhiteboardUndo={incomingWhiteboardUndo}
               whiteboardClearSignal={whiteboardClearSignal}
               raisedHandsByMember={raisedHandsByMember}
               activeReactionsByMember={activeReactionsByMember}
@@ -3473,6 +3602,37 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
                 <Building2 className="h-4 w-4 text-ink-500" />
                 Edit Profile &amp; 3D Avatar
               </button>
+
+              {userCompanies.length > 1 && (
+                <>
+                  <p className="px-2 pt-3 font-mono text-[9.5px] uppercase tracking-[0.08em] text-ink-400">
+                    Switch Workspace
+                  </p>
+                  {userCompanies.map((item) => {
+                    const isCurrent = item.company.slug === store.company?.slug;
+                    return (
+                      <button
+                        key={item.membershipId}
+                        type="button"
+                        disabled={isCurrent || Boolean(switchingSlug)}
+                        onClick={() => void handleSwitchCompany(item.company.slug)}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left',
+                          isCurrent
+                            ? 'bg-paper-100 font-semibold text-ink-900'
+                            : 'text-ink-800 hover:bg-paper-100 disabled:opacity-50',
+                        )}
+                      >
+                        <span className="truncate">
+                          {item.company.name}
+                          {switchingSlug === item.company.slug ? ' (Switching...)' : ''}
+                        </span>
+                        {isCurrent && <Check className="h-3.5 w-3.5 text-studio-emerald shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
 
             <div className="p-3 border-t border-paper-200 safe-pb">

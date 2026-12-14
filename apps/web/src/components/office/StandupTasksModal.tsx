@@ -5,6 +5,7 @@ import { CheckSquare, ClipboardList, Plus, Square, Trash2, Users, X } from 'luci
 import type { StandupEntryDTO, StandupTaskItemDTO } from '@vo/shared';
 import { Avatar } from '@/components/Avatar';
 import { cn } from '@/lib/cn';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface StandupTasksModalProps {
   open: boolean;
@@ -22,6 +23,8 @@ export function StandupTasksModal({ open, onClose }: StandupTasksModalProps) {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+
+  useEscapeKey(open, onClose);
 
   const loadStandups = useCallback(async (targetDate: string) => {
     try {
@@ -101,6 +104,9 @@ export function StandupTasksModal({ open, onClose }: StandupTasksModalProps) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Daily Standup and Quick Tasks"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
     >

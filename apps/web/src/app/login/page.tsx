@@ -4,7 +4,7 @@ import { BrandLockup } from '@/components/landing/BrandMark';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ChevronDown, Eye, EyeOff, HelpCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronDown, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { clearAllWorkspaceClientCaches } from '@/lib/workspaceClientCache';
 import { useOfficeStore } from '@/store/officeStore';
 
@@ -17,7 +17,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [companySlug, setCompanySlug] = useState('');
   const [showWorkspaceOption, setShowWorkspaceOption] = useState(false);
-  const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -99,14 +98,12 @@ export default function LoginPage() {
                 <label htmlFor="login-password" className="block text-xs font-medium text-ink-700">
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotHelp((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs text-ink-500 hover:text-ink-900 transition-colors"
+                <Link
+                  href="/forgot-password"
+                  className="text-xs text-ink-500 hover:text-ink-900 hover:underline underline-offset-4 transition-colors"
                 >
-                  <HelpCircle className="h-3 w-3" />
                   Forgot password?
-                </button>
+                </Link>
               </div>
               <div className="relative">
                 <input
@@ -128,13 +125,6 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-
-              {showForgotHelp && (
-                <div className="mt-2 rounded-md border border-paper-300 bg-paper-50 px-3 py-2 text-xs text-ink-600 leading-relaxed">
-                  Contact your company admin or HR team to send you a fresh workspace invite link or
-                  update your access.
-                </div>
-              )}
             </div>
 
             {/* Collapsible Specific Workspace Selector (hidden by default to reduce confusion) */}

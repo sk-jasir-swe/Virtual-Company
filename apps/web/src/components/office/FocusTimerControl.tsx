@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellOff, Flame, Square, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -31,9 +31,28 @@ export function FocusTimerControl({
   onStop,
 }: FocusTimerControlProps) {
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <div className="relative">
+    <div className="relative" ref={containerRef}>
       {active ? (
         <button
           type="button"
@@ -57,7 +76,11 @@ export function FocusTimerControl({
       )}
 
       {open && (
-        <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:absolute sm:bottom-11 sm:right-0 sm:w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-paper-300 bg-white p-3.5 shadow-dock z-50 space-y-2.5">
+        <div
+          role="dialog"
+          aria-label="Focus and Pomodoro timer"
+          className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:absolute sm:bottom-11 sm:right-0 sm:w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-paper-300 bg-white p-3.5 shadow-dock z-50 space-y-2.5"
+        >
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-900">
               <Flame className="h-3.5 w-3.5 text-[#7A3FA3]" />
