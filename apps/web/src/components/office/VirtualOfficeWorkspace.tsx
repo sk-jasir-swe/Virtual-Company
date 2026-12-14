@@ -97,7 +97,6 @@ import { AudioPresenceDock } from './AudioPresenceDock';
 import { InviteNotificationStack } from './InviteNotificationStack';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { KnockNotificationStack } from './KnockNotificationStack';
-import { MicPermissionModal } from './MicPermissionModal';
 import { OfficeFloorPlan, type WingFilter } from './OfficeFloorPlan';
 import { QuickStartChecklist } from './QuickStartChecklist';
 import { RoomInspectorPanel } from './RoomInspectorPanel';
@@ -178,8 +177,6 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [micModalOpen, setMicModalOpen] = useState(false);
-  const micModalDismissedRoomRef = useRef<string | null>(null);
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
   const [pendingNavLeave, setPendingNavLeave] = useState<{ label: string; href: string } | null>(
     null,
@@ -514,24 +511,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
   // Reset unread room chat counter when room changes or inspector opens
   useEffect(() => {
     setUnreadRoomChat(0);
-    micModalDismissedRoomRef.current = null;
-    if (!store.activeRoomId) {
-      setMicModalOpen(false);
-    }
   }, [store.activeRoomId]);
-
-  // Automatically show the Microphone Permission popup when mic access is denied inside a room
-  useEffect(() => {
-    if (
-      store.activeRoomId &&
-      store.audioStatus === 'permission-denied' &&
-      micModalDismissedRoomRef.current !== store.activeRoomId
-    ) {
-      setMicModalOpen(true);
-    } else if (store.audioStatus === 'connected') {
-      setMicModalOpen(false);
-    }
-  }, [store.activeRoomId, store.audioStatus]);
 
   useEffect(() => {
     if (desktopInspectorOpen || mobileInspectorOpen) {
@@ -1661,149 +1641,28 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
       s.setMuted(true);
       s.patchSelfPresence({ isMuted: true, isSpeaking: false });
       void sendPresencePatch({ isMuted: true });
-      micModalDismissedRoomRef.current = null;
-      setMicModalOpen(true);
     }
   }, [sendPresencePatch]);
 
-  const handleRetryAudio = useCallback(async (): Promise<boolean> => {
+  const handleRetryAudio = useCallback(async () => {
     const s = useOfficeStore.getState();
-    const roomId = s.activeRoomId;
-    if (!roomId) return false;
-
-    // Step 1: Request microphone permission IMMEDIATELY inside the user click gesture
-    // so Chrome opens its native "Allow microphone?" prompt whenever permission is "prompt" / reset.
-    if (
-      s.audioStatus === 'permission-denied' &&
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices?.getUserMedia
-    ) {
-      try {
-        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        probe.getTracks().forEach((t) => t.stop());
-      } catch {
-        // Chrome hard-blocked ("denied") or dismissed again — open the permission popup modal
-        micModalDismissedRoomRef.current = null;
-        setMicModalOpen(true);
-        s.pushToast({
-          tone: 'warning',
-          title: 'Microphone blocked by browser',
-          description:
-            'Allow Microphone from Chrome’s address bar settings (top-left icon) — we will auto-connect immediately.',
-        });
-        return false;
-      }
-    }
-
-    // Step 2: If room voice is already connected, enable the mic directly
-    if (s.audioStatus === 'permission-denied' && audioRef.current?.isRoomConnected()) {
-      const res = await audioRef.current.retryMicrophone();
-      if (res.ok) {
+    if (!s.activeRoomId) return;
+    if (s.audioStatus === 'permission-denied' && audioRef.current) {
+      const ok = await audioRef.current.retryMicrophone();
+      if (ok) {
         s.setMuted(false);
         s.patchSelfPresence({ isMuted: false });
         void sendPresencePatch({ isMuted: false });
-        setMicModalOpen(false);
-        void audioRef.current.listDevices().then(({ inputs, outputs }) => {
-          setInputDevices(inputs);
-          setOutputDevices(outputs);
-        });
         s.pushToast({
           tone: 'success',
           title: 'Microphone connected',
-          description: 'Your mic is live in this room.',
+          description: 'You are now live in this room.',
         });
-        return true;
       }
-      micModalDismissedRoomRef.current = null;
-      setMicModalOpen(true);
-      s.pushToast({
-        tone: 'warning',
-        title: 'Microphone still blocked',
-        description:
-          res.detail ??
-          'Click the site settings icon in Chrome’s address bar, allow Microphone, then retry.',
-      });
-      return false;
+      return;
     }
-
-    // Step 3: Audio connection failed or disconnected — request a fresh token & reconnect
-    s.setAudioStatus('connecting', 'Reconnecting room voice...');
-    try {
-      const response = await fetch('/api/realtime/rooms/enter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId }),
-      });
-      const data = (await response.json()) as RoomEnterResult;
-      if (!response.ok || !data.ok || !data.audio) {
-        const msg = data.error ?? 'Could not obtain a voice token for this room.';
-        s.setAudioStatus('error', msg);
-        s.pushToast({
-          tone: 'error',
-          title: 'Voice reconnect failed',
-          description: msg,
-        });
-        return false;
-      }
-
-      const eng = await ensureAudioEngine(s.membership?.id);
-      if (!eng) {
-        const msg = 'Could not initialize browser audio engine.';
-        s.setAudioStatus('error', msg);
-        s.pushToast({ tone: 'error', title: 'Voice reconnect failed', description: msg });
-        return false;
-      }
-
-      const shouldStartMuted = Boolean(data.audio.autoMutedOnJoin || joinMutedRef.current);
-      const result = await eng.connectToRoom(roomId, {
-        ...data.audio,
-        autoMutedOnJoin: shouldStartMuted,
-      });
-
-      if (result.ok) {
-        s.setMuted(shouldStartMuted);
-        s.patchSelfPresence({ isMuted: shouldStartMuted });
-        void sendPresencePatch({ isMuted: shouldStartMuted });
-        setMicModalOpen(false);
-        void eng.listDevices().then(({ inputs, outputs }) => {
-          setInputDevices(inputs);
-          setOutputDevices(outputs);
-        });
-        s.pushToast({
-          tone: 'success',
-          title: 'Voice reconnected',
-          description: shouldStartMuted
-            ? 'Connected to room audio (microphone muted).'
-            : 'Connected to room audio.',
-        });
-        return true;
-      }
-
-      if (result.status === 'permission-denied') {
-        micModalDismissedRoomRef.current = null;
-        setMicModalOpen(true);
-      }
-      s.pushToast({
-        tone: result.status === 'permission-denied' ? 'warning' : 'error',
-        title:
-          result.status === 'permission-denied'
-            ? 'Microphone permission required'
-            : 'Voice reconnect failed',
-        description:
-          result.detail ?? 'Check your microphone permissions or LiveKit server settings.',
-      });
-      return false;
-    } catch {
-      const msg = 'Network error while reconnecting audio.';
-      s.setAudioStatus('error', msg);
-      s.pushToast({
-        tone: 'error',
-        title: 'Voice reconnect failed',
-        description: msg,
-      });
-      return false;
-    }
-  }, [ensureAudioEngine, sendPresencePatch]);
+    await enterRoom(s.activeRoomId, viewModeRef.current === 'room', true);
+  }, [enterRoom, sendPresencePatch]);
 
   const handleRestrictedRoomClick = useCallback((room: RoomDTO) => {
     useOfficeStore.getState().pushToast({
@@ -3475,7 +3334,7 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
         onLeaveRoom={() => void leaveRoom()}
         onOpenProfile={openProfileModal}
         hideProfileButton
-        onRetryAudio={handleRetryAudio}
+        onRetryAudio={() => void handleRetryAudio()}
         joinMutedByDefault={joinMutedByDefault}
         onToggleJoinMuted={(next) => setJoinMutedByDefault(next)}
         attendanceToday={attendanceToday}
@@ -4011,18 +3870,6 @@ export function VirtualOfficeWorkspace({ companySlug }: { companySlug: string })
 
       {/* Keyboard Shortcuts Guide (?) */}
       <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-
-      {/* Microphone Permission Recovery Popup (auto-opens when mic denied, auto-connects on Allow) */}
-      <MicPermissionModal
-        open={micModalOpen && Boolean(currentRoom)}
-        roomName={currentRoom?.name}
-        detail={store.audioDetail}
-        onRetryAudio={handleRetryAudio}
-        onClose={() => {
-          micModalDismissedRoomRef.current = store.activeRoomId;
-          setMicModalOpen(false);
-        }}
-      />
 
       {/* Call-Safe Navigation Guard when switching to HRMS / Admin while in a voice room */}
       <ConfirmDialog
