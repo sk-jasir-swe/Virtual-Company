@@ -54,7 +54,7 @@ interface AudioPresenceDockProps {
   onLeaveRoom: () => void;
   onOpenProfile?: () => void;
   hideProfileButton?: boolean;
-  onRetryAudio?: () => void;
+  onRetryAudio?: () => Promise<unknown> | void;
   joinMutedByDefault?: boolean;
   onToggleJoinMuted?: (next: boolean) => void;
   attendanceToday?: AttendanceRecordDTO | null;
@@ -137,6 +137,7 @@ export function AudioPresenceDock({
   const [micLevel, setMicLevel] = useState(0);
   const [micTestError, setMicTestError] = useState('');
   const [speakerTestPlaying, setSpeakerTestPlaying] = useState(false);
+  const [retryingAudio, setRetryingAudio] = useState(false);
 
   const deviceMenuRef = useRef<HTMLDivElement | null>(null);
   const statusMenuRef = useRef<HTMLDivElement | null>(null);
@@ -281,6 +282,17 @@ export function AudioPresenceDock({
     }
   }
 
+  async function handleRetryClick() {
+    if (!onRetryAudio || retryingAudio) return;
+    setRetryingAudio(true);
+    const minDelay = new Promise((r) => setTimeout(r, 350));
+    try {
+      await Promise.all([Promise.resolve(onRetryAudio()), minDelay]);
+    } finally {
+      setRetryingAudio(false);
+    }
+  }
+
   const audioIssueKey = currentRoom ? `${currentRoom.id}:${audioStatus}:${audioDetail}` : null;
   const showAudioRecoveryBanner =
     Boolean(currentRoom) &&
@@ -312,20 +324,22 @@ export function AudioPresenceDock({
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span className="font-medium leading-snug">
-              {audioStatus === 'permission-denied'
-                ? 'Microphone access is blocked. Allow mic access in your browser address bar, then retry.'
-                : audioDetail || 'Voice connection interrupted. Try reconnecting.'}
+              {audioDetail ||
+                (audioStatus === 'permission-denied'
+                  ? 'Microphone access is blocked. Allow mic access in your browser address bar, then click Retry Audio.'
+                  : 'Voice connection interrupted. Click Retry Audio to reconnect.')}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {onRetryAudio && (
               <button
                 type="button"
-                onClick={onRetryAudio}
-                className="inline-flex items-center gap-1 rounded-md bg-studio-brick px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
+                onClick={() => void handleRetryClick()}
+                disabled={retryingAudio}
+                className="inline-flex items-center gap-1.5 rounded-md bg-studio-brick px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-65 transition-opacity"
               >
-                <RefreshCw className="h-3 w-3" />
-                Retry Audio
+                <RefreshCw className={cn('h-3 w-3', retryingAudio && 'animate-spin')} />
+                {retryingAudio ? 'Retrying...' : 'Retry Audio'}
               </button>
             )}
             <button

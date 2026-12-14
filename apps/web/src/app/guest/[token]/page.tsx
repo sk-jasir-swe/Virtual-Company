@@ -21,6 +21,7 @@ import {
   type AudioConnectionStatus,
   type AudioDeviceOption,
 } from '@/lib/audioEngine';
+import { MicPermissionModal } from '@/components/office/MicPermissionModal';
 
 interface GuestPassInfo {
   companyName: string;
@@ -65,6 +66,7 @@ export default function GuestPortalPage({
   const [inputDevices, setInputDevices] = useState<AudioDeviceOption[]>([]);
   const [selectedInputId, setSelectedInputId] = useState('');
   const [retryingMic, setRetryingMic] = useState(false);
+  const [micModalOpen, setMicModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -152,6 +154,8 @@ export default function GuestPortalPage({
         setAudioStatus(s);
         if (detail) setStatusMessage(detail);
         else if (s === 'connected') setStatusMessage('');
+        if (s === 'permission-denied') setMicModalOpen(true);
+        else if (s === 'connected') setMicModalOpen(false);
       },
       onLocalSpeakingChange: (speaking) => setIsLocalSpeaking(speaking),
       onRemoteSpeakersChange: () => {},
@@ -188,15 +192,37 @@ export default function GuestPortalPage({
     }
   }
 
-  async function handleRetryMic() {
-    if (!audioRef.current || retryingMic) return;
+  async function handleRetryMic(): Promise<boolean> {
+    if (retryingMic) return false;
     setRetryingMic(true);
     try {
-      const ok = await audioRef.current.retryMicrophone();
-      if (ok) {
-        setIsMuted(false);
-        setStatusMessage('');
+      if (
+        audioStatus === 'permission-denied' &&
+        typeof navigator !== 'undefined' &&
+        navigator.mediaDevices?.getUserMedia
+      ) {
+        try {
+          const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          probe.getTracks().forEach((t) => t.stop());
+        } catch {
+          setMicModalOpen(true);
+          return false;
+        }
       }
+      if (audioRef.current?.isRoomConnected()) {
+        const res = await audioRef.current.retryMicrophone();
+        if (res.ok) {
+          setIsMuted(false);
+          setStatusMessage('');
+          setMicModalOpen(false);
+          return true;
+        }
+        if (res.detail) setStatusMessage(res.detail);
+        setMicModalOpen(true);
+        return false;
+      }
+      await attemptJoin();
+      return true;
     } finally {
       setRetryingMic(false);
     }
@@ -293,15 +319,15 @@ export default function GuestPortalPage({
                     )}
                     {AUDIO_STATUS_LABELS[audioStatus]}
                   </span>
-                  {audioStatus === 'permission-denied' && (
+                  {(audioStatus === 'permission-denied' || audioStatus === 'error') && (
                     <button
                       type="button"
                       onClick={() => void handleRetryMic()}
                       disabled={retryingMic}
-                      className="inline-flex items-center gap-1 rounded bg-white border border-[#E5B8B3] px-2 py-1 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC]"
+                      className="inline-flex items-center gap-1 rounded bg-white border border-[#E5B8B3] px-2 py-1 text-[11px] font-semibold text-studio-brick hover:bg-[#F7E0DC] disabled:opacity-60"
                     >
                       <RefreshCw className={`h-3 w-3 ${retryingMic ? 'animate-spin' : ''}`} />
-                      Retry Mic
+                      {retryingMic ? 'Retrying...' : 'Retry Audio'}
                     </button>
                   )}
                 </div>
@@ -461,6 +487,14 @@ export default function GuestPortalPage({
       <footer className="text-center text-xs text-ink-400 py-4">
         Live voice only · Zero call recording
       </footer>
+
+      <MicPermissionModal
+        open={micModalOpen && phase === 'in-room'}
+        roomName={info?.roomName}
+        detail={statusMessage}
+        onRetryAudio={handleRetryMic}
+        onClose={() => setMicModalOpen(false)}
+      />
     </div>
   );
 }

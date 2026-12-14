@@ -84,23 +84,23 @@ export class VirtualOfficeAudioEngine {
     return { inputs, outputs };
   }
 
-  async connectToRoom(_roomId: string, payload: AudioConnectionPayload): Promise<void> {
+  async connectToRoom(
+    _roomId: string,
+    payload: AudioConnectionPayload,
+  ): Promise<{ ok: boolean; status: AudioConnectionStatus; detail?: string }> {
     // Always cleanly disconnect previous audio room first (strict room isolation)
     await this.disconnectRoom();
 
-    if (payload.autoMutedOnJoin) {
-      this.muted = true;
-    }
+    this.muted = Boolean(payload.autoMutedOnJoin);
 
     if (!payload.livekitUrl || !payload.livekitToken) {
-      this.callbacks.onStatusChange(
-        'error',
-        'LiveKit credentials not configured. Add LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET.',
-      );
-      return;
+      const detail =
+        'Voice server is not configured yet (missing LiveKit credentials). Ask your workspace admin to configure LiveKit.';
+      this.callbacks.onStatusChange('error', detail);
+      return { ok: false, status: 'error', detail };
     }
 
-    this.callbacks.onStatusChange('connecting');
+    this.callbacks.onStatusChange('connecting', 'Connecting to room voice...');
 
     try {
       const room = new Room({
@@ -220,20 +220,40 @@ export class VirtualOfficeAudioEngine {
       try {
         await room.localParticipant.setMicrophoneEnabled(!this.muted);
         this.callbacks.onMicPermissionChange(true);
-      } catch {
+      } catch (micErr) {
+        const detail = this.describeMicError(micErr);
+        this.muted = true;
         this.callbacks.onMicPermissionChange(false);
-        this.callbacks.onStatusChange(
-          'permission-denied',
-          'Listening only — allow microphone permission in browser settings to speak.',
-        );
-        return;
+        this.callbacks.onStatusChange('permission-denied', detail);
+        return { ok: false, status: 'permission-denied', detail };
       }
 
       this.callbacks.onStatusChange('connected');
+      return { ok: true, status: 'connected' };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to connect to audio server';
+      this.lkRoom = null;
       this.callbacks.onStatusChange('error', message);
+      return { ok: false, status: 'error', detail: message };
     }
+  }
+
+  private describeMicError(err: unknown): string {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return 'No microphone was detected on your device. Connect a mic and click Retry Audio.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return 'Your microphone is busy in another app. Close other call apps and click Retry Audio.';
+    }
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      return 'Microphone requires HTTPS (or localhost). Open this app over HTTPS to enable voice.';
+    }
+    return 'Microphone access is blocked. Click the site icon in your browser address bar, allow Microphone, then click Retry Audio.';
+  }
+
+  isRoomConnected(): boolean {
+    return Boolean(this.lkRoom && this.lkRoom.state === ConnectionState.Connected);
   }
 
   async setMuted(muted: boolean): Promise<boolean> {
@@ -262,20 +282,30 @@ export class VirtualOfficeAudioEngine {
     return true;
   }
 
-  async retryMicrophone(): Promise<boolean> {
-    if (!this.lkRoom) return false;
+  async retryMicrophone(): Promise<{ ok: boolean; detail?: string }> {
+    if (!this.lkRoom || this.lkRoom.state !== ConnectionState.Connected) {
+      return { ok: false, detail: 'Voice room disconnected — reconnecting...' };
+    }
     try {
-      await this.lkRoom.localParticipant.setMicrophoneEnabled(!this.muted);
+      // Explicitly request microphone access first so browser prompt triggers when allowed
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        const probe = await navigator.mediaDevices.getUserMedia({
+          audio: this.inputDeviceId ? { deviceId: { exact: this.inputDeviceId } } : true,
+          video: false,
+        });
+        probe.getTracks().forEach((t) => t.stop());
+      }
+      await this.lkRoom.localParticipant.setMicrophoneEnabled(true);
+      this.muted = false;
       this.callbacks.onMicPermissionChange(true);
       this.callbacks.onStatusChange('connected');
-      return true;
-    } catch {
+      return { ok: true };
+    } catch (err) {
+      const detail = this.describeMicError(err);
+      this.muted = true;
       this.callbacks.onMicPermissionChange(false);
-      this.callbacks.onStatusChange(
-        'permission-denied',
-        'Still unable to access microphone. Check browser site permissions and try again.',
-      );
-      return false;
+      this.callbacks.onStatusChange('permission-denied', detail);
+      return { ok: false, detail };
     }
   }
 
